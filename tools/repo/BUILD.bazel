@@ -16,3 +16,34 @@ sh_test(
         "//:MODULE.bazel",
     ],
 )
+
+# Tests the spec reference checker against its contract on fixture trees
+# (specs/001-decision-records/contracts/check-spec-refs.md).
+sh_test(
+    name = "spec_refs_test",
+    size = "small",
+    srcs = ["spec_refs_test.sh"],
+    args = ["$(rootpath check_spec_refs.sh)"],
+    data = ["check_spec_refs.sh"],
+)
+
+# Runs the checker on every tracked file of the real checkout. Unsandboxed and
+# never cached, because its real input is the whole tree, which Bazel cannot
+# declare: see specs/001-decision-records/research.md (R4).
+sh_test(
+    name = "spec_refs_check",
+    size = "small",
+    srcs = ["spec_refs_check.sh"],
+    args = [
+        "$(rootpath check_spec_refs.sh)",
+        "$(rootpath //:MODULE.bazel)",
+    ],
+    data = [
+        "check_spec_refs.sh",
+        "//:MODULE.bazel",
+    ],
+    tags = [
+        "external",
+        "local",
+    ],
+)

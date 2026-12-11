@@ -1,3 +1,10 @@
+<!--
+Sync Impact Report
+- Version: 1.0.0 → 1.1.0 (MINOR: guidance added to Development Workflow; no principle removed or redefined)
+- Added: decisions live in specs (no ADRs); exception for bot-opened dependency updates
+- Templates: no changes needed (plan/spec/tasks templates unaffected)
+- Follow-up: AGENTS.md updated in the same change (specs/001-decision-records)
+-->
 # monorepo-public Constitution
 
 This document states the principles every change in this repository follows, and why.
@@ -117,11 +124,20 @@ Small changes are not exempt; their spec and plan are simply short.
 - Ambiguity is never filled in by guessing; what cannot be decided stays in the spec as open.
 - `specs/` is a record per feature and is not rewritten after merge. A changed requirement gets a new spec.
 - Only the Spec Kit extensions and presets bundled with the CLI are used.
+- Decisions are recorded in the spec and plan of the change that makes them; there are no ADRs.
+  Finding the decision behind something starts from the implementation and follows its history to
+  the pull request and the spec. The most recent change is the current decision.
+- The one exception to Spec Kit is dependency update pull requests opened by the update bot: the
+  pull request (release notes and diff) is their record. Any change beyond the version bump, such
+  as adapting code to a breaking release, goes through a spec.
 
 **Rationale**: agreeing on what to build before building it finds mistakes while they are cheap,
 and keeping specs as history answers "why is it like this" later. Allowing no exceptions keeps the
 trial rules simple; they are relaxed where practice shows them to be too heavy. External extensions
-add steps and scripts an agent executes, so only reviewed ones are used.
+add steps and scripts an agent executes, so only reviewed ones are used. Separate decision records
+need someone to decide when to write one and to mark old ones as replaced, which a small repository
+does not keep up; a trail that starts from the code needs no such bookkeeping. An automatic
+dependency bump has no design to agree on in advance, so a spec would only repeat the pull request.
 
 ## Roles of People and Agents
 
@@ -145,4 +161,4 @@ letting mistakes reach `main`.
 - The plan's Constitution Check and the pull request review confirm a change follows these
   principles. A plan that must deviate states why, and why a simpler compliant alternative was rejected.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11
+**Version**: 1.1.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11

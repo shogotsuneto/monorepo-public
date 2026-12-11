@@ -32,6 +32,8 @@ MODULE.bazel              Bazel modules and toolchains (one version each)
 .specify/                 Spec Kit: constitution, templates, scripts
 specs/NNN-<slug>/         spec, plan and tasks per change (created by Spec Kit)
 .github/workflows/        ci.yml (required check, no secrets), renovate.yml
+.github/pull_request_template.md   every pull request links its spec
+.git-blame-ignore-revs    bulk mechanical commits that blame skips
 renovate.json5            dependency update policy
 AGENTS.md                 working rules for coding agents (CLAUDE.md points here)
 ```
@@ -59,11 +61,20 @@ Every change goes through Spec Kit — specify → clarify → plan → tasks �
 `feature/NNN-<slug>` branch, with the spec and plan reviewed in a draft pull request before
 implementation. A person merges. Details are in [`AGENTS.md`](AGENTS.md).
 
+## Where decisions are recorded
+
+There are no ADRs. Each change's spec and plan under `specs/NNN-<slug>/` record what was decided,
+why, and what was rejected. To find the decision behind a piece of code, start from the code:
+`git blame` → commit → pull request (merged with a merge commit, so it stays in the history) → spec.
+The most recent change is the current decision. Details are in [`AGENTS.md`](AGENTS.md)
+("Decisions and how to find them").
+
 ## Roadmap
 
 | Phase | Content | Status |
 |---|---|---|
 | 0 | Foundation: principles, Spec Kit, Bazel skeleton, CI, Renovate | done |
+| — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
 | 1 | Agent environment: isolated Dev Container, worktree threads, Orca integration | planned |
 | 2 | Import procedure: history rewrite into `projects/<name>/`, pre-import scan, tag prefixes | planned |
 | 3 | First project: heptapedal (Rust / Leptos) — import, Bazel build, images, release | planned |

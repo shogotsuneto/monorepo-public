@@ -30,7 +30,7 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
 
 **Purpose**: The constitution states the principle that `AGENTS.md` then puts into practice. The two must not disagree (Governance).
 
-- [ ] T001 Amend `.specify/memory/constitution.md` to 1.1.0 as in research.md R6:
+- [X] T001 Amend `.specify/memory/constitution.md` to 1.1.0 as in research.md R6:
   - Under "Development Workflow", add that decisions are recorded in the spec and plan of the change, that there are no ADRs, and that finding a decision starts from the implementation.
   - Add the exception for bot-opened dependency updates (the pull request is their record; anything beyond the version bump goes through a spec).
   - Update the version line (Last Amended 2026-12-11).
@@ -45,14 +45,14 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
 
 **Independent Test**: quickstart.md §3 shows merge-only settings. After merge, quickstart.md §4 finds `Merge pull request #N from shogotsuneto/feature/001-decision-records` from a line of `AGENTS.md`.
 
-- [ ] T002 [P] [US1] Create `.git-blame-ignore-revs` with a comment header only. The header says:
+- [X] T002 [P] [US1] Create `.git-blame-ignore-revs` with a comment header only. The header says:
   - what belongs in the file: commits that only reformat, rename or move many lines;
   - that each entry is a full commit ID with a comment above it;
   - how to enable it locally: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
   (research.md R3)
-- [ ] T003 [P] [US1] Create `.github/pull_request_template.md` with `Spec:` (link to `specs/NNN-<slug>/`), `What changed`, `Verified` and `Not verified` sections, and a note that dependency updates from the update bot have no spec (research.md R5)
-- [ ] T004 [US1] After the spec and plan are approved, set the repository merge settings with the maintainer's `gh`: merge commit on, squash off, rebase off. Keep the default merge title. Commands are in quickstart.md §3 (research.md R1).
-- [ ] T005 [US1] Add `allowed_merge_methods: ["merge"]` to the `pull_request` rule of ruleset `main`, keeping the rule's other parameters. Verify with quickstart.md §3 (research.md R1).
+- [X] T003 [P] [US1] Create `.github/pull_request_template.md` with `Spec:` (link to `specs/NNN-<slug>/`), `What changed`, `Verified` and `Not verified` sections, and a note that dependency updates from the update bot have no spec (research.md R5)
+- [X] T004 [US1] After the spec and plan are approved, set the repository merge settings with the maintainer's `gh`: merge commit on, squash off, rebase off. Keep the default merge title. Commands are in quickstart.md §3 (research.md R1).
+- [X] T005 [US1] Add `allowed_merge_methods: ["merge"]` to the `pull_request` rule of ruleset `main`, keeping the rule's other parameters. Verify with quickstart.md §3 (research.md R1).
 
 **Checkpoint**: The trail is enforced by settings. The rules are documented in US2.
 
@@ -64,7 +64,7 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
 
 **Independent Test**: answer quickstart.md §2 from `AGENTS.md` only.
 
-- [ ] T006 [US2] Update `AGENTS.md`:
+- [X] T006 [US2] Update `AGENTS.md`:
   - Add a section "Decisions and how to find them":
     - no ADRs and no "supersedes" links (FR-001);
     - a decision goes in the change's spec and plan, with rationale and rejected alternatives in `research.md` (FR-002);
@@ -79,7 +79,7 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
   - In "Git and pull requests":
     - the description follows `.github/pull_request_template.md` and links the spec (FR-004);
     - a human merges with a merge commit, and squash/rebase are not used (FR-005).
-- [ ] T007 [P] [US2] Update `README.md`:
+- [X] T007 [P] [US2] Update `README.md`:
   - add a short "Where decisions are recorded" section pointing at `specs/` and the tracing rule in `AGENTS.md` (FR-011);
   - mention `.git-blame-ignore-revs` and the pull request template in Layout.
 
@@ -95,7 +95,7 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
 
 ### Tests for User Story 3 (write first, see them fail)
 
-- [ ] T008 [US3] Write `tools/repo/spec_refs_test.sh`. It builds fixture trees in `$TEST_TMPDIR` and runs `check_spec_refs.sh` on each, asserting the contract in contracts/check-spec-refs.md:
+- [X] T008 [US3] Write `tools/repo/spec_refs_test.sh`. It builds fixture trees in `$TEST_TMPDIR` and runs `check_spec_refs.sh` on each, asserting the contract in contracts/check-spec-refs.md:
   - a missing file reference → exit 1, with `<file>: <reference>` on stdout;
   - an existing file reference and an existing directory reference (with and without a trailing `/`) → exit 0;
   - a reference followed by sentence punctuation (`.`, `)`, a backtick) → resolved correctly;
@@ -105,11 +105,12 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
 
 ### Implementation for User Story 3
 
-- [ ] T009 [US3] Implement `tools/repo/check_spec_refs.sh` per contracts/check-spec-refs.md (pattern and matching rules: data-model.md "Rules"; research.md R4). `spec_refs_test` now passes.
-- [ ] T010 [US3] Implement `tools/repo/spec_refs_check.sh` (research.md R4). It:
+- [X] T009 [US3] Implement `tools/repo/check_spec_refs.sh` per contracts/check-spec-refs.md (pattern and matching rules: data-model.md "Rules"; research.md R4). `spec_refs_test` now passes.
+- [X] T010 [US3] Implement `tools/repo/spec_refs_check.sh` (research.md R4). It:
   - resolves the runfile `MODULE.bazel` to its real path and takes that directory as the workspace root;
-  - runs `git -C <root> ls-files` piped into `check_spec_refs.sh <root>`.
-- [ ] T011 [US3] Add the `spec_refs_check` `sh_test` to `tools/repo/BUILD.bazel`:
+  - runs `git -C <root> ls-files` piped into `check_spec_refs.sh <root>`;
+  - leaves out the files the Spec Kit CLI manages (added during implementation; see the spec's Edge Cases and research.md R4).
+- [X] T011 [US3] Add the `spec_refs_check` `sh_test` to `tools/repo/BUILD.bazel`:
   - size small;
   - tags `local` and `external`, with a comment citing `specs/001-decision-records/research.md` (R4) for why;
   - data: the checker and `//:MODULE.bazel`.
@@ -121,9 +122,9 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T012 Run `bazel test //...` and `bazel build --config=lint //...`. Both pass, and `MODULE.bazel.lock` is unchanged.
-- [ ] T013 Answer quickstart.md §2 from `AGENTS.md` alone. Fix gaps in `AGENTS.md`.
-- [ ] T014 Confirm the pull request's `bazel test and lint` check ran `//tools/repo:spec_refs_check` (SC-004). Confirm every task here matches what was implemented. Mark the pull request ready for review, with the description following `.github/pull_request_template.md`.
+- [X] T012 Run `bazel test //...` and `bazel build --config=lint //...`. Both pass, and `MODULE.bazel.lock` is unchanged.
+- [X] T013 Answer quickstart.md §2 from `AGENTS.md` alone. Fix gaps in `AGENTS.md`.
+- [X] T014 Confirm the pull request's `bazel test and lint` check ran `//tools/repo:spec_refs_check` (SC-004). Confirm every task here matches what was implemented. Mark the pull request ready for review, with the description following `.github/pull_request_template.md`.
 
 ---
 

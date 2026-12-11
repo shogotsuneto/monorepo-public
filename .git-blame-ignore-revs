@@ -1,0 +1,15 @@
+# Commits that `git blame` and GitHub's blame view skip, so that tracing a line
+# reaches the change that decided it rather than one that only moved it.
+#
+# What belongs here: commits that only reformat, rename or move many lines,
+# with no change in behaviour. Nothing else — a commit listed here becomes
+# invisible to the trail from code to spec (AGENTS.md, "Decisions and how to
+# find them").
+#
+# Format: one full commit ID per line (this repository uses SHA-256, so 64 hex
+# characters), with a comment line above it naming the commit. Add the entry in
+# a later commit of the same pull request: merge commits keep the IDs of the
+# branch's commits, so the ID is already final.
+#
+# GitHub reads this file automatically. For local `git blame`:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs

@@ -58,6 +58,10 @@
     `git ls-files`. `local` runs it outside the sandbox, so the path resolves to the real checkout.
     `external` turns off result caching, because the test's real input is the whole tree, which
     Bazel cannot see.
+  - The whole-tree run leaves out files the Spec Kit CLI generates and overwrites on upgrade:
+    `.claude/skills/speckit-*` and everything under `.specify/` except `.specify/memory/`. Found during
+    implementation: the bundled `speckit-specify` skill uses `specs/` + `003-user-auth` as an example.
+    Only tracked files are read, so a new file is checked once it is added to git.
 - **Rationale**: placeholders never match the pattern, because they lack three digits, so they need
   no allow-list. Only the whole-tree run is an exception to sandboxing, and the logic is still tested
   in the sandbox. Tracked files only (`git ls-files`), so `bazel-*` output and ignored files are not scanned.

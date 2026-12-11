@@ -18,3 +18,6 @@ check_spec_refs.sh ROOT < file-list
 | every reference exists (or there are none) | 0 | `OK: <n> spec references checked` |
 | one or more missing | 1 | one line per missing reference: `<file>: <reference>`, then `FAIL: <m> missing spec references` |
 | usage error (ROOT missing / not a directory) | 2 | usage message on stderr |
+
+The checker checks every file it is given. Which files to give is up to the caller:
+`tools/repo/spec_refs_check.sh` passes the tracked files minus the Spec Kit-managed ones (research.md R4).
