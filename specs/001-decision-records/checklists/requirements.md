@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -35,5 +35,4 @@
   pull requests and the hosting site are the subject matter rather than implementation choices.
   The spec names them but leaves how to implement (which check, which settings API, which file
   format) to the plan.
-- One clarification is open: whether bot-opened dependency update pull requests are an exception
-  to "every change goes through Spec Kit" (Edge Cases).
+- Resolved 2026-12-11: bot-opened dependency update pull requests are an exception to Spec Kit (FR-012).

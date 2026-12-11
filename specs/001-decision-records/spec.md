@@ -20,6 +20,12 @@ and to know that the decision found is the current one.
 This feature settles that way of working, records it where people and agents read the rules, and
 makes the repository's settings keep the trail intact.
 
+## Clarifications
+
+### Session 2026-12-11
+
+- Q: Are bot-opened dependency update pull requests an accepted exception to "every change goes through Spec Kit"? → A: Yes. The pull request is the record; changes beyond the version bump go through a spec. The constitution is amended accordingly.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Find the decision behind a line (Priority: P1)
@@ -98,9 +104,10 @@ tests: they fail and name the file and the missing path. Remove it: they pass.
 ### Edge Cases
 
 - **Changes without a spec.** Dependency updates opened by the update bot (Renovate) have no spec.
-  The trail from such a line ends at that pull request, which is itself the record of the update.
-  The constitution currently says dependency updates go through Spec Kit too.
-  [NEEDS CLARIFICATION: Are bot-opened dependency update pull requests an accepted exception to "every change goes through Spec Kit" (the pull request is the record), or must each one be wrapped in a spec?]
+  They are an accepted exception to "every change goes through Spec Kit": the pull request itself —
+  release notes and diff — is the record, and the trail from such a line ends there. When an update
+  needs changes beyond the version bump (code adapting to a breaking release), those changes go
+  through a spec as usual.
 - **Bulk mechanical changes** (formatting, renames, moves) become the last change for many lines
   and hide the decision behind them. The repository keeps a list of such changes that the hosting
   site and `git blame` skip, so tracing goes past them.
@@ -135,8 +142,11 @@ tests: they fail and name the file and the missing path. Remove it: they pass.
   the last change of a line, and the working rules MUST say when to use it.
 - **FR-010**: The repository's tests MUST fail when a file refers to a spec path that does not exist,
   naming the file and the path, and MUST ignore placeholder example paths.
-- **FR-011**: The README MUST no longer describe ADRs as part of the plan, and MUST point to where
-  decisions are recorded.
+- **FR-011**: The README MUST point to where decisions are recorded and how they are found.
+- **FR-012**: The constitution and the working rules MUST state that dependency update pull requests
+  opened by the update bot are an exception to "every change goes through Spec Kit", that the pull
+  request is their record, and that any change beyond the version bump goes through a spec. The
+  constitution is amended as a MINOR version (1.0.0 → 1.1.0).
 
 ### Key Entities
 
