@@ -111,7 +111,7 @@ tools/agent/
 orca.yaml                      # archive hook → prune.sh --worktree
 BUILD.bazel                    # + agent_config filegroup
 .gitignore                     # + .devcontainer/.host-git
-README.md, AGENTS.md           # setup, daily use, threads, cleanup; "Where to run"
+README.md, AGENTS.md           # setup, daily use, worktrees, cleanup; "Where to run"
 ```
 
 **Structure Decision**: same layout as the reference, so the port can be compared file by file.

@@ -99,7 +99,7 @@ replaced by GitHub and names following research.md R6. Behaviour is kept unless 
 - [ ] T018 [US4] Port `tools/agent/prune.sh` with the volume names of research.md R6 and the pending-work check of data-model.md. `prune_test` passes.
 - [ ] T019 [US4] Create `orca.yaml` with the `archive` hook `bash tools/agent/prune.sh --worktree "$PWD"`, commented. The `config_test` parts for it pass.
 
-## Phase 6: User Story 3 - Worktrees as long-lived threads (P3)
+## Phase 6: User Story 3 - Reuse worktrees across features (P3)
 
 **Independent Test**: quickstart.md §5, first part.
 
@@ -107,7 +107,7 @@ replaced by GitHub and names following research.md R6. Behaviour is kept unless 
   - what is isolated and how;
   - first setup: Docker, the Dev Container CLI, creating the token per research.md R1, `.env`, the first launch, "set up", and the Codex login;
   - daily launch;
-  - threads with Orca (Blank Terminal; Agent Permissions set to Manual);
+  - reusing worktrees across features with Orca (Blank Terminal; Agent Permissions set to Manual);
   - receiving work;
   - cleanup and its limits;
   - rebuilding after `.devcontainer/` or `.mise.agent.toml` changes.
@@ -138,5 +138,5 @@ replaced by GitHub and names following research.md R6. Behaviour is kept unless 
 1. MVP: US1, an isolated container that launches.
 2. US2: setup and branch rules, which make it usable.
 3. US4: cleanup, which makes it safe to keep using.
-4. US3: documentation for threads.
+4. US3: documentation for reusing worktrees.
 5. Real-Docker verification, then ready for review.

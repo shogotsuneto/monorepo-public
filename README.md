@@ -75,7 +75,7 @@ The most recent change is the current decision. Details are in [`AGENTS.md`](AGE
 |---|---|---|
 | 0 | Foundation: principles, Spec Kit, Bazel skeleton, CI, Renovate | done |
 | — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
-| 1 | Agent environment: isolated Dev Container, worktree threads, Orca integration | planned |
+| 1 | Agent environment: isolated Dev Container per worktree, Orca integration | planned |
 | 2 | Import procedure: history rewrite into `projects/<name>/`, pre-import scan, tag prefixes | planned |
 | 3 | First project: heptapedal (Rust / Leptos) — import, Bazel build, images, release | planned |
 | … | Further projects, each through its own import spec | — |

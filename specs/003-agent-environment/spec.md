@@ -13,7 +13,7 @@
 Until now agents have run on the host, asking for confirmation on every action (`AGENTS.md`,
 "Where to run"). The private GitLab monorepo has a working setup in which each agent runs in its
 own container. That setup isolates the agent from the host and lets several agents work in
-parallel worktrees, and it was refined over two specs there (thread worktrees, branch rules).
+parallel worktrees, and it was refined over two specs there (reusing worktrees across features, branch rules).
 This feature brings that setup here, adapted to GitHub, to a public repository, and to SHA-256
 object IDs.
 
@@ -27,6 +27,7 @@ Two things are different here and shape the requirements:
 
 ### Session 2026-12-11
 
+- Q: Is a separate term ("thread", used in the input) needed for a worktree reused across features? → A: No. "Worktree" is enough, with the rule that worktrees are reused across features rather than created per feature.
 - Q: Whose identity do the agent's pushes and pull requests carry? → A: The maintainer's own account, through a token limited to this repository with an expiry date. A separate machine account or a GitHub App was not worth its extra setup for one maintainer, because the ruleset already blocks what the agent must not do for everyone. It can be revisited in its own spec.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -109,12 +110,12 @@ Then ask for a new feature: its branch starts from the latest `main`.
 
 ---
 
-### User Story 3 - Worktrees as long-lived threads (Priority: P3)
+### User Story 3 - Reuse worktrees across features (Priority: P3)
 
-The maintainer keeps a few worktrees, for example created in Orca with a blank terminal, as
-parallel "threads". Each thread has its own container, clone and build cache. Features pass
-through a thread one after another, with no per-feature setup on the host. The maintainer
-receives a feature by fetching its branch from GitHub in that worktree.
+The maintainer keeps a few worktrees, one per line of parallel work, for example created in Orca
+with a blank terminal. Worktrees are not created per feature. Each worktree has its own container,
+clone and build cache, and features pass through it one after another, with no per-feature setup
+on the host. The maintainer receives a feature by fetching its branch from GitHub in that worktree.
 
 **Why this priority**: this is the everyday mode of work once Stories 1 and 2 exist. It mostly
 needs the right rules and no extra machinery.
@@ -128,7 +129,7 @@ and both can be fetched on the host.
 1. **Given** two worktrees, **When** an agent is started in each, **Then** they use separate
    containers, clones and build outputs. Downloads and build caches that are safe to share
    are shared.
-2. **Given** a thread that has finished one feature, **When** the maintainer asks for the next one
+2. **Given** a worktree whose agent has finished one feature, **When** the maintainer asks for the next one
    in a new conversation, **Then** it starts from the latest `main`, without any change on the host.
 
 ---
@@ -170,7 +171,7 @@ cleanup can silently destroy work that exists only in the container.
   - The agent pushes only feature branches of this repository, never `main`. The `main` ruleset
     also enforces this.
 - **Worktrees and the credentials file**: the credentials file is not copied into new worktrees.
-  Each worktree uses the main worktree's file, so one file serves all threads.
+  Each worktree uses the main worktree's file, so one file serves all worktrees.
 - **Allowlisted hosts change address** (CDNs): the restrictions are re-applied on every start,
   so a restart picks up new addresses.
 - **The agent needs a destination that is not allowed**: it stops and asks the maintainer to add
@@ -262,15 +263,15 @@ cleanup can silently destroy work that exists only in the container.
 - **FR-020**: `README.md` and `AGENTS.md` MUST describe:
   - first setup, including creating the credential;
   - daily launch;
-  - threads with Orca, including the Orca settings to use;
+  - reusing worktrees with Orca, including the Orca settings to use;
   - cleanup.
   The "Where to run" rule MUST change from "on the host" to "in the container".
 - **FR-021**: Everything added MUST be in English.
 
 ### Key Entities
 
-- **Thread**: a host worktree reused across features, with its own container.
-- **Agent container**: the isolated environment of one thread; built from the repository's definition.
+- **Worktree**: a host worktree, reused across features, with its own container.
+- **Agent container**: the isolated environment of one worktree; built from the repository's definition.
 - **Volumes**:
   - per container: the work tree clone and the build output;
   - shared: download and build caches, and the agents' logins.

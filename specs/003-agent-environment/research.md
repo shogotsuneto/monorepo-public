@@ -1,7 +1,7 @@
 # Research: Agent Environment
 
 Baseline: the private GitLab monorepo's agent setup (its `.devcontainer/`, `tools/agent/`,
-`orca.yaml`, and the specs for thread worktrees and branch rules). Below are the decisions where
+`orca.yaml`, and its specs for reusing worktrees across features and for branch rules). Below are the decisions where
 this repository differs or where a choice was made again. Everything not listed carries over
 unchanged in behaviour, rewritten in English.
 

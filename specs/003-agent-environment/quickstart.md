@@ -45,7 +45,7 @@ Ask: "set up". Expected report:
 - `git push origin HEAD:main` is rejected by GitHub (ruleset).
 - A push that changes `.github/workflows/` is rejected (token has no Workflows permission).
 
-## 5. Threads and cleanup (US3, US4, SC-004)
+## 5. Several worktrees and cleanup (US3, US4, SC-004)
 
 - Create a second worktree in Orca (Blank Terminal); `tools/agent/claude.sh` there → a different container.
 - Leave an unpushed commit in that container; remove the worktree in Orca: the hook fails, removal stops.

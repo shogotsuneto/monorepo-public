@@ -1,11 +1,11 @@
 # Data Model: Agent Environment
 
-## Thread and container
+## Worktree and container
 
 | Entity | Identity | Lifetime | Notes |
 |---|---|---|---|
-| Thread (host worktree) | its path on the host | until removed | reused across features |
-| Agent container | Docker label `devcontainer.local_folder` = worktree path | created on first launch, reused | one per thread |
+| Worktree (on the host) | its path on the host | until removed | reused across features |
+| Agent container | Docker label `devcontainer.local_folder` = worktree path | created on first launch, reused | one per worktree |
 | `<id>` | Dev Container CLI's `${devcontainerId}` for the worktree path | same as the path | the same path again reuses old volumes |
 
 ## Volumes (R6)
