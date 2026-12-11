@@ -16,3 +16,49 @@ sh_test(
         "//:MODULE.bazel",
     ],
 )
+
+# Spec references (specs/001-decision-records): one tool, two tests.
+#   find_broken_spec_refs.sh     the tool: given a root and a list of files,
+#                                reports references to spec paths that do not exist
+#   find_broken_spec_refs_test   tests the tool on fixture trees
+#   repo_spec_refs_test          runs the tool on this repository
+
+# Tests the tool against its contract
+# (specs/001-decision-records/contracts/find-broken-spec-refs.md).
+sh_test(
+    name = "find_broken_spec_refs_test",
+    size = "small",
+    srcs = ["find_broken_spec_refs_test.sh"],
+    # $(rootpath X) becomes the path of X at run time; the script gets it as $1.
+    args = ["$(rootpath find_broken_spec_refs.sh)"],
+    # Files the test may read. Bazel provides only these, and reruns the test
+    # only when one of them (or the script) changes.
+    data = ["find_broken_spec_refs.sh"],
+)
+
+# Runs the tool on every tracked file of the real checkout.
+sh_test(
+    name = "repo_spec_refs_test",
+    size = "small",
+    srcs = ["repo_spec_refs_test.sh"],
+    # $1: the tool. $2: the root MODULE.bazel, used only to find the root of
+    # the checkout (the script follows the symlink Bazel gives it).
+    args = [
+        "$(rootpath find_broken_spec_refs.sh)",
+        "$(rootpath //:MODULE.bazel)",
+    ],
+    data = [
+        "find_broken_spec_refs.sh",
+        "//:MODULE.bazel",
+    ],
+    # Its real input is the whole tree, which cannot be declared in `data`
+    # (a glob stops at directories that have their own BUILD file). So:
+    #   local    run outside the sandbox, where the whole checkout is visible
+    #   external never reuse a cached result: Bazel would otherwise see only
+    #            the two files above and skip the test after any other edit
+    # Why this exception: specs/001-decision-records/research.md (R4).
+    tags = [
+        "external",
+        "local",
+    ],
+)
