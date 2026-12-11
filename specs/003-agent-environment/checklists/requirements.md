@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -34,4 +34,4 @@
 - The subject is a developer environment, so containers, worktrees, Orca, GitHub and the two
   agents are named as the domain; how they are built (image contents, scripts, firewall method)
   is left to the plan.
-- Open: the identity behind the agent's pushes and pull requests (FR-007).
+- Resolved 2026-12-11: the agent uses a token on the maintainer's account limited to this repository (FR-007).

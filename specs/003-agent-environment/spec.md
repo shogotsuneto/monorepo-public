@@ -23,6 +23,12 @@ Two things are different here and shape the requirements:
 - **SHA-256.** Every git that touches this repository, including the one inside the container,
   must handle SHA-256 repositories.
 
+## Clarifications
+
+### Session 2026-12-11
+
+- Q: Whose identity do the agent's pushes and pull requests carry? → A: The maintainer's own account, through a token limited to this repository with an expiry date. A separate machine account or a GitHub App was not worth its extra setup for one maintainer, because the ruleset already blocks what the agent must not do for everyone. It can be revisited in its own spec.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start an isolated agent for a worktree (Priority: P1)
@@ -204,7 +210,9 @@ cleanup can silently destroy work that exists only in the container.
   - open and update pull requests and comment on them;
   - read CI results.
   It MUST NOT be able to change repository settings, or to push to `main` (the ruleset forbids it).
-  [NEEDS CLARIFICATION: whose identity do the agent's pushes and pull requests carry — the maintainer's own account through a token limited to this repository, a separate machine account, or a GitHub App?]
+  The credential is a token on the maintainer's own account, limited to this repository and given
+  an expiry date. The agent's pushes and pull requests therefore carry the maintainer's identity,
+  and commits say that an agent made them.
 - **FR-008**: Claude Code MUST run in auto mode with these settings managed (not changeable by
   the agent):
   - claude.ai connectors disabled;
@@ -267,7 +275,7 @@ cleanup can silently destroy work that exists only in the container.
   - per container: the work tree clone and the build output;
   - shared: download and build caches, and the agents' logins.
 - **Host copy**: the host repository's git data, mounted read-only and fetched as remote `host`.
-- **Credentials file**: per person, outside version control; holds the GitHub credential.
+- **Credentials file**: per person, outside version control; holds the GitHub token (maintainer's account, this repository only, with an expiry date).
 - **Managed settings and instructions**: root-owned in the container; the agent's rules and limits.
 
 ## Success Criteria *(mandatory)*
