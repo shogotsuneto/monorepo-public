@@ -61,7 +61,7 @@ There are no ADRs, and specs do not keep "supersedes" links to each other.
 - **Pointer comments**: where a reader would ask "why is it like this?", leave a short comment at
   that place naming the spec directory or a file in it (for example `see specs/NNN-<slug>/research.md`,
   with the real number). When a later change edits that code, update the comment in the same diff.
-  `bazel test //...` fails on a reference to a spec path that does not exist (`//tools/repo:spec_refs_check`).
+  `bazel test //...` fails on a reference to a spec path that does not exist (`//tools/repo:repo_spec_refs_test`).
 - **Current state**: `README.md`, `AGENTS.md` and each project's README describe how things are now.
   Update them in the same pull request as the change that alters them.
 - **Bulk mechanical changes** (reformatting, renames, moves of many lines with no change in behaviour):

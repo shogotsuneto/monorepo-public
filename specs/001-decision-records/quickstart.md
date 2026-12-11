@@ -6,14 +6,14 @@
 bazel test //tools/repo:all
 ```
 
-Expected: `policy_test`, `spec_refs_test` and `spec_refs_check` pass.
+Expected: `policy_test`, `find_broken_spec_refs_test` and `repo_spec_refs_test` pass.
 
 Test that a broken reference is caught:
 
 ```sh
 # built with printf so this file itself holds no broken reference
 printf '# see specs/%s/research.md\n' 999-does-not-exist >> tools/repo/BUILD.bazel
-bazel test //tools/repo:spec_refs_check   # FAIL, names tools/repo/BUILD.bazel and the path
+bazel test //tools/repo:repo_spec_refs_test   # FAIL, names tools/repo/BUILD.bazel and the path
 git checkout tools/repo/BUILD.bazel
 ```
 

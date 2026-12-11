@@ -25,7 +25,7 @@ Details and rejected alternatives: [research.md](research.md).
 
 **Storage**: N/A
 
-**Testing**: `bazel test //...` (`//tools/repo:spec_refs_test`, `//tools/repo:spec_refs_check`)
+**Testing**: `bazel test //...` (`//tools/repo:find_broken_spec_refs_test`, `//tools/repo:repo_spec_refs_test`)
 
 **Target Platform**: macOS hosts and `ubuntu-latest` CI runners
 
@@ -43,12 +43,12 @@ Details and rejected alternatives: [research.md](research.md).
 
 | Principle | Status | Notes |
 |---|---|---|
-| I. Bazel is the source of truth | Pass, with a marked exception | The checks are Bazel tests. `spec_refs_check` runs unsandboxed and uncached (`local`, `external`); justified under Complexity Tracking |
+| I. Bazel is the source of truth | Pass, with a marked exception | The checks are Bazel tests. `repo_spec_refs_test` runs unsandboxed and uncached (`local`, `external`); justified under Complexity Tracking |
 | II. One Version Rule | Pass | No new dependencies |
 | III. Projects self-contained | Pass | Root-level tooling only, in `tools/repo` |
 | IV. Publishable by design | Pass | No secrets. Repository settings are changed by the maintainer's own `gh`, not by a workflow |
 | V. Generated code / lockfiles | Pass | Nothing generated. `MODULE.bazel.lock` is unchanged (no new modules) |
-| VI. Test first | Pass | `spec_refs_test` is written before the checker and seen failing. Rule text is checked through quickstart questions |
+| VI. Test first | Pass | `find_broken_spec_refs_test` is written before the checker and seen failing. Rule text is checked through quickstart questions |
 | Development workflow | Pass, with an amendment | The constitution gains guidance (MINOR, 1.1.0), reviewed in this pull request |
 
 Post-design re-check: unchanged. The only exception is the unsandboxed whole-tree test.
@@ -65,7 +65,7 @@ specs/001-decision-records/
 ├── data-model.md        # what links to what along the trail
 ├── quickstart.md        # how to verify
 ├── contracts/
-│   └── check-spec-refs.md   # checker input/output
+│   └── find-broken-spec-refs.md   # checker input/output
 ├── checklists/requirements.md
 └── tasks.md             # /speckit-tasks
 ```
@@ -79,10 +79,10 @@ README.md                         # where decisions are recorded
 .github/pull_request_template.md  # Spec / Verified / Not verified
 .git-blame-ignore-revs            # comment header; entries added as needed
 tools/repo/
-├── BUILD.bazel                   # + spec_refs_test, spec_refs_check
-├── check_spec_refs.sh            # the checker (contract: contracts/check-spec-refs.md)
-├── spec_refs_test.sh             # fixture tests, sandboxed
-└── spec_refs_check.sh            # runs the checker on the real tree
+├── BUILD.bazel                   # + find_broken_spec_refs_test, repo_spec_refs_test
+├── find_broken_spec_refs.sh            # the checker (contract: contracts/find-broken-spec-refs.md)
+├── find_broken_spec_refs_test.sh             # fixture tests, sandboxed
+└── repo_spec_refs_test.sh            # runs the checker on the real tree
 ```
 
 Repository settings (not in the tree): merge method settings and the `main` ruleset's
@@ -95,4 +95,4 @@ the existing `policy_test`, and in root-level documents.
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| `spec_refs_check` is tagged `local` + `external` (unsandboxed, never cached) | Its real input is every tracked file, which Bazel cannot declare without every package exporting its files | A root `glob(["**"])` stops at package boundaries and misses `tools/repo/` and future `projects/*`. A CI step outside Bazel would violate principle I. The checker logic itself stays sandboxed and cached in `spec_refs_test` |
+| `repo_spec_refs_test` is tagged `local` + `external` (unsandboxed, never cached) | Its real input is every tracked file, which Bazel cannot declare without every package exporting its files | A root `glob(["**"])` stops at package boundaries and misses `tools/repo/` and future `projects/*`. A CI step outside Bazel would violate principle I. The checker logic itself stays sandboxed and cached in `find_broken_spec_refs_test` |

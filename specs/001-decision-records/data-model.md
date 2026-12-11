@@ -9,7 +9,7 @@ No stored data. The "model" is the chain of references a reader follows.
 | Merge commit | subject `Merge pull request #N from <owner>/feature/NNN-<slug>` | pull request `#N`; spec directory `specs/NNN-<slug>/` | default merge title kept |
 | Pull request | number | spec directory (`Spec:` line) | template + `AGENTS.md` rule; Renovate PRs exempt |
 | Spec directory | `specs/NNN-<slug>/` | decision, rationale, alternatives (`research.md`) | immutable after merge (constitution) |
-| Pointer comment | text `specs/NNN-<slug>[/file]` in code/config | spec directory or file in it | `//tools/repo:spec_refs_check` fails if the target is missing |
+| Pointer comment | text `specs/NNN-<slug>[/file]` in code/config | spec directory or file in it | `//tools/repo:repo_spec_refs_test` fails if the target is missing |
 | Current-state documents | `README.md`, `AGENTS.md`, `projects/*/README.md` | — | updated in the same PR as the change |
 
 Rules:

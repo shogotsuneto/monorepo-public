@@ -45,15 +45,15 @@
 ## R4. Checking that referenced spec paths exist
 
 - **Decision**: Two Bazel tests in `//tools/repo`, around one checker script:
-  - `check_spec_refs.sh ROOT`: reads file paths (relative to `ROOT`) on stdin, extracts every
+  - `find_broken_spec_refs.sh ROOT`: reads file paths (relative to `ROOT`) on stdin, extracts every
     `specs/NNN-<slug>[/<path>]` reference, where `NNN` is three digits and the slug is lowercase
     letters, digits and hyphens, and reports each one whose target does not exist under `ROOT`.
     Exits 1 and prints `<file>: <reference>` per broken reference.
-  - `spec_refs_test` (sandboxed, cacheable): runs the checker on fixture trees built in
+  - `find_broken_spec_refs_test` (sandboxed, cacheable): runs the checker on fixture trees built in
     `TEST_TMPDIR`. It covers a broken reference, a valid file reference, a valid directory
     reference, placeholders (`specs/NNN-<slug>/`, `specs/[###-feature-name]/`) and trailing
     punctuation.
-  - `spec_refs_check` (tags `local`, `external`): runs the checker on the real tree. It finds the
+  - `repo_spec_refs_test` (tags `local`, `external`): runs the checker on the real tree. It finds the
     workspace root by resolving the runfile `//:MODULE.bazel` to its real path and lists files with
     `git ls-files`. `local` runs it outside the sandbox, so the path resolves to the real checkout.
     `external` turns off result caching, because the test's real input is the whole tree, which

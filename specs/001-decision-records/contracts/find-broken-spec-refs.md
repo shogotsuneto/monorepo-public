@@ -1,7 +1,7 @@
-# Contract: `tools/repo/check_spec_refs.sh`
+# Contract: `tools/repo/find_broken_spec_refs.sh`
 
 ```
-check_spec_refs.sh ROOT < file-list
+find_broken_spec_refs.sh ROOT < file-list
 ```
 
 - **ROOT**: directory the paths are relative to.
@@ -20,4 +20,4 @@ check_spec_refs.sh ROOT < file-list
 | usage error (ROOT missing / not a directory) | 2 | usage message on stderr |
 
 The checker checks every file it is given. Which files to give is up to the caller:
-`tools/repo/spec_refs_check.sh` passes the tracked files minus the Spec Kit-managed ones (research.md R4).
+`tools/repo/repo_spec_refs_test.sh` passes the tracked files minus the Spec Kit-managed ones (research.md R4).

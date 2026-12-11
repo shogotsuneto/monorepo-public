@@ -7,7 +7,7 @@ description: "Tasks for Decision Records Without ADRs"
 
 **Input**: Design documents from `specs/001-decision-records/`
 
-**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/check-spec-refs.md](contracts/check-spec-refs.md), [quickstart.md](quickstart.md)
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/find-broken-spec-refs.md](contracts/find-broken-spec-refs.md), [quickstart.md](quickstart.md)
 
 **Tests**: Included for User Story 3, test first (constitution VI). The rule text (User Stories 1–2) is checked with the questions in quickstart.md §2.
 
@@ -91,26 +91,26 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
 
 **Goal**: A reference to a nonexistent spec path fails `bazel test //...`.
 
-**Independent Test**: quickstart.md §1, adding a broken reference and seeing `spec_refs_check` fail, then pass once it is removed.
+**Independent Test**: quickstart.md §1, adding a broken reference and seeing `repo_spec_refs_test` fail, then pass once it is removed.
 
 ### Tests for User Story 3 (write first, see them fail)
 
-- [X] T008 [US3] Write `tools/repo/spec_refs_test.sh`. It builds fixture trees in `$TEST_TMPDIR` and runs `check_spec_refs.sh` on each, asserting the contract in contracts/check-spec-refs.md:
+- [X] T008 [US3] Write `tools/repo/find_broken_spec_refs_test.sh`. It builds fixture trees in `$TEST_TMPDIR` and runs `find_broken_spec_refs.sh` on each, asserting the contract in contracts/find-broken-spec-refs.md:
   - a missing file reference → exit 1, with `<file>: <reference>` on stdout;
   - an existing file reference and an existing directory reference (with and without a trailing `/`) → exit 0;
   - a reference followed by sentence punctuation (`.`, `)`, a backtick) → resolved correctly;
   - the placeholders `specs/NNN-<slug>/` and `specs/[###-feature-name]/` → not treated as references;
   - a missing ROOT → exit 2.
-  Add the `spec_refs_test` `sh_test` (size small, data: the checker) to `tools/repo/BUILD.bazel`, and confirm it fails before T009.
+  Add the `find_broken_spec_refs_test` `sh_test` (size small, data: the checker) to `tools/repo/BUILD.bazel`, and confirm it fails before T009.
 
 ### Implementation for User Story 3
 
-- [X] T009 [US3] Implement `tools/repo/check_spec_refs.sh` per contracts/check-spec-refs.md (pattern and matching rules: data-model.md "Rules"; research.md R4). `spec_refs_test` now passes.
-- [X] T010 [US3] Implement `tools/repo/spec_refs_check.sh` (research.md R4). It:
+- [X] T009 [US3] Implement `tools/repo/find_broken_spec_refs.sh` per contracts/find-broken-spec-refs.md (pattern and matching rules: data-model.md "Rules"; research.md R4). `find_broken_spec_refs_test` now passes.
+- [X] T010 [US3] Implement `tools/repo/repo_spec_refs_test.sh` (research.md R4). It:
   - resolves the runfile `MODULE.bazel` to its real path and takes that directory as the workspace root;
-  - runs `git -C <root> ls-files` piped into `check_spec_refs.sh <root>`;
+  - runs `git -C <root> ls-files` piped into `find_broken_spec_refs.sh <root>`;
   - leaves out the files the Spec Kit CLI manages (added during implementation; see the spec's Edge Cases and research.md R4).
-- [X] T011 [US3] Add the `spec_refs_check` `sh_test` to `tools/repo/BUILD.bazel`:
+- [X] T011 [US3] Add the `repo_spec_refs_test` `sh_test` to `tools/repo/BUILD.bazel`:
   - size small;
   - tags `local` and `external`, with a comment citing `specs/001-decision-records/research.md` (R4) for why;
   - data: the checker and `//:MODULE.bazel`.
@@ -124,7 +124,7 @@ None. All tooling (`rules_shell`, `//tools/repo`) already exists.
 
 - [X] T012 Run `bazel test //...` and `bazel build --config=lint //...`. Both pass, and `MODULE.bazel.lock` is unchanged.
 - [X] T013 Answer quickstart.md §2 from `AGENTS.md` alone. Fix gaps in `AGENTS.md`.
-- [X] T014 Confirm the pull request's `bazel test and lint` check ran `//tools/repo:spec_refs_check` (SC-004). Confirm every task here matches what was implemented. Mark the pull request ready for review, with the description following `.github/pull_request_template.md`.
+- [X] T014 Confirm the pull request's `bazel test and lint` check ran `//tools/repo:repo_spec_refs_test` (SC-004). Confirm every task here matches what was implemented. Mark the pull request ready for review, with the description following `.github/pull_request_template.md`.
 
 ---
 
