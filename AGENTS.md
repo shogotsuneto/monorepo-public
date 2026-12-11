@@ -107,6 +107,10 @@ One version of each external dependency for the whole repository (constitution I
 - Open pull requests with `gh pr create --base main` (draft first, per the workflow above). Title and body in
   English, following `.github/pull_request_template.md`: the link to the spec directory, what changed,
   what was verified, and what was not.
+- Link the spec directory on `main`, not on the feature branch:
+  `https://github.com/shogotsuneto/monorepo-public/tree/main/specs/NNN-<slug>`. Feature branches are
+  deleted after merge, so a branch link breaks exactly when readers start arriving from the history.
+  The link answers 404 until the merge; reviewers read the spec in the pull request's changes.
 - A human merges, with a merge commit (squash and rebase merges are disabled). This keeps the
   branch's commits and the pull request in the history, which is how decisions are found.
   Check that the pull request's CI passed (`gh pr checks`) and report it.

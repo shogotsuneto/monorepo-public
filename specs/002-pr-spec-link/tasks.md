@@ -17,16 +17,16 @@ description: "Tasks for Spec Links That Survive the Merge"
 
 **Independent Test**: quickstart.md steps 1 and 3.
 
-- [ ] T001 [P] [US1] In `.github/pull_request_template.md`, replace the `Spec:` line with the
+- [X] T001 [P] [US1] In `.github/pull_request_template.md`, replace the `Spec:` line with the
   lasting form from research.md R1 (address spelled out, `NNN-slug` left to fill in), and say in
   the comment that the link resolves only after merge and the spec is read in the pull request's
   changes until then (FR-001, FR-002)
-- [ ] T002 [P] [US1] In `AGENTS.md` "Git and pull requests", require the spec link on `main` in that
+- [X] T002 [P] [US1] In `AGENTS.md` "Git and pull requests", require the spec link on `main` in that
   form, and say why: feature branches are deleted after merge (FR-003)
 
 ## Phase 2: Polish
 
-- [ ] T003 Run quickstart.md steps 1–2; open the pull request with its own description following the new template
+- [X] T003 Run quickstart.md steps 1–2; open the pull request with its own description following the new template
 
 SC-001 can only be checked after merge, when this file can no longer change: it is quickstart.md
 step 3, run after merge and reported on the pull request rather than tracked here.
