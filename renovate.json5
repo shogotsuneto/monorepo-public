@@ -1,0 +1,54 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+
+  extends: [
+    "config:recommended",
+    // Refresh lockfiles weekly even when no direct dependency moved.
+    ":maintainLockFilesWeekly",
+    // Rewrite deprecated configuration as a pull request.
+    ":configMigration",
+    // Flag dependencies that look unmaintained.
+    "abandonments:recommended",
+  ],
+
+  // Wait before proposing a release; a release that is yanked within days is a real thing.
+  minimumReleaseAge: "3 days",
+
+  // No `schedule`: the workflow's cron is the only schedule (renovate.yml).
+
+  prConcurrentLimit: 5,
+  prHourlyLimit: 0,
+
+  customManagers: [
+    {
+      // The Rust toolchain in MODULE.bazel, which the bazel-module manager does
+      // not read. Grouped below with the same version in .mise.toml.
+      customType: "regex",
+      managerFilePatterns: ["/^MODULE\\.bazel$/"],
+      matchStrings: ["rust\\.toolchain\\([^)]*versions = \\[\"(?<currentValue>[^\"]+)\"\\]"],
+      depNameTemplate: "rust",
+      packageNameTemplate: "rust-lang/rust",
+      datasourceTemplate: "github-releases",
+    },
+  ],
+
+  packageRules: [
+    {
+      // One Rust version in two files (.mise.toml for IDEs, MODULE.bazel for
+      // Bazel); //tools/repo:policy_test fails if they differ, so they move in
+      // one pull request.
+      matchDepNames: ["rust"],
+      groupName: "rust toolchain",
+    },
+    {
+      // GITHUB_TOKEN cannot write .github/workflows/, so these are listed on
+      // the dependency dashboard and bumped by hand. Ticking the checkbox makes
+      // one run try and fail to push; it does not retry.
+      matchManagers: ["github-actions"],
+      dependencyDashboardApproval: true,
+      groupName: "github actions",
+    },
+  ],
+
+  commitMessagePrefix: "chore(deps):",
+}

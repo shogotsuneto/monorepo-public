@@ -1,0 +1,60 @@
+# Proposes updates to every pinned version. With one version per dependency for
+# the whole repository (constitution II), each update reaches every project at
+# once, and a project that lags is the one that has to move.
+#
+# Runs here instead of as the hosted app, and as GITHUB_TOKEN instead of a
+# personal access token: one less long-lived credential.
+#
+# Repository setting this needs (not expressible in this file):
+# Settings -> Actions -> General -> Workflow permissions ->
+# "Allow GitHub Actions to create and approve pull requests". Without it, the
+# run pushes branches and then fails to open the pull request, while still
+# reporting success.
+#
+# Pull requests opened by GITHUB_TOKEN start their CI runs only after someone
+# with write access approves them ("Approve workflows to run"), and the token
+# cannot write .github/workflows/, so action updates are approval-gated on the
+# dependency dashboard (see renovate.json5).
+#
+# Scheduled workflows on a public repository are disabled after 60 days without
+# activity; workflow_dispatch is the manual way back.
+name: renovate
+
+on:
+  schedule:
+    # Weekly, and the only schedule: renovate.json5 sets none.
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+    inputs:
+      log_level:
+        description: Renovate log level
+        type: choice
+        default: info
+        options: [info, debug]
+
+# Renovate reads issues at start-up and maintains the dependency dashboard
+# issue; it reads and writes commit statuses (minimumReleaseAge is reported as
+# a status); it reads Dependabot alerts to tell security fixes apart.
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  statuses: write
+  checks: read
+  vulnerability-alerts: read
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: renovatebot/github-action@v46.2.6
+        env:
+          RENOVATE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          LOG_LEVEL: ${{ inputs.log_level || 'info' }}

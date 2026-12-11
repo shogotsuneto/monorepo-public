@@ -1,0 +1,22 @@
+common --enable_bzlmod
+
+build --incompatible_strict_action_env
+test --test_output=errors
+
+# clippy and rustfmt as part of the build: bazel build --config=lint //...
+build:lint --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build:lint --output_groups=+clippy_checks
+build:lint --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
+build:lint --output_groups=+rustfmt_checks
+
+# CI
+# Fail when MODULE.bazel.lock is stale.
+common:ci --lockfile_mode=error
+build:ci --disk_cache=~/.cache/bazel-disk
+common:ci --repository_cache=~/.cache/bazel-repo
+build:ci --noshow_progress
+build:ci --color=no
+build:ci --curses=no
+
+# Personal settings (not committed)
+try-import %workspace%/user.bazelrc

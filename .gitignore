@@ -1,0 +1,22 @@
+# Bazel
+/bazel-*
+/user.bazelrc
+
+# Cargo
+/target/
+
+# rust-analyzer
+/rust-project.json
+/.rules_rust_analyzer/
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+
+# Spec Kit's record of the feature in progress (per checkout; branches and specs/ are the record)
+/.specify/feature.json
+
+# Agent Dev Container secrets (per person)
+/.devcontainer/.env

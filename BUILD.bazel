@@ -1,0 +1,12 @@
+# Root package. Holds no project code (constitution III); it only exposes the
+# repository-level configuration that //tools/repo checks.
+
+exports_files(
+    [
+        ".bazelversion",
+        ".mise.toml",
+        "MODULE.bazel",
+        ".claude/settings.json",
+    ],
+    visibility = ["//tools/repo:__pkg__"],
+)

@@ -1,0 +1,21 @@
+module(name = "monorepo_public")
+
+# Every version in this file is the single version for the whole repository
+# (constitution II). Renovate proposes updates.
+
+bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "rules_shell", version = "0.6.1")
+
+# --- Rust toolchain: one version for every project (keep .mise.toml in step;
+# //tools/repo:policy_test checks it) ---
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    versions = ["1.96.0"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+# External crates are added with the first Rust project: one
+# `crate.from_cargo(name = "crates", ...)` over the root Cargo workspace.

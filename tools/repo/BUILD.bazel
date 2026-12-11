@@ -1,0 +1,18 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# Repository-level invariants that no single project owns.
+sh_test(
+    name = "policy_test",
+    size = "small",
+    srcs = ["policy_test.sh"],
+    args = [
+        "$(rootpath //:.mise.toml)",
+        "$(rootpath //:MODULE.bazel)",
+        "$(rootpath //:.claude/settings.json)",
+    ],
+    data = [
+        "//:.claude/settings.json",
+        "//:.mise.toml",
+        "//:MODULE.bazel",
+    ],
+)

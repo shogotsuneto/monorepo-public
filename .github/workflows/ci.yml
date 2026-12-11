@@ -1,0 +1,75 @@
+# The required check. Runs on every pull request, including pull requests from
+# forks, so it declares no secrets and no environment (constitution IV): nothing
+# a pull request can trigger can change anything. Deploying workflows, when
+# projects bring them, are separate files that run on `main` or tags only.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bazel:
+    name: bazel test and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # The bazelisk version comes from .mise.toml, the single place it is
+      # pinned; bazelisk then runs the Bazel version in .bazelversion.
+      - name: Install bazelisk
+        run: |
+          version=$(sed -n 's/^bazelisk *= *"\([^"]*\)".*/\1/p' .mise.toml)
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/bazel" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/v${version}/bazelisk-linux-amd64"
+          chmod +x "$RUNNER_TEMP/bin/bazel"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel-disk
+            ~/.cache/bazel-repo
+          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock') }}-${{ github.sha }}
+          restore-keys: |
+            bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock') }}-
+            bazel-${{ runner.os }}-
+
+      # --config=ci includes --lockfile_mode=error, which fails on a stale MODULE.bazel.lock.
+      - name: Test
+        run: bazel test --config=ci //...
+
+      - name: Lint
+        run: bazel build --config=ci --config=lint //...
+
+  gitleaks:
+    name: secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The gitleaks CLI rather than its action: same binary and version as
+      # local runs (.mise.toml), and no licence key involved.
+      - name: Install gitleaks
+        run: |
+          version=$(sed -n 's/^gitleaks *= *"\([^"]*\)".*/\1/p' .mise.toml)
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # The whole history of every branch, not only the diff: the repository is
+      # public, and anything that reaches history stays published.
+      - name: Scan history
+        run: gitleaks git . --log-opts="--all" --redact --verbose

@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.devcontainer/.env)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  }
+}
