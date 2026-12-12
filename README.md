@@ -116,6 +116,10 @@ host instead, use a mode that asks before each action. Why it is built this way:
    tools/agent/claude.sh
    ```
 
+   `devcontainer` must be on `PATH` in this repository. This repository's `.mise.toml` sets no
+   Node, so if you installed the CLI with a mise-managed Node, make that Node your global one
+   (`mise use -g node@<version>`) or run `mise x node@<version> -- tools/agent/claude.sh`.
+
 4. Ask the agent to "set up". It clones, checks that the clone is SHA-256, runs `bazel test //...`,
    and checks `gh` and the Spec Kit CLI.
 

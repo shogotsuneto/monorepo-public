@@ -122,6 +122,17 @@ replaced by GitHub and names following research.md R6. Behaviour is kept unless 
 - [X] T022 Port `tools/agent/tests/portability_test.sh` (no bash-4-only syntax in `tools/agent/*.sh` and `.devcontainer/*.sh`) and its `sh_test`.
 - [X] T023 Run `bazel test //...` and `bazel build --config=lint //...` on the host. `MODULE.bazel.lock` is unchanged or committed.
 - [ ] T024 Run quickstart.md §1–5 with real Docker. Record what passed and what needed the maintainer (token creation, logins) in the pull request.
+  Done on 2026-12-11 (macOS, Docker 28, arm64), in a temporary worktree:
+  - image build;
+  - `devcontainer up` with the firewall self-check (example.com refused, api.github.com reachable);
+  - work tree empty before setup; `/host-git`, managed settings and firewall not writable;
+  - clone from `/host-git` is `sha256`; push to `host` refused;
+  - the pre-push hook lets a clean push through and refuses a commit with a token-like string;
+  - Claude Code reads the managed settings (`claude auto-mode config`);
+  - `prune.sh --worktree` refuses with unpushed work, `--force` removes the container and its two volumes, shared volumes stay.
+  Found and fixed: npm 12 skips Claude Code's install script (now run in the Dockerfile).
+  Left to the maintainer (needs the token and logins): §2 setup with `GH_TOKEN`, pushes and pull
+  requests to GitHub, the Workflows-permission refusal, Claude and Codex logins, the Orca hook.
 - [ ] T025 Confirm tasks.md matches the implementation. Mark the pull request ready, with the description per the template.
 
 ## Dependencies & Execution Order
