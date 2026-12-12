@@ -1,0 +1,11 @@
+# Tools for the coding-agent container only (README "Coding agents in containers").
+# The image installs them on top of .mise.toml. Nothing else reads this file: mise reads
+# `.mise.<env>.toml` only when MISE_ENV=<env> is set, and nothing sets MISE_ENV=agent, so a host
+# `mise install` never installs a second Claude Code next to your own.
+# Renovate's mise manager proposes updates here like in .mise.toml. After a bump, rebuild the
+# container. Why the pins live here: see specs/003-agent-environment/research.md (R3)
+[tools]
+node = "26.15.0"                              # For the npm: tools below
+gh = "2.107.0"                                # GitHub CLI: pull requests, CI results
+"npm:@anthropic-ai/claude-code" = "2.1.346"   # Claude Code (its self-updater is off in the container)
+"npm:@openai/codex" = "0.177.3"               # Codex CLI

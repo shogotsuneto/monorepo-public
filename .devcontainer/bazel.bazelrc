@@ -1,0 +1,10 @@
+# Bazel settings for the agent container only (/etc/bazel.bazelrc, read before the workspace's .bazelrc).
+# Docker's default seccomp profile can prevent the linux-sandbox (user namespaces); fall back like CI.
+build --spawn_strategy=processwrapper-sandbox,local
+
+# Download results (including the repo contents cache) and build results are shared by the
+# containers of all worktrees: several Bazel servers can use both at once. The output base is per
+# container (~/.cache/bazel, on the container's own volume).
+common --repository_cache=/home/dev/.cache-shared/bazel/repository
+build --disk_cache=/home/dev/.cache-shared/bazel/disk
+build --experimental_disk_cache_gc_max_size=30G

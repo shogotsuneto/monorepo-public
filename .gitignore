@@ -20,3 +20,5 @@ node_modules/
 
 # Agent Dev Container secrets (per person)
 /.devcontainer/.env
+# Link to the host's git data, created by .devcontainer/initialize.sh (mounted read-only into the container)
+/.devcontainer/.host-git

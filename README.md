@@ -27,8 +27,12 @@ The full text, with the reasons, is in [`.specify/memory/constitution.md`](.spec
 ```
 projects/<name>/          one directory per project, imported with its history
 tools/repo/               checks of repository-level invariants
+tools/agent/              launch and cleanup of the agent containers, and their tests
+.devcontainer/            the agent container: image, firewall, managed settings, setup document
+orca.yaml                 Orca's archive hook (cleans up a removed worktree's container)
 MODULE.bazel              Bazel modules and toolchains (one version each)
 .mise.toml                developer tool versions
+.mise.agent.toml          agent tool versions (Node, gh, Claude Code, Codex), read by the agent image only
 .specify/                 Spec Kit: constitution, templates, scripts
 specs/NNN-<slug>/         spec, plan and tasks per change (created by Spec Kit)
 .github/workflows/        ci.yml (required check, no secrets), renovate.yml
@@ -47,6 +51,8 @@ the root with the first project that needs them.
 mise install   # bazelisk, rust, uv, gitleaks, specify (Spec Kit CLI)
 ```
 
+For coding agents, see "Coding agents in containers" below.
+
 ## Common commands
 
 ```sh
@@ -54,6 +60,202 @@ bazel test //...                   # all tests
 bazel build --config=lint //...    # clippy + rustfmt
 gitleaks git . --log-opts="--all"  # the secret scan CI runs
 ```
+
+## Coding agents in containers
+
+Claude Code and Codex CLI run in a container isolated from the host (`.devcontainer/`), one per
+host worktree. Their working rules are in [`AGENTS.md`](AGENTS.md). If you run an agent on the
+host instead, use a mode that asks before each action. Why it is built this way:
+[specs/003-agent-environment](specs/003-agent-environment/).
+
+- **Own clone.** The container never sees your checkout: it clones into a volume, and you receive
+  its work through pull requests. Your branches are not switched under you, and `bazel-bin` or
+  `node_modules` are not overwritten with Linux builds.
+- **Network allowlist.** Outbound connections are limited to the list in
+  `.devcontainer/init-firewall.sh` (Anthropic, OpenAI, GitHub, Bazel, crates, npm, mise, PyPI);
+  anything else is refused at once. Add hosts there when a build needs one.
+- **Connectors off.** claude.ai connectors (Gmail and the like, tied to the account you log in
+  with) are disabled in `.devcontainer/managed-settings.json`; their traffic goes through
+  Anthropic, so the firewall would not stop it. WebSearch works, and its queries reach Anthropic
+  whatever the firewall says. WebFetch runs in the container, so it fails outside the allowlist.
+- **Secrets.** They come from your own `.devcontainer/.env` (never committed; template
+  `.env.example`) as environment variables. Your `~/.ssh` and other credentials are not mounted.
+  git and `gh` use `GH_TOKEN`, a fine-grained token limited to this repository.
+- **Every push is scanned.** A root-owned pre-push hook runs gitleaks on the outgoing commits and
+  refuses the push on a finding. The repository is public, so this runs before publication; CI's
+  scan comes after.
+- **Limits the agent cannot change.** The firewall, the managed settings and instructions, the
+  Codex requirements and the git hooks are root-owned in the image.
+- **Tools.** Versions come from `.mise.toml` plus `.mise.agent.toml` (Node, `gh`, Claude Code,
+  Codex), which only the image reads. Bazel uses the processwrapper sandbox (`/etc/bazel.bazelrc`),
+  because the linux-sandbox does not work in the container.
+
+### First setup
+
+1. Create a fine-grained personal access token (github.com → Settings → Developer settings →
+   Fine-grained tokens):
+   - Repository access: only `shogotsuneto/monorepo-public`.
+   - Permissions: Contents read/write, Pull requests read/write, Actions read, Commit statuses read
+     (Metadata read is added automatically). **Not** Workflows and **not** Administration: the
+     agent then cannot change `.github/workflows/` or settings, and the `main` ruleset keeps it
+     off `main`.
+   - Expiration: 90 days. To cut access at once, revoke the token.
+2. Write it, and the commit identity, into `.devcontainer/.env`:
+
+   ```sh
+   cp .devcontainer/.env.example .devcontainer/.env   # fill in GH_TOKEN= and GIT_AUTHOR_* / GIT_COMMITTER_*
+   ```
+
+   The agent pushes from your account, so use your GitHub noreply address as the email. Commits
+   carry a `Co-Authored-By:` trailer naming the agent.
+3. Start Claude Code. The container is created on first use (the first build takes a while). Log
+   in the first time; the login stays on a volume.
+
+   ```sh
+   npm install -g @devcontainers/cli          # tools/agent/claude.sh uses it to create and start containers
+   tools/agent/claude.sh
+   ```
+
+   `devcontainer` must be on `PATH` in this repository. This repository's `.mise.toml` sets no
+   Node, so if you installed the CLI with a mise-managed Node, make that Node your global one
+   (`mise use -g node@<version>`) or run `mise x node@<version> -- tools/agent/claude.sh`.
+
+4. Ask the agent to "set up". It clones, checks that the clone is SHA-256, runs `bazel test //...`,
+   and checks `gh` and the Spec Kit CLI.
+
+To use Codex CLI, log in to ChatGPT inside the container the first time. Enable device-code login
+in ChatGPT's security settings first, then:
+
+```sh
+tools/agent/codex.sh -C . -- login --device-auth
+tools/agent/codex.sh -C .
+```
+
+The login is kept on the volume `monorepo-public-agent-codex`. To use an API key instead, set
+`OPENAI_API_KEY` in `.devcontainer/.env` and recreate the container.
+
+### Daily use
+
+```sh
+tools/agent/claude.sh                    # opens Claude Code where you are on the host
+tools/agent/claude.sh -C projects/foo    # opens the given directory
+tools/agent/claude.sh -- -c              # arguments after -- go to claude (here: resume the last conversation)
+tools/agent/codex.sh -C projects/foo     # Codex CLI in the given directory
+tools/agent/codex.sh -- resume --last    # resume Codex's last conversation
+```
+
+- The scripts start the worktree's container with `devcontainer up` if it is missing or stopped
+  (the firewall is re-applied on every start), and otherwise open it directly. Use
+  `devcontainer up` yourself only to recreate a container:
+  `devcontainer up --workspace-folder . --remove-existing-container`. Do that after changing
+  `.devcontainer/` (including `agent-bootstrap.md`), `.mise.agent.toml` or `.devcontainer/.env`:
+  existing containers keep their old image and settings until recreated.
+- Claude Code runs in auto mode: instead of asking each time, a classifier reviews each action and
+  stops risky ones (deleting, sending things out, following instructions from fetched pages). When
+  it stops, read the reason and decide. Bypass mode is disabled in the container. The classifier's
+  rules are `autoMode` in `.devcontainer/managed-settings.json`; inside the container,
+  `claude auto-mode config` shows them as applied.
+- On the host, bypass mode is disabled for this repository too (`.claude/settings.json`). Your own
+  `.claude/settings.local.json` or `--settings` can lift it, so this only guards against mistakes;
+  to enforce it, put the same key in your host's managed settings.
+- Codex CLI runs with the `monorepo_public_agent` permission profile and `on-request` approvals: it
+  can write the work tree and the build caches, and actions outside its sandbox (network, for
+  example) go through automatic review. The container's firewall applies either way.
+  `/etc/codex/requirements.toml` rules out full access, turning approvals off, apps, plugins and
+  external MCP servers, and limits web search to cached results.
+- Opened in a directory, an agent reads the `AGENTS.md` / `CLAUDE.md` files from there upwards.
+  Bazel handles `//...` from any directory.
+- The agents' logins and Bazel's repository and disk caches (plus the pnpm store) are shared by all
+  containers (`monorepo-public-agent-claude`, `-codex`, `-shared-cache`), so a recreated container
+  needs no new login and rebuilds from cache.
+- The clone (`monorepo-public-agent-workspace-<id>`) and Bazel's output base
+  (`monorepo-public-agent-cache-<id>`) belong to one container; `<id>` comes from the worktree's
+  path. To start over with a fresh clone, `tools/agent/prune.sh --worktree .` removes the container
+  and both volumes; the next `tools/agent/claude.sh` recreates them.
+
+### Worktrees in parallel (Orca)
+
+Each host worktree has its own container and clone. No files are shared; changes travel through git.
+
+- **Host → container**: the host repository's git data is mounted **read-only** at `/host-git`.
+  The agent fetches it as remote `host`, so local commits you have not pushed reach it with no
+  action on your side. Uncommitted changes do not.
+- **Container → host**: only through pushes to GitHub. Nothing can be written to `/host-git`, so
+  no hooks or config can be planted from the container.
+- `tools/agent/claude.sh` and `codex.sh` pass the host worktree's branch as `AGENT_BRANCH` (empty
+  when detached). The agent uses it for the first setup (a `feature/*` branch is checked out;
+  anything else starts on `main`) and as a hint for continuations. **A new feature always starts
+  from the latest `origin/main`**, whatever the host has checked out; to stack it on another
+  branch, say so when asking. If you ask for a fix while a `feature/*` branch is checked out and
+  the container is on another branch, the agent asks which one to use. To bring in commits you
+  added on the host meanwhile, ask it to "take in the host's changes". The rules are in
+  `.devcontainer/agent-bootstrap.md`.
+- Reading an agent's diff is safe. Opening its changes in an editor (language servers run build
+  scripts) or running them is not, until you have read them.
+
+**Reuse worktrees across features.** Keep one worktree per line of parallel work rather than one
+per feature. The agent creates each `feature/NNN-<slug>` branch from the latest `origin/main`
+itself, so you never name branches or reset the worktree's branch.
+
+1. Create a worktree in Orca (agent: **Blank Terminal**; keep the branch name Orca gives) and start
+   the agent with `tools/agent/claude.sh`. The first time, ask it to "set up".
+2. Ask for a feature. The agent creates `feature/NNN-<slug>` from the latest `origin/main` and
+   pushes it.
+3. Receive it in that worktree: `git fetch origin && git switch feature/NNN-<slug>`.
+4. For the next feature, just ask; no need to switch the host branch back. Start Claude in a **new
+   conversation** (not `tools/agent/claude.sh -- -c`, which resumes the previous feature's).
+
+Orca settings (per person, outside the repository):
+
+- Settings → Agents → Agent Permissions: **Manual** (with Yolo, Orca starts Claude on the host
+  with `--dangerously-skip-permissions`).
+- When creating a worktree of this repository, choose **Blank Terminal** as the agent (the default
+  agent is a setting shared by all repositories).
+
+### Changing `.github/workflows/`
+
+The agent's token has no Workflows permission, so GitHub refuses a push whose new commits change
+`.github/workflows/`. This is deliberate: a workflow runs with the repository's `GITHUB_TOKEN`
+(and any secret added later), so CI is changed and pushed by a person. It does not come up often:
+builds and tests are Bazel targets, so `ci.yml` only calls `bazel test //...`, and action version
+bumps are applied by hand too (`renovate.json5`).
+
+1. Let the agent make the rest of the change and push it as usual. It keeps the workflow edit out
+   of what it pushes and shows you the diff instead.
+2. On the host, check out the branch, apply the workflow change (by hand, from the agent's diff,
+   or with an agent in confirm-each-action mode) and push it with your own credentials (SSH, or a
+   token with the `workflow` scope).
+3. Ask the agent to pull the branch. It can keep pushing on top, as long as its own new commits
+   leave `.github/workflows/` alone. A merge that brings in workflow changes from `main` can be
+   refused too: rebase instead, or push that merge yourself.
+
+Do not add Workflows to the agent's token: every container shares it until it expires.
+
+### Cleanup (`tools/agent/prune.sh`)
+
+Removing a worktree leaves its container and volumes behind.
+
+- **Removed in Orca**: the archive hook in `orca.yaml` runs `tools/agent/prune.sh --worktree "$PWD"`
+  first, removing the worktree's container and volumes. If the container's clone has uncommitted
+  changes, commits not on GitHub, or stashes, the hook fails and **Orca stops the removal**. Push
+  first, or, if the work can go, accept the failure in Orca and remove the container with
+  `prune.sh --force`.
+  - Orca reads `orca.yaml` from the main checkout, so keep the main worktree on a recent `main`.
+  - Orca asks you to approve the command the first time. With Orca's CLI, pass `--run-hooks`.
+  - The hook runs the `prune.sh` of the version the worktree has checked out. On a branch older
+    than the cleanup script it fails; switch to a recent version first
+    (`git switch --detach origin/main`).
+- **Removed some other way** (`git worktree remove`, Orca's Workspace Cleanup), or forgotten: run
+  from any worktree
+
+  ```sh
+  tools/agent/prune.sh              # removes containers of removed worktrees; skips those with work, with the reason
+  tools/agent/prune.sh --volumes    # also removes orphaned volumes (only listed by default)
+  tools/agent/prune.sh --force      # removes despite work; run without it first and read why things were skipped
+  ```
+
+Shared volumes (logins and caches) are never removed. Containers of other clones of this
+repository are only listed. The volumes of other repositories' agent containers are never touched.
 
 ## How changes are made
 
@@ -75,7 +277,7 @@ The most recent change is the current decision. Details are in [`AGENTS.md`](AGE
 |---|---|---|
 | 0 | Foundation: principles, Spec Kit, Bazel skeleton, CI, Renovate | done |
 | — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
-| 1 | Agent environment: isolated Dev Container, worktree threads, Orca integration | planned |
+| 1 | Agent environment: isolated Dev Container per worktree, Orca integration ([specs/003-agent-environment](specs/003-agent-environment/)) | done |
 | 2 | Import procedure: history rewrite into `projects/<name>/`, pre-import scan, tag prefixes | planned |
 | 3 | First project: heptapedal (Rust / Leptos) — import, Bazel build, images, release | planned |
 | … | Further projects, each through its own import spec | — |

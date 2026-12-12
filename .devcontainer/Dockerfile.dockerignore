@@ -1,0 +1,14 @@
+# Only what the Dockerfile copies goes into the build context (never .devcontainer/.env)
+**
+!.mise.toml
+!.mise.agent.toml
+!.devcontainer/
+.devcontainer/*
+!.devcontainer/init-firewall.sh
+!.devcontainer/bazel.bazelrc
+!.devcontainer/gitconfig
+!.devcontainer/git-hooks/
+!.devcontainer/agent-bootstrap.md
+!.devcontainer/managed-settings.json
+!.devcontainer/codex-config.toml
+!.devcontainer/codex-requirements.toml

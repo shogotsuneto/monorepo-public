@@ -1,0 +1,6 @@
+# /etc/codex/config.toml. The limits that are enforced live in codex-requirements.toml.
+default_permissions = "monorepo_public_agent"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+web_search = "cached"
+cli_auth_credentials_store = "file"

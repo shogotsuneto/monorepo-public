@@ -1,0 +1,52 @@
+// Isolated environment for coding agents (README "Coding agents in containers").
+// - The work tree is not shared with the host: it is a separate clone on a volume. Results come
+//   back through pull requests on GitHub.
+// - The host's local commits can be fetched from /host-git, a read-only mount of the host's git
+//   data. Container → host goes only through GitHub.
+// - Each host worktree gets its own container and work tree (${devcontainerId} is derived from
+//   the worktree's path).
+// - Outbound connections are limited to the allowlist in init-firewall.sh.
+// - Secrets come from .devcontainer/.env (per person, never committed) as environment variables.
+// - Setup such as cloning is done by the agent inside the container (agent-bootstrap.md).
+// Volume names: specs/003-agent-environment/research.md (R6)
+{
+  "name": "monorepo-public-agent",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  // Do not mount the host folder (this dummy replaces the default bind mount). The work tree
+  // volume is under mounts, because ${devcontainerId} is not expanded in workspaceMount.
+  "workspaceMount": "type=tmpfs,target=/workspaces/.unused",
+  "workspaceFolder": "/workspaces/monorepo-public",
+  "mounts": [
+    // Per container: the work tree (the clone)
+    "source=monorepo-public-agent-workspace-${devcontainerId},target=/workspaces/monorepo-public,type=volume",
+    // Per container: Bazel's output base and the like (one output base cannot be shared by several Bazel servers)
+    "source=monorepo-public-agent-cache-${devcontainerId},target=/home/dev/.cache,type=volume",
+    // Shared by all containers: Bazel's repository and disk caches, the pnpm store
+    "source=monorepo-public-agent-shared-cache,target=/home/dev/.cache-shared,type=volume",
+    // The host repository's git data, read-only, to hand over local commits (git fetch host).
+    // Nothing can be written there, so hooks or config cannot be planted from the container.
+    // initialize.sh creates the link.
+    "source=${localWorkspaceFolder}/.devcontainer/.host-git,target=/host-git,type=bind,readonly",
+    // Claude Code's login and settings
+    "source=monorepo-public-agent-claude,target=/home/dev/.claude,type=volume",
+    // Codex CLI's login and settings
+    "source=monorepo-public-agent-codex,target=/home/dev/.codex,type=volume"
+  ],
+  // Runs on the host: prepares .devcontainer/.env (in a worktree, a link to the main worktree's)
+  "initializeCommand": ".devcontainer/initialize.sh",
+  "runArgs": [
+    // For the iptables firewall
+    "--cap-add=NET_ADMIN", "--cap-add=NET_RAW",
+    "--env-file", "${localWorkspaceFolder}/.devcontainer/.env"
+  ],
+  "containerEnv": {
+    "WORKSPACE_DIR": "/workspaces/monorepo-public"
+  },
+  "remoteUser": "dev",
+  "updateRemoteUserUID": false,
+  // Re-apply the firewall on every start (idempotent)
+  "postStartCommand": "sudo /usr/local/bin/init-firewall.sh"
+}

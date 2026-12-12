@@ -11,8 +11,15 @@ private sources into it.
 
 ## Where to run
 
-- Until the agent Dev Container lands (planned), run agents on the host in a mode that asks for
-  confirmation on each action. Bypass mode is disabled in `.claude/settings.json`.
+- Run in the agent container: `tools/agent/claude.sh` or `tools/agent/codex.sh` from the host
+  (README "Coding agents in containers"). Rules that apply only there (setup, branches, pushes)
+  are in `.devcontainer/agent-bootstrap.md`, which the container installs as instructions both
+  agents always read.
+- On the host, run agents only in a mode that asks for confirmation on each action. Bypass mode is
+  disabled in `.claude/settings.json`.
+- Never read, print or commit `.devcontainer/.env` (each person's credentials). Reading it is
+  denied in `.claude/settings.json`; in the container, its values are environment variables:
+  never print them either.
 
 ## Development workflow (Spec Kit)
 
@@ -94,13 +101,15 @@ Run at least both before calling a change done (CI runs the same).
 One version of each external dependency for the whole repository (constitution II).
 
 - Rust: add to the root `Cargo.toml` `[workspace.dependencies]`; in crates write `foo.workspace = true`; then `cargo update -w`.
-- Tools: pin in `.mise.toml`. Bazel modules and toolchains: `MODULE.bazel`.
+- Tools: pin in `.mise.toml`; tools only the agent container needs, in `.mise.agent.toml`. Bazel modules and toolchains: `MODULE.bazel`.
 - The Rust version is written twice, in `.mise.toml` (IDE/cargo) and `MODULE.bazel` (Bazel); a test keeps them equal.
 - Finish with `bazel build //...` to refresh `MODULE.bazel.lock`, and commit every lockfile.
 - Never commit generated code.
 
 ## Git and pull requests
 
+- Changes to `.github/workflows/` are pushed by a person, not by an agent in the container (README
+  "Changing `.github/workflows/`").
 - Never push to `main`. Branches are `feature/NNN-<slug>` as created by `/speckit-specify`
   (use the same form when creating one by hand).
 - Commit messages: English, imperative mood (`Add ...`, `Fix ...`), with the reason in the body.

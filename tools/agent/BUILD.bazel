@@ -1,0 +1,61 @@
+load("@rules_shell//shell:sh_library.bzl", "sh_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# Tests of the agent launch and cleanup scripts and of the agent container's configuration.
+# docker and devcontainer are replaced by fakes from tests/lib.sh: CI and the agent container
+# have no Docker. Checks with real Docker: specs/003-agent-environment/quickstart.md
+
+sh_library(
+    name = "test_lib",
+    testonly = True,
+    srcs = ["tests/lib.sh"],
+)
+
+sh_test(
+    name = "run_test",
+    size = "small",
+    srcs = ["tests/run_test.sh"],
+    data = [
+        "claude.sh",
+        "codex.sh",
+        "run.sh",
+    ],
+    deps = [":test_lib"],
+)
+
+sh_test(
+    name = "config_test",
+    size = "small",
+    srcs = ["tests/config_test.sh"],
+    data = ["//:agent_config"],
+    deps = [":test_lib"],
+)
+
+sh_test(
+    name = "pre_push_test",
+    size = "small",
+    srcs = ["tests/pre_push_test.sh"],
+    data = ["//:agent_config"],
+    deps = [":test_lib"],
+)
+
+sh_test(
+    name = "prune_test",
+    size = "small",
+    srcs = ["tests/prune_test.sh"],
+    data = [
+        "claude.sh",
+        "codex.sh",
+        "prune.sh",
+        "run.sh",
+    ],
+    deps = [":test_lib"],
+)
+
+sh_test(
+    name = "portability_test",
+    size = "small",
+    srcs = ["tests/portability_test.sh"],
+    data = glob(["*.sh"]) + glob(["tests/*.sh"]) + ["//:agent_config"],
+    deps = [":test_lib"],
+)
