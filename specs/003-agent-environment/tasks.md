@@ -133,7 +133,7 @@ replaced by GitHub and names following research.md R6. Behaviour is kept unless 
   Found and fixed: npm 12 skips Claude Code's install script (now run in the Dockerfile).
   Left to the maintainer (needs the token and logins): §2 setup with `GH_TOKEN`, pushes and pull
   requests to GitHub, the Workflows-permission refusal, Claude and Codex logins, the Orca hook.
-- [ ] T025 Confirm tasks.md matches the implementation. Mark the pull request ready, with the description per the template.
+- [X] T025 Confirm tasks.md matches the implementation. Mark the pull request ready, with the description per the template.
 
 ## Dependencies & Execution Order
 
