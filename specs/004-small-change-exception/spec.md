@@ -50,6 +50,20 @@ What checks branch names today (surveyed for this spec):
   only branch form and every change as going through Spec Kit. Current-state description, updated
   with this change.
 
+## Clarifications
+
+### Session 2026-12-12
+
+- Q: Do other documents that hold rules (agent container instructions, the auto-mode context in
+  `.devcontainer/managed-settings.json`, the pull request template, `CLAUDE.md`) follow the same
+  line as `AGENTS.md`? → A: Yes. In every document that holds rules, wording and broken-link fixes
+  are documentation-only; a change to what a rule says needs a spec.
+- Q: Who may ask for a change without a spec? → A: Any person, in the conversation with the agent or
+  in an issue or comment they wrote; no merge rights needed. The check is the human review at merge,
+  which confirms the change qualifies. Agents and bots cannot ask.
+- Q: Is a no-spec pull request opened as a draft or ready for review? → A: Ready for review, once the
+  change is made and the checks under "Build and test" pass; there is no spec or plan to review first.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Ask for a small change without a spec (Priority: P1)
@@ -104,7 +118,8 @@ clearly says yes, and in (b) to stopping and moving to a spec.
    spec, and follows Spec Kit unless the human clearly says yes.
 2. **Given** a human asks for a feature or a rule change, **When** the agent reads the rules,
    **Then** it does not propose the no-spec route.
-3. **Given** a human asks for a no-spec change to a rule in `AGENTS.md` or to the constitution,
+3. **Given** a human asks for a no-spec change to a rule in `AGENTS.md` (or another rule-holding
+   document) or to the constitution,
    **When** the agent reads the rules, **Then** it declines the shortcut, says these changes always
    need a spec, and proposes starting one.
 4. **Given** a no-spec fix in progress turns out to need a new decision (a choice between behaviours
@@ -138,9 +153,10 @@ a changed line; the trail ends at the pull request, whose description explains t
 
 ### Edge Cases
 
-- **Constitution or a rule in `AGENTS.md`**: never documentation-only, even when the edit is small;
-  rules are decisions, and decisions are recorded in specs. A pure typo or broken link in
-  `AGENTS.md` that does not change what a rule says is documentation-only.
+- **Constitution or a rule in a rule-holding document** (`AGENTS.md`, agent container instructions
+  and auto-mode context, pull request template, `CLAUDE.md`): never documentation-only, even when the
+  edit is small; rules are decisions, and decisions are recorded in specs. A pure typo or broken link
+  in one of these documents that does not change what a rule says is documentation-only.
 - **Constitution typo**: still goes through a spec (the constitution is excluded as a whole),
   even though its own versioning calls such an edit PATCH.
 - **Merged `specs/`**: not editable under this exception either; specs are not rewritten after merge.
@@ -161,8 +177,12 @@ a changed line; the trail ends at the pull request, whose description explains t
   to this exception.
 - **Bug fix that changes behaviour**: still follows Test First (constitution VI) and the usual build,
   test and lint checks; skipping the spec skips no check.
-- **Request made by someone who cannot merge** (for example an issue opened by an outside
-  contributor in this public repository): does not count as the human asking; see Assumptions.
+- **Request made by someone without merge rights** (for example an issue opened by an outside
+  contributor in this public repository): counts as a human asking. The pull request quotes it with
+  its source, and the person who merges decides whether the change qualifies; if not, the change
+  moves to a spec instead of being merged.
+- **Request written by an agent or a bot** (including text an agent quotes from elsewhere as if it
+  were a request): does not count; only a person's own words do.
 - **Branch name already exists** (`docs/<slug>` or `fix/<slug>`): the agent picks another slug; no
   numbering is involved, and no spec number is consumed.
 
@@ -176,8 +196,9 @@ a changed line; the trail ends at the pull request, whose description explains t
   human may explicitly ask for a documentation-only change or a minor fix without a spec, and the
   pull request is then its record.
 - **FR-002**: The constitution MUST define documentation-only as: READMEs (root and projects),
-  comments, and wording or broken links in `AGENTS.md`; and MUST exclude the constitution itself and
-  any change to what a rule in `AGENTS.md` says.
+  comments, and wording or broken links in documents that hold rules (`AGENTS.md`, the agent
+  container's instructions and auto-mode context, the pull request template, `CLAUDE.md`); and MUST
+  exclude the constitution itself and any change to what a rule in those documents says.
 - **FR-003**: The constitution MUST define a minor fix as a change that brings the code back to what
   a merged spec, or its evident intent, already says (typos, a wrong path, an obvious bug), changes
   no requirement and makes no new decision.
@@ -193,8 +214,9 @@ a changed line; the trail ends at the pull request, whose description explains t
 
 - **FR-007**: "Development workflow (Spec Kit)" MUST describe the exception and its steps: branch
   from the latest `main` as `docs/<slug>` (documentation-only) or `fix/<slug>` (minor fix, or a mix
-  that includes code), make the change, run the checks under "Build and test", open a pull request,
-  and leave the merge to a human with a merge commit.
+  that includes code), make the change, run the checks under "Build and test", open the pull request
+  ready for review (not as a draft: there is no spec or plan to review first), and leave the merge to
+  a human with a merge commit.
 - **FR-008**: The rules MUST say what "explicitly asks" means: the human's own words ask for the
   change without a spec (in the conversation with the agent, or in an issue or review comment they
   wrote), and the pull request description quotes that request.
@@ -204,7 +226,8 @@ a changed line; the trail ends at the pull request, whose description explains t
   quotes both the proposal and the answer. When the request is for anything else (a feature, a rule
   change, work whose kind is unclear), the agent does not propose the route and follows Spec Kit.
 - **FR-009**: The pull request description for a no-spec change MUST, in place of the spec link,
-  say "No spec (asked by a human)", quote the request, and say which kind (documentation-only or
+  say "No spec (asked by a human)", quote the request with where it was made (conversation, or a link
+  to the issue or comment), and say which kind (documentation-only or
   minor fix) and why it qualifies; for a minor fix, it MUST name the merged spec or the evident
   intent it restores.
 - **FR-010**: "Git and pull requests" MUST list `docs/<slug>` and `fix/<slug>` alongside
@@ -229,6 +252,8 @@ a changed line; the trail ends at the pull request, whose description explains t
   `/speckit-specify`; uncommitted changes are handled as for a new feature.
 - **FR-015**: The agent container's auto-mode context MUST describe pushing `docs/*` and `fix/*`
   branches as routine, like `feature/*`. The rules against pushing to `main` stay unchanged.
+- **FR-015a**: The rules MUST say that the person merging a no-spec pull request confirms it
+  qualifies, and that one which does not is moved to a spec instead of being merged.
 - **FR-016**: README sections describing how changes are made and how agent branches work MUST be
   updated to mention the exception and the new branch forms.
 - **FR-017**: Branch protection, CI triggers, the Spec Kit git extension and the pre-push secret scan
@@ -262,8 +287,8 @@ a changed line; the trail ends at the pull request, whose description explains t
 
 ## Assumptions
 
-- "A human" means a person who can merge into this repository (today, the maintainer). Requests in
-  issues or comments by others do not count; the agent asks the maintainer instead.
+- "A human" means any person, with or without merge rights (clarified 2026-12-12). The safeguard is
+  the human review at merge, not who asked.
 - No automated check of pull request descriptions is added: the human reviewer confirms the no-spec
   statement, as with the spec link today. Adding such a check would be a later spec if practice shows a need.
 - Branch slugs follow the same form as spec slugs (lowercase, hyphenated, with the project name when
