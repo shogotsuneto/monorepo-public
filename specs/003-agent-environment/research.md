@@ -71,10 +71,13 @@ Everything not listed carries over unchanged in behaviour, rewritten in English.
 
 ## R3. Agent CLIs and their versions (constitution II)
 
-- **Decision**: A second mise configuration, `.mise.agent.toml`, read only when `MISE_ENV=agent`
-  (set in the image). It pins `node` and the agents as npm-backend tools
-  (`npm:@anthropic-ai/claude-code`, `npm:@openai/codex`). The image runs
-  `mise install` with both files. Claude Code's self-updater is disabled in the container
+- **Decision**: A second mise configuration, `.mise.agent.toml`. It pins `node`, `gh` and the
+  agents as npm-backend tools (`npm:@anthropic-ai/claude-code`, `npm:@openai/codex`). The image
+  copies it next to `.mise.toml` as a global mise configuration (`~/.config/mise/conf.d/`) and runs
+  `mise install`. Nothing else reads it: mise reads `.mise.<env>.toml` only with `MISE_ENV=<env>`,
+  which nothing sets. (Setting `MISE_ENV=agent` in the image was planned first; it would also make
+  the clone's copy apply, so a bump would ask for a version the image does not have before the
+  container is rebuilt.) Claude Code's self-updater is disabled in the container
   (`DISABLE_AUTOUPDATER=1`), so updating means bumping the pin and rebuilding.
 - **Rationale**: the agents' versions are written once, at the root, in a mise file as the
   constitution requires for developer tools. Renovate's mise manager reads `.mise.*.toml` by
@@ -142,6 +145,9 @@ Everything not listed carries over unchanged in behaviour, rewritten in English.
   - `prune_test`: refusal on uncommitted, unpushed or stashed work; shared volumes kept; other clones only listed;
   - `config_test`: managed settings, bypass disabled, `orca.yaml` hook present;
   - `portability_test`: no bash-4-only syntax, since macOS ships bash 3.2.
+  `pre_push_test` (added during implementation) runs the pre-push hook against a real repository
+  with a fake gitleaks: the ranges scanned for new, updated and deleted branches, and refusal on a
+  finding or without gitleaks.
   `config_test` also checks the new rules: no GitLab in the allowlist, the soft deny for pushing
   to `main`, and the hook path in the git config.
 - **Rationale**: CI and the container have no Docker. Real-Docker behaviour is checked by hand

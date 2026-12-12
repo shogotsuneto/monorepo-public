@@ -91,7 +91,7 @@ specs/003-agent-environment/
 
 ```text
 .devcontainer/
-├── Dockerfile                 # trixie base; mise (+ MISE_ENV=agent); managed files; hooks
+├── Dockerfile                 # trixie base; mise (+ .mise.agent.toml); managed files; hooks
 ├── Dockerfile.dockerignore
 ├── devcontainer.json          # mounts (R6), NET_ADMIN, env file, postStartCommand
 ├── initialize.sh              # host: .env link for worktrees, .host-git link
@@ -108,7 +108,7 @@ specs/003-agent-environment/
 tools/agent/
 ├── BUILD.bazel
 ├── run.sh  claude.sh  codex.sh  prune.sh
-└── tests/  lib.sh  run_test.sh  prune_test.sh  config_test.sh  portability_test.sh
+└── tests/  lib.sh  run_test.sh  prune_test.sh  config_test.sh  pre_push_test.sh  portability_test.sh
 orca.yaml                      # archive hook → prune.sh --worktree
 BUILD.bazel                    # + agent_config filegroup
 .gitignore                     # + .devcontainer/.host-git

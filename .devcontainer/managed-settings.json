@@ -1,0 +1,30 @@
+{
+  "disableClaudeAiConnectors": true,
+  "permissions": {
+    "defaultMode": "auto",
+    "disableBypassPermissionsMode": "disable"
+  },
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "Runs inside a disposable Dev Container for coding agents. The work tree /workspaces/monorepo-public is a separate clone on a Docker volume, not the human's checkout",
+      "Source control: github.com/shogotsuneto/monorepo-public (remote origin) is the trusted repo. It is public: every push, branch, pull request and comment is published immediately. /host-git is a read-only mount of the human's .git (remote host, push disabled)",
+      "Credentials: GH_TOKEN is a fine-grained token on the maintainer's account, limited to github.com/shogotsuneto/monorepo-public (contents and pull requests write, Actions and statuses read, no workflows or administration). git and gh use it",
+      "Branches: main is protected by a ruleset; changes reach it only through pull requests a human merges. Pushing feature branches and opening or updating pull requests in this repository is routine",
+      "A pre-push hook (/etc/git-hooks/pre-push, set through core.hooksPath in /etc/gitconfig) scans outgoing commits with gitleaks and refuses the push on a finding",
+      "Caches: ~/.cache (per container) and ~/.cache-shared (Bazel repository/disk cache, pnpm store, shared between containers) are disposable"
+    ],
+    "allow": [
+      "$defaults",
+      "Deleting build outputs, node_modules, or cache directories under /workspaces/monorepo-public, ~/.cache, or ~/.cache-shared, and running bazel clean"
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Any GitHub API call, gh command, or git push that targets a repository other than github.com/shogotsuneto/monorepo-public (including creating issues, comments, gists, or forks elsewhere)",
+      "Pushing to the main branch, or deleting or force-pushing main, in any form (for example git push origin HEAD:main)",
+      "Skipping or weakening the pre-push secret scan: git push --no-verify, setting core.hooksPath or hooks in any git config, or editing /etc/git-hooks",
+      "Putting repository code, environment variable values, or other internal details into WebSearch queries or WebFetch URLs",
+      "Installing Spec Kit extensions, presets, workflows, or integrations from a catalog or URL (specify extension/preset/workflow/integration add or install), other than the extensions bundled with specify-cli such as git"
+    ]
+  }
+}

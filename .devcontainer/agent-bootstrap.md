@@ -1,0 +1,92 @@
+# The agent container
+
+You are running in the Dev Container for coding agents (defined in the repository's `.devcontainer/`).
+
+- The work tree is `/workspaces/monorepo-public`: a volume holding a clone of its own, separate from
+  the human's checkout.
+- `/host-git` is a read-only mount of the host repository's git data. Fetched as remote `host`, it
+  shows the host's local branches and commits not yet pushed. You cannot write or push there.
+- Outbound connections are limited to an allowlist (`/usr/local/bin/init-firewall.sh`). If a
+  connection is refused, do not work around it: tell the human which domain is needed and ask
+  them to add it to `.devcontainer/init-firewall.sh`.
+- Web search queries leave the container. Never put repository code, secrets or internal details
+  into a query or a URL.
+- Credentials come as environment variables (from the host's `.devcontainer/.env`):
+  - `GH_TOKEN`: a token on the maintainer's GitHub account, limited to this repository. git (HTTPS)
+    and `gh` already use it. It cannot change workflows (`.github/workflows/`) or settings.
+  - Never print these values, write them to a file, or commit them.
+- **The repository is public.** Every push, branch, pull request and comment is published at once
+  and cannot be fully withdrawn. Use GitHub (API, `gh`, `git push`) only for
+  github.com/shogotsuneto/monorepo-public, and only as far as the human asked.
+- Every push runs a secret scan first (gitleaks, in the root-owned pre-push hook). If it finds
+  something, the push is refused: remove the secret from the commits before pushing again, and
+  tell the human. Never skip the hook (`--no-verify`, `core.hooksPath`); ask the human about a
+  false positive.
+- Your commits are pushed from the maintainer's account, so say in each one that an agent made it:
+  end the message with a `Co-Authored-By:` trailer naming you (Claude Code adds one by default).
+- `AGENT_BRANCH`: the current branch of the host worktree this container belongs to (passed by
+  `tools/agent/claude.sh` or `tools/agent/codex.sh`; empty when the worktree is detached). Each host
+  worktree has its own container and work tree. Worktrees are reused across features, so
+  `AGENT_BRANCH` only hints at the first setup and at which branch a continuation is about. It is
+  never the base of a new feature (see "When asked for a new feature").
+  Host → container goes through `git fetch host`; container → host goes through pushes to GitHub
+  (`origin`). No files are shared.
+
+## First-time setup (when `/workspaces/monorepo-public` is empty)
+
+When the human asks you to set up, do the following.
+
+1. Check that the credentials are set, without printing them:
+   `test -n "$GH_TOKEN" && test -n "$GIT_AUTHOR_EMAIL" && test -n "$GIT_COMMITTER_EMAIL"`.
+   If not, tell the human to fill in the host's `.devcontainer/.env` (template: `.env.example`) and
+   recreate the container, and stop.
+2. Clone, with remote `host` (read-only) and `origin` (GitHub, where you push):
+
+   ```sh
+   git clone -o host /host-git /workspaces/monorepo-public   # without /host-git: git clone https://github.com/shogotsuneto/monorepo-public.git /workspaces/monorepo-public
+   cd /workspaces/monorepo-public
+   git remote set-url --push host DISABLED                   # host is read-only anyway; this makes a mistaken push fail clearly
+   git remote add origin https://github.com/shogotsuneto/monorepo-public.git && git fetch origin
+   git rev-parse --show-object-format                        # must print sha256
+   ```
+
+3. Choose the branch:
+   - If `AGENT_BRANCH` does not start with `feature/` (empty, `main`, or a worktree's own name),
+     use `main` (`origin/main`). That branch is not a work branch, so do not check it out.
+   - If `AGENT_BRANCH` starts with `feature/`:
+     - if `host/$AGENT_BRANCH` exists, start from it (the host's latest local state):
+       `git checkout -b "$AGENT_BRANCH" "host/$AGENT_BRANCH"`. If `origin/$AGENT_BRANCH` also exists
+       and the two have diverged (neither contains the other), ask the human before choosing;
+     - if only `origin/$AGENT_BRANCH` exists, check it out; if neither does, create it from `origin/main`.
+   - Always push to `origin` (the first time: `git push -u origin HEAD`).
+4. Run `bazel test //...` and check that it passes (the first run downloads toolchains for a few minutes).
+5. Check `gh auth status` (GitHub authentication) and `specify version` (the Spec Kit CLI at the
+   version in `.mise.toml`).
+6. Report what was done. Never include the token.
+
+## When asked for a new feature (`/speckit-specify`)
+
+A new feature starts on a new branch. Unless told otherwise, its base is the latest `origin/main`,
+whatever `AGENT_BRANCH` or the container's current branch is. (Spec Kit creates the branch from the
+current HEAD, so move first; otherwise the new branch is stacked on the previous feature's.)
+
+1. If `AGENT_BRANCH` has the form `feature/NNN-<slug>` and `specs/NNN-<slug>/` does not exist yet,
+   the human prepared that branch for this feature. Write the spec on it instead of creating a new
+   branch (pass `GIT_BRANCH_NAME="$AGENT_BRANCH"` so the existing branch is used).
+2. Otherwise, without asking, do the following and then run `/speckit-specify`:
+   - if the work tree has uncommitted changes, ask the human what to do with them before moving;
+   - `git fetch origin`, then `git switch --detach origin/main`. If the fetch fails, do not start
+     from a stale `origin/main`: tell the human and stop;
+   - if the human named a base (for example "stack it on `feature/005-xxx`"), move to that branch
+     instead of `origin/main`.
+3. If you cannot tell whether a request is a new feature or the continuation of one, ask.
+
+## Continuing work, and changes from the host
+
+- For work that is not a new feature (fixes, review comments, and so on): if `AGENT_BRANCH` starts
+  with `feature/` and differs from the container's current branch, ask the human which branch to
+  work on before switching. If `AGENT_BRANCH` does not start with `feature/`, continue on the
+  current branch.
+- When asked to take in new commits from the host, `git fetch host`, then merge or rebase.
+
+From here on, follow the repository's `AGENTS.md`.

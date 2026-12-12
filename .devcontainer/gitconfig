@@ -1,0 +1,17 @@
+# /etc/gitconfig in the agent container.
+
+# HTTPS to GitHub. The token is GH_TOKEN from .devcontainer/.env (an environment variable of the
+# container), never written to a file.
+[credential "https://github.com"]
+	username = x-access-token
+	helper = "!f() { test \"$1\" = get && echo \"password=${GH_TOKEN}\"; }; f"
+
+# The host repository's git data (read-only mount). Lets git fetch from it although its owner
+# differs from the container's user.
+[safe]
+	directory = /host-git
+
+# Root-owned hooks, such as the secret scan before every push.
+# see specs/003-agent-environment/research.md (R4)
+[core]
+	hooksPath = /etc/git-hooks

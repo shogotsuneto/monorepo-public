@@ -1,0 +1,31 @@
+# /etc/codex/requirements.toml. Applies over user settings and command-line flags too.
+default_permissions = "monorepo_public_agent"
+allowed_sandbox_modes = ["workspace-write", "read-only"]
+allowed_approval_policies = ["on-request"]
+allowed_approvals_reviewers = ["auto_review", "user"]
+allowed_web_search_modes = ["cached", "disabled"]
+allow_managed_hooks_only = true
+
+[feature_requirements]
+apps = false
+plugins = false
+
+# Load no external MCP servers, even registered ones.
+[mcp_servers]
+
+[allowed_permission_profiles]
+monorepo_public_agent = true
+":read-only" = true
+
+[permissions.monorepo_public_agent]
+description = "Work tree and build caches in the agent container"
+extends = ":workspace"
+
+[permissions.monorepo_public_agent.filesystem]
+"/workspaces/monorepo-public" = "write"
+"/home/dev/.cache" = "write"
+"/home/dev/.cache-shared" = "write"
+
+# Pushing to GitHub and fetching dependencies go through an approval.
+[permissions.monorepo_public_agent.network]
+enabled = false

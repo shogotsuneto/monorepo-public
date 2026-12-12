@@ -1,5 +1,5 @@
 # Root package. Holds no project code (constitution III); it only exposes the
-# repository-level configuration that //tools/repo checks.
+# repository-level configuration that //tools/repo and //tools/agent check.
 
 exports_files(
     [
@@ -9,4 +9,25 @@ exports_files(
         ".claude/settings.json",
     ],
     visibility = ["//tools/repo:__pkg__"],
+)
+
+# The agent container's definition, read by the //tools/agent tests.
+filegroup(
+    name = "agent_config",
+    srcs = [
+        ".claude/settings.json",
+        ".devcontainer/Dockerfile",
+        ".devcontainer/bazel.bazelrc",
+        ".devcontainer/codex-config.toml",
+        ".devcontainer/codex-requirements.toml",
+        ".devcontainer/devcontainer.json",
+        ".devcontainer/git-hooks/pre-push",
+        ".devcontainer/gitconfig",
+        ".devcontainer/initialize.sh",
+        ".devcontainer/init-firewall.sh",
+        ".devcontainer/managed-settings.json",
+        ".mise.agent.toml",
+        "orca.yaml",
+    ],
+    visibility = ["//tools/agent:__pkg__"],
 )

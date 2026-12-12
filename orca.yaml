@@ -1,0 +1,8 @@
+# Project settings for Orca (https://github.com/stablyai/orca). Orca reads this file from the main checkout.
+# archive: runs before Orca removes or archives a worktree, with that worktree as the working directory.
+#   Removes the worktree's agent container and its own volumes. If work is left (uncommitted,
+#   unpushed, or stashed), it fails and Orca stops the removal.
+#   README "Coding agents in containers"; specs/003-agent-environment/contracts/prune.md
+scripts:
+  archive: |
+    bash tools/agent/prune.sh --worktree "$PWD"
