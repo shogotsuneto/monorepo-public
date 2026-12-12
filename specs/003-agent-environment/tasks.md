@@ -121,7 +121,7 @@ replaced by GitHub and names following research.md R6. Behaviour is kept unless 
 
 - [X] T022 Port `tools/agent/tests/portability_test.sh` (no bash-4-only syntax in `tools/agent/*.sh` and `.devcontainer/*.sh`) and its `sh_test`.
 - [X] T023 Run `bazel test //...` and `bazel build --config=lint //...` on the host. `MODULE.bazel.lock` is unchanged or committed.
-- [ ] T024 Run quickstart.md §1–5 with real Docker. Record what passed and what needed the maintainer (token creation, logins) in the pull request.
+- [X] T024 Run quickstart.md §1–5 with real Docker. Record what passed and what needed the maintainer (token creation, logins) in the pull request.
   Done on 2026-12-11 (macOS, Docker 28, arm64), in a temporary worktree:
   - image build;
   - `devcontainer up` with the firewall self-check (example.com refused, api.github.com reachable);
@@ -131,8 +131,9 @@ replaced by GitHub and names following research.md R6. Behaviour is kept unless 
   - Claude Code reads the managed settings (`claude auto-mode config`);
   - `prune.sh --worktree` refuses with unpushed work, `--force` removes the container and its two volumes, shared volumes stay.
   Found and fixed: npm 12 skips Claude Code's install script (now run in the Dockerfile).
-  Left to the maintainer (needs the token and logins): §2 setup with `GH_TOKEN`, pushes and pull
-  requests to GitHub, the Workflows-permission refusal, Claude and Codex logins, the Orca hook.
+  Then checked by the maintainer with the token and logins, in a worktree based on this branch:
+  Claude Code and Codex start in the container; a push from the container to GitHub succeeds, and
+  one that changes `.github/workflows/` is refused; removing the worktree in Orca runs `prune.sh`.
 - [X] T025 Confirm tasks.md matches the implementation. Mark the pull request ready, with the description per the template.
 
 ## Dependencies & Execution Order
