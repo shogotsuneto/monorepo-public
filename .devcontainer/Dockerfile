@@ -56,7 +56,10 @@ COPY --chown=$USERNAME .mise.toml /home/$USERNAME/.config/mise/config.toml
 COPY --chown=$USERNAME .mise.agent.toml /home/$USERNAME/.config/mise/conf.d/agent.toml
 RUN mise install node && mise install && mise reshim \
     # Tools such as rules_rust's rust-analyzer integration look for a `bazel` command
-    && ln -s "$(mise which bazelisk)" /home/$USERNAME/.local/bin/bazel
+    && ln -s "$(mise which bazelisk)" /home/$USERNAME/.local/bin/bazel \
+    # npm 12 skips install scripts, and Claude Code's fetches its native binary: run it explicitly
+    && node "$(mise where npm:@anthropic-ai/claude-code)/node_modules/@anthropic-ai/claude-code/install.cjs" \
+    && claude --version
 
 # Updating Claude Code means bumping .mise.agent.toml and rebuilding, not self-updating
 ENV DISABLE_AUTOUPDATER=1
