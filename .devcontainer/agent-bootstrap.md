@@ -14,6 +14,9 @@ You are running in the Dev Container for coding agents (defined in the repositor
 - Credentials come as environment variables (from the host's `.devcontainer/.env`):
   - `GH_TOKEN`: a token on the maintainer's GitHub account, limited to this repository. git (HTTPS)
     and `gh` already use it. It cannot change workflows (`.github/workflows/`) or settings.
+    If a change needs `.github/workflows/`, keep that part out of the commits you push: push the
+    rest, show the human the diff for the workflow files, and let them push it (README
+    "Changing `.github/workflows/`"). Then pull the branch and continue.
   - Never print these values, write them to a file, or commit them.
 - **The repository is public.** Every push, branch, pull request and comment is published at once
   and cannot be fully withdrawn. Use GitHub (API, `gh`, `git push`) only for

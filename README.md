@@ -212,6 +212,25 @@ Orca settings (per person, outside the repository):
 - When creating a worktree of this repository, choose **Blank Terminal** as the agent (the default
   agent is a setting shared by all repositories).
 
+### Changing `.github/workflows/`
+
+The agent's token has no Workflows permission, so GitHub refuses a push whose new commits change
+`.github/workflows/`. This is deliberate: a workflow runs with the repository's `GITHUB_TOKEN`
+(and any secret added later), so CI is changed and pushed by a person. It does not come up often:
+builds and tests are Bazel targets, so `ci.yml` only calls `bazel test //...`, and action version
+bumps are applied by hand too (`renovate.json5`).
+
+1. Let the agent make the rest of the change and push it as usual. It keeps the workflow edit out
+   of what it pushes and shows you the diff instead.
+2. On the host, check out the branch, apply the workflow change (by hand, from the agent's diff,
+   or with an agent in confirm-each-action mode) and push it with your own credentials (SSH, or a
+   token with the `workflow` scope).
+3. Ask the agent to pull the branch. It can keep pushing on top, as long as its own new commits
+   leave `.github/workflows/` alone. A merge that brings in workflow changes from `main` can be
+   refused too: rebase instead, or push that merge yourself.
+
+Do not add Workflows to the agent's token: every container shares it until it expires.
+
 ### Cleanup (`tools/agent/prune.sh`)
 
 Removing a worktree leaves its container and volumes behind.

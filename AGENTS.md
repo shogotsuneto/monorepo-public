@@ -108,6 +108,8 @@ One version of each external dependency for the whole repository (constitution I
 
 ## Git and pull requests
 
+- Changes to `.github/workflows/` are pushed by a person, not by an agent in the container (README
+  "Changing `.github/workflows/`").
 - Never push to `main`. Branches are `feature/NNN-<slug>` as created by `/speckit-specify`
   (use the same form when creating one by hand).
 - Commit messages: English, imperative mood (`Add ...`, `Fix ...`), with the reason in the body.
