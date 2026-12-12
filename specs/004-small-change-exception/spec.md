@@ -146,9 +146,11 @@ a changed line; the trail ends at the pull request, whose description explains t
 - **Merged `specs/`**: not editable under this exception either; specs are not rewritten after merge.
 - **Comments in `.github/workflows/`**: documentation-only, but the change is still pushed by a person,
   as every change to that folder.
-- **Agent proposal and the human's answer**: an answer that is not a clear yes (silence, "whatever
-  you think", a question back) counts as no; the agent follows Spec Kit. The agent proposes at most
-  once per request.
+- **Agent proposal and the human's answer**: a question back (for example "what would the pull
+  request say?") is not an answer: the agent answers it and keeps confirming until the human gives a
+  clear yes or no. An answer that leaves the choice to the agent ("whatever you think") counts as no,
+  since the agent never makes this call; so does no answer. On a no, the agent follows Spec Kit. The
+  agent proposes at most once per request; answering follow-up questions is not a new proposal.
 - **Request whose kind becomes clear only during the work**: the agent does not propose the route
   mid-way; a request that started under Spec Kit stays under it.
 - **Doubt whether a change is a rule, or whether a fix makes a decision**: treated as needing a spec;
