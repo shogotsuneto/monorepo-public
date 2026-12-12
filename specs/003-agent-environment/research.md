@@ -1,9 +1,42 @@
 # Research: Agent Environment
 
-Baseline: the private GitLab monorepo's agent setup (its `.devcontainer/`, `tools/agent/`,
-`orca.yaml`, and its specs for reusing worktrees across features and for branch rules). Below are the decisions where
-this repository differs or where a choice was made again. Everything not listed carries over
-unchanged in behaviour, rewritten in English.
+## R0. The reference setup
+
+"The reference" in this feature is the maintainer's private GitLab monorepo: an experimental
+repository where the practices this repository adopts were tried first. It is private, so its
+files cannot be linked from here. What matters is restated below and in the rest of this document.
+
+**What it is**: a small multi-language monorepo, Rust gRPC service, TypeScript BFF and Solid web
+app sharing protobuf contracts, built with Bazel. It is used to try out:
+- spec-driven development with Spec Kit, with the same workflow and constitution structure as here;
+- coding agents working on it in isolated containers.
+
+**What is ported from it** in this feature: the agent environment only.
+- `.devcontainer/`: the agent image and its firewall, the managed settings for Claude Code and
+  Codex, the setup document the agents read, and git and Bazel configuration.
+- `tools/agent/`: the launch scripts (`claude.sh`, `codex.sh`, shared `run.sh`), the cleanup
+  script (`prune.sh`), and their Docker-free tests.
+- `orca.yaml`: the Orca archive hook that runs the cleanup.
+
+**How it evolved there**, in two specs whose conclusions are restated in this spec and
+data-model.md:
+1. *Reusing worktrees across features*: one container per worktree, kept across features;
+   cleanup on removal, refusing when work has not been pushed.
+2. *Branch rules*: new features start from the latest `main` whatever the host worktree has
+   checked out; the host's `feature/*` branch means continuation.
+
+**How it differs from this repository**:
+
+| | Reference | Here |
+|---|---|---|
+| Hosting | GitLab, merge requests, `glab` | GitHub, pull requests, `gh` |
+| Agent identity | a GitLab service account (Developer role) | a fine-grained token on the maintainer's account (R1) |
+| Visibility | private | public: every push is a publication (R4) |
+| Object format | SHA-1 | SHA-256 (R2) |
+| Language of docs | Japanese | English |
+
+Below are the decisions where this repository differs or where a choice was made again.
+Everything not listed carries over unchanged in behaviour, rewritten in English.
 
 ## R1. GitHub credential (spec clarification, FR-007)
 

@@ -11,7 +11,8 @@
 ## Background
 
 Until now agents have run on the host, asking for confirmation on every action (`AGENTS.md`,
-"Where to run"). The private GitLab monorepo has a working setup in which each agent runs in its
+"Where to run"). The maintainer's private GitLab monorepo (the "reference"; overview in
+[research.md R0](research.md)) has a working setup in which each agent runs in its
 own container. That setup isolates the agent from the host and lets several agents work in
 parallel worktrees, and it was refined over two specs there (reusing worktrees across features, branch rules).
 This feature brings that setup here, adapted to GitHub, to a public repository, and to SHA-256

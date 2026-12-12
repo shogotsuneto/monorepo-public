@@ -6,7 +6,8 @@
 
 ## Summary
 
-Port the GitLab monorepo's per-worktree agent container to GitHub, rewritten in English:
+Port the per-worktree agent container of the reference setup (the maintainer's private GitLab
+monorepo; overview in [research.md R0](research.md)) to GitHub, rewritten in English:
 - the Dev Container definition: image, firewall, managed settings and instructions, Codex
   configuration, git and Bazel configuration;
 - the launch and cleanup scripts, with their Docker-free tests;
