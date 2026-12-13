@@ -17,6 +17,7 @@ filegroup(
     srcs = [
         ".claude/settings.json",
         ".devcontainer/Dockerfile",
+        ".devcontainer/agent-bootstrap.md",
         ".devcontainer/bazel.bazelrc",
         ".devcontainer/codex-config.toml",
         ".devcontainer/codex-requirements.toml",

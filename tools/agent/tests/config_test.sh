@@ -50,6 +50,13 @@ assert_contains "$SOFT_DENY" "WebSearch" "internals in web queries"
 assert_contains "$SOFT_DENY" "Spec Kit" "catalog installs"
 assert_not_contains "$MANAGED" "gitlab" "no GitLab left from the reference"
 
+begin_case "Work branches: feature/*, docs/* and fix/* are routine for the classifier and the instructions"
+# see specs/004-small-change-exception/research.md (R6, R7): no-spec changes use docs/* and fix/*
+assert_contains "$ENVIRONMENT" '`feature/*`, `docs/*`, `fix/*`' "auto-mode context names all work branches"
+BOOTSTRAP=$(read_file .devcontainer/agent-bootstrap.md)
+assert_contains "$BOOTSTRAP" 'work branch (`feature/*`, `docs/*` or `fix/*`)' "instructions define the work branches"
+assert_contains "$BOOTSTRAP" "## When asked for a change without a spec" "instructions say how a no-spec change starts"
+
 begin_case "Firewall: the allowlist covers the agents, GitHub and the build, and nothing of GitLab (FR-004)"
 FIREWALL=$(read_file .devcontainer/init-firewall.sh)
 for domain in api.anthropic.com api.openai.com github.com api.github.com bcr.bazel.build \

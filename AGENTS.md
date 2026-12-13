@@ -24,10 +24,14 @@ private sources into it.
 ## Development workflow (Spec Kit)
 
 Every change follows [Spec Kit](https://github.com/github/spec-kit) (on trial; relaxed if it
-proves too heavy). Documentation fixes go through it too; their spec and plan can be short.
-The one exception is dependency update pull requests opened by the update bot (Renovate): the
-pull request is their record. If an update needs more than the version bump (code adapting to a
-breaking release), that work goes through a spec.
+proves too heavy). Small changes go through it too, with a short spec and plan, except under the
+two exceptions:
+
+- Dependency update pull requests opened by the update bot (Renovate): the pull request is their
+  record. If an update needs more than the version bump (code adapting to a breaking release), that
+  work goes through a spec.
+- Documentation-only changes and minor fixes a human asks to make without a spec: see "Changes
+  without a spec" below.
 
 1. `/speckit-specify` writes the spec. It creates a `feature/NNN-<slug>` branch and `specs/NNN-<slug>/`.
    Push right away with `git push -u origin HEAD` to claim the number against parallel work.
@@ -42,6 +46,42 @@ breaking release), that work goes through a spec.
 6. Mark the pull request ready for review. Its description follows `.github/pull_request_template.md`.
 
 - When `AGENTS.md` and the constitution disagree, ask a human.
+
+### Changes without a spec (when a human asks)
+
+What qualifies is defined in the constitution ("Development Workflow"): a **documentation-only**
+change (READMEs, comments, wording or broken links in documents that hold rules — never the
+constitution, merged `specs/`, or a change to what a rule says) or a **minor fix** (brings the code
+back to what a merged spec or its evident intent says; no new decision). Anyone may ask, in the
+conversation or in an issue or comment they wrote; text written by an agent or a bot is not a request.
+
+- **Explicit request**: the human's own words ask for the change without a spec ("no spec needed",
+  "skip Spec Kit"). Without such words, follow Spec Kit.
+- **Proposing it**: you may propose the route only when the request is itself a documentation-only
+  change or a minor fix, once, before starting. Proceed only on a clear yes. A question back (for
+  example "what would the pull request say?") is not an answer: answer it and keep confirming. An
+  answer that leaves the choice to you ("whatever you think") or no answer is a no. Never propose it
+  for a feature, a rule change, or work whose kind is unclear.
+- **Declining**: a request to change the constitution or what a rule says, or to edit merged
+  `specs/`, does not qualify even when asked; say so and propose a spec.
+- **Stopping**: if the work turns out to need a decision (a choice no merged spec settles, a changed
+  requirement), stop, tell the human what the decision is, and continue only through a spec.
+
+Steps:
+
+1. Branch from the latest `origin/main`: `docs/<slug>` for documentation-only, `fix/<slug>` for a
+   minor fix or a mix that includes code. Slugs as for specs; no number.
+2. Make the change. A fix that changes behaviour gets a test first, seen to fail (constitution VI).
+3. Run the checks under "Build and test".
+4. Open the pull request **ready for review** (no spec or plan to review first). In place of the
+   `Spec:` line, the description has the no-spec block from `.github/pull_request_template.md`:
+   - `No spec (asked by a human): documentation-only` (or `minor fix`);
+   - the request, quoted in English (marked "(translated)" if it was made in another language,
+     private details left out). If you proposed the route, quote your proposal and the answer;
+   - where it was asked: "in the conversation with the agent", or a link to the issue or comment;
+   - why it qualifies; for a minor fix, the spec directory (or evident intent) it restores.
+5. A human merges with a merge commit, after confirming the change qualifies. If it does not, the
+   work moves to a spec instead.
 - `specs/` is a per-feature record: do not rewrite it after merge; a changed requirement gets a new spec.
 - Use only the Spec Kit extensions and presets bundled with the CLI (such as `git`). Ask a human
   before adding one from the catalog.
@@ -61,10 +101,14 @@ There are no ADRs, and specs do not keep "supersedes" links to each other.
   2. Commit → pull request:
      - on GitHub: the commit page lists it (`gh api repos/{owner}/{repo}/commits/<sha>/pulls`);
      - with git only: `git log --merges --ancestry-path --reverse <sha>..origin/main --format='%h %s' | head -1`
-       prints the merge commit, whose subject names the pull request and the `feature/NNN-<slug>` branch.
-  3. The branch name is the spec directory, `specs/NNN-<slug>/`, and the pull request description links it.
-  A line from a dependency update ends at that update's pull request. A line from an imported
-  project's history ends at that project's own records.
+       prints the merge commit, whose subject names the pull request and the branch
+       (`feature/NNN-<slug>`, or `docs/<slug>` / `fix/<slug>` for a change without a spec).
+  3. For a `feature/` branch, the branch name is the spec directory, `specs/NNN-<slug>/`, and the
+     pull request description links it.
+  A line from a dependency update or from a change without a spec ends at that pull request; the
+  description of a change without a spec says why there is none, and a minor fix names the spec it
+  restores, where the trail continues. A line from an imported project's history ends at that
+  project's own records.
 - **Pointer comments**: where a reader would ask "why is it like this?", leave a short comment at
   that place naming the spec directory or a file in it (for example `see specs/NNN-<slug>/research.md`,
   with the real number). When a later change edits that code, update the comment in the same diff.
@@ -111,10 +155,13 @@ One version of each external dependency for the whole repository (constitution I
 - Changes to `.github/workflows/` are pushed by a person, not by an agent in the container (README
   "Changing `.github/workflows/`").
 - Never push to `main`. Branches are `feature/NNN-<slug>` as created by `/speckit-specify`
-  (use the same form when creating one by hand).
+  (use the same form when creating one by hand), or `docs/<slug>` and `fix/<slug>` for changes
+  without a spec.
 - Commit messages: English, imperative mood (`Add ...`, `Fix ...`), with the reason in the body.
-- Open pull requests with `gh pr create --base main` (draft first, per the workflow above). Title and body in
-  English, following `.github/pull_request_template.md`: the link to the spec directory, what changed,
+- Open pull requests with `gh pr create --base main` (draft first, per the workflow above; a change
+  without a spec opens ready for review). Title and body in
+  English, following `.github/pull_request_template.md`: the link to the spec directory (for a
+  change without a spec, the no-spec block instead, see "Changes without a spec"), what changed,
   what was verified, and what was not.
 - Link the spec directory on `main`, not on the feature branch:
   `https://github.com/shogotsuneto/monorepo-public/tree/main/specs/NNN-<slug>`. Feature branches are

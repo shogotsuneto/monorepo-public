@@ -183,11 +183,11 @@ Each host worktree has its own container and clone. No files are shared; changes
 - **Container → host**: only through pushes to GitHub. Nothing can be written to `/host-git`, so
   no hooks or config can be planted from the container.
 - `tools/agent/claude.sh` and `codex.sh` pass the host worktree's branch as `AGENT_BRANCH` (empty
-  when detached). The agent uses it for the first setup (a `feature/*` branch is checked out;
-  anything else starts on `main`) and as a hint for continuations. **A new feature always starts
-  from the latest `origin/main`**, whatever the host has checked out; to stack it on another
-  branch, say so when asking. If you ask for a fix while a `feature/*` branch is checked out and
-  the container is on another branch, the agent asks which one to use. To bring in commits you
+  when detached). The agent uses it for the first setup (a work branch — `feature/*`, `docs/*` or
+  `fix/*` — is checked out; anything else starts on `main`) and as a hint for continuations. **A new
+  feature always starts from the latest `origin/main`**, whatever the host has checked out; to stack
+  it on another branch, say so when asking. If you ask to continue work while a work branch is
+  checked out and the container is on another branch, the agent asks which one to use. To bring in commits you
   added on the host meanwhile, ask it to "take in the host's changes". The rules are in
   `.devcontainer/agent-bootstrap.md`.
 - Reading an agent's diff is safe. Opening its changes in an editor (language servers run build
@@ -201,7 +201,8 @@ itself, so you never name branches or reset the worktree's branch.
    the agent with `tools/agent/claude.sh`. The first time, ask it to "set up".
 2. Ask for a feature. The agent creates `feature/NNN-<slug>` from the latest `origin/main` and
    pushes it.
-3. Receive it in that worktree: `git fetch origin && git switch feature/NNN-<slug>`.
+3. Receive it in that worktree: `git fetch origin && git switch feature/NNN-<slug>`. A change you
+   asked to make without a spec arrives the same way, on `docs/<slug>` or `fix/<slug>`.
 4. For the next feature, just ask; no need to switch the host branch back. Start Claude in a **new
    conversation** (not `tools/agent/claude.sh -- -c`, which resumes the previous feature's).
 
@@ -261,15 +262,19 @@ repository are only listed. The volumes of other repositories' agent containers 
 
 Every change goes through Spec Kit — specify → clarify → plan → tasks → analyze → implement — on a
 `feature/NNN-<slug>` branch, with the spec and plan reviewed in a draft pull request before
-implementation. A person merges. Details are in [`AGENTS.md`](AGENTS.md).
+implementation. A person merges. Two exceptions skip the spec, with the pull request as their
+record: dependency updates opened by the update bot, and documentation-only changes or minor fixes a
+person explicitly asks to make without a spec (on a `docs/<slug>` or `fix/<slug>` branch). Details
+are in [`AGENTS.md`](AGENTS.md).
 
 ## Where decisions are recorded
 
 There are no ADRs. Each change's spec and plan under `specs/NNN-<slug>/` record what was decided,
 why, and what was rejected. To find the decision behind a piece of code, start from the code:
 `git blame` → commit → pull request (merged with a merge commit, so it stays in the history) → spec.
-The most recent change is the current decision. Details are in [`AGENTS.md`](AGENTS.md)
-("Decisions and how to find them").
+The most recent change is the current decision. For a dependency update or a change made without a
+spec, the trail ends at its pull request, which says why there is no spec. Details are in
+[`AGENTS.md`](AGENTS.md) ("Decisions and how to find them").
 
 ## Roadmap
 

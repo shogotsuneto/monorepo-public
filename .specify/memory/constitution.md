@@ -1,9 +1,12 @@
 <!--
 Sync Impact Report
-- Version: 1.0.0 → 1.1.0 (MINOR: guidance added to Development Workflow; no principle removed or redefined)
-- Added: decisions live in specs (no ADRs); exception for bot-opened dependency updates
+- Version: 1.1.0 → 1.2.0 (MINOR: Development Workflow materially expanded; no principle removed or redefined)
+- Added: second exception to Spec Kit, for documentation-only changes and minor fixes a human
+  explicitly asks for; rationale rewritten to fit two narrow exceptions
 - Templates: no changes needed (plan/spec/tasks templates unaffected)
-- Follow-up: AGENTS.md updated in the same change (specs/001-decision-records)
+- Follow-up: AGENTS.md, .github/pull_request_template.md, .devcontainer/agent-bootstrap.md,
+  .devcontainer/managed-settings.json and README.md updated in the same change
+  (specs/004-small-change-exception)
 -->
 # monorepo-public Constitution
 
@@ -118,7 +121,8 @@ keeps spec and implementation traceable, and lets an agent's work be checked mec
 ## Development Workflow
 
 Every change goes through Spec Kit: specify → clarify → plan → tasks → analyze → implement.
-Small changes are not exempt; their spec and plan are simply short.
+Small changes are not exempt unless a human asks for the exception below; otherwise their spec and
+plan are simply short.
 
 - A human reviews the spec and the plan before implementation starts.
 - Ambiguity is never filled in by guessing; what cannot be decided stays in the spec as open.
@@ -127,17 +131,31 @@ Small changes are not exempt; their spec and plan are simply short.
 - Decisions are recorded in the spec and plan of the change that makes them; there are no ADRs.
   Finding the decision behind something starts from the implementation and follows its history to
   the pull request and the spec. The most recent change is the current decision.
-- The one exception to Spec Kit is dependency update pull requests opened by the update bot: the
+- The first exception to Spec Kit is dependency update pull requests opened by the update bot: the
   pull request (release notes and diff) is their record. Any change beyond the version bump, such
   as adapting code to a breaking release, goes through a spec.
+- The second exception is a documentation-only change or a minor fix that a human explicitly asks to
+  make without a spec. The pull request is its record: its description says that no spec was
+  written, quotes the request, and says why the change qualifies.
+  - Documentation-only: READMEs, comments, and wording or broken links in documents that hold rules
+    (`AGENTS.md`, the agent container's instructions and auto-mode context, the pull request
+    template, `CLAUDE.md`). Never this constitution, never merged `specs/`, and never a change to
+    what a rule says: rules are decisions, and decisions are recorded in specs.
+  - Minor fix: brings the code back to what a merged spec, or its evident intent, already says (a
+    typo, a wrong path, an obvious bug). It changes no requirement and makes no new decision.
+  - An agent never chooses this exception on its own. If the work turns out to need a decision, it
+    stops and moves to a spec. The human who merges confirms that the change qualifies; one that
+    does not is moved to a spec instead of being merged.
 
 **Rationale**: agreeing on what to build before building it finds mistakes while they are cheap,
-and keeping specs as history answers "why is it like this" later. Allowing no exceptions keeps the
-trial rules simple; they are relaxed where practice shows them to be too heavy. External extensions
-add steps and scripts an agent executes, so only reviewed ones are used. Separate decision records
-need someone to decide when to write one and to mark old ones as replaced, which a small repository
-does not keep up; a trail that starts from the code needs no such bookkeeping. An automatic
-dependency bump has no design to agree on in advance, so a spec would only repeat the pull request.
+and keeping specs as history answers "why is it like this" later. The exceptions are kept few and
+narrow, and each still leaves its record in a pull request a person reviews; the trial rules are
+relaxed where practice shows them to be too heavy, as it did for small documentation changes and
+fixes, where a spec only repeated the pull request. External extensions add steps and scripts an
+agent executes, so only reviewed ones are used. Separate decision records need someone to decide
+when to write one and to mark old ones as replaced, which a small repository does not keep up; a
+trail that starts from the code needs no such bookkeeping. An automatic dependency bump has no
+design to agree on in advance, so a spec would only repeat the pull request.
 
 ## Roles of People and Agents
 
@@ -161,4 +179,4 @@ letting mistakes reach `main`.
 - The plan's Constitution Check and the pull request review confirm a change follows these
   principles. A plan that must deviate states why, and why a simpler compliant alternative was rejected.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11
+**Version**: 1.2.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-13
