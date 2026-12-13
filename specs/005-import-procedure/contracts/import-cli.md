@@ -21,8 +21,14 @@ tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
 | `--history` | Whether readers can reach the source's history. Defaults to `reachable` for public and `not-reachable` for private. `private` with `reachable` is refused |
 | `--reviewed` | Skips the interactive prompt and states that the spec was approved and the list reviewed. Meant for tests and scripted runs |
 
-A public source given as a local path is refused: the record would name a path on the person's
-machine. Give the public URL instead, since `--source` is both what is cloned and what is recorded.
+A public source must be given as a URL, and it is recorded as given:
+- a URL is anything with a scheme (`https://`, `ssh://`, `file://`), or the scp-like form
+  `host:path`;
+- a bare path (no scheme) is refused for a public source, because the record would name a path on
+  the person's machine;
+- the tests use `file://` URLs for their public cases.
+
+`--source` is both what is cloned and what is recorded.
 
 ## Steps, in order
 
@@ -86,8 +92,8 @@ licence means the root MIT licence applies until one is added.
 
 On exit codes 1 and 2 the target is unchanged. A failure inside step 7 restores the target:
 `projects/<name>/` is removed, `.bazelignore` and `README.md` are restored from `HEAD`, and the
-index is reset to `HEAD`. This is safe because step 1 required a clean tree. The temporary
-directories are always removed.
+index is reset to `HEAD`. The same restore runs on INT and TERM. This is safe because step 1
+required a clean tree. The temporary directories are always removed.
 
 ## Output
 

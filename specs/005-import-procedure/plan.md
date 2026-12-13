@@ -46,6 +46,7 @@ temporary directories during a run
 - `//tools/import:portability_test`;
 - `//tools/repo:projects_check_test` on fixture trees;
 - `//tools/repo:projects_test` on the checkout;
+- `//tools/repo:spec_refs_filelist_test` on fixture trees;
 - `//tools/repo:repo_spec_refs_test`, changed.
 
 A real-gitleaks check is in quickstart.md.
@@ -120,7 +121,9 @@ tools/repo/
 ├── check_projects.sh            # ORIGIN, .bazelignore, README list (contracts/origin-record.md)
 ├── projects_check_test.sh       # check_projects.sh on fixture trees
 ├── projects_test.sh             # check_projects.sh on the checkout (local, external)
-└── repo_spec_refs_test.sh       # skips projects listed in .bazelignore
+├── spec_refs_filelist.sh        # tracked files to check: minus Spec Kit files and projects in .bazelignore
+├── spec_refs_filelist_test.sh   # spec_refs_filelist.sh on fixture trees
+└── repo_spec_refs_test.sh       # pipes spec_refs_filelist.sh into the tool
 BUILD.bazel                      # exports README.md and .bazelignore for the checks, if needed
 .bazelignore                     # created empty of projects/ lines, with a header comment
 README.md                        # Layout, Principle 4, "Importing a project" with the list, Roadmap

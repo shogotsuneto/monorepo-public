@@ -25,7 +25,8 @@ check is manual (quickstart.md, "On the host").
 **Purpose**: The packages and files the stories build on.
 
 - [ ] T001 [P] Create `tools/import/BUILD.bazel` with `sh_library` `test_lib` (testonly,
-  `tests/lib.sh`), `sh_test` `import_test` (data: `import.sh`, `//:.mise.toml`) and `sh_test`
+  `tests/lib.sh`), `sh_test` `import_test` (data: `import.sh`; the gitleaks pin comes from the `.mise.toml` that
+  `make_target` writes, T004) and `sh_test`
   `portability_test` (data: `import.sh`, `tests/*.sh`), following the pattern of
   `tools/agent/BUILD.bazel`. Add a header comment naming specs/005-import-procedure
 - [ ] T002 [P] Create `.bazelignore` at the root, holding only a header comment: it says that lines
@@ -90,7 +91,8 @@ creates a throwaway source and target, runs the script with `--reviewed`, and co
   - **message**: the commit message names the source and the full commit ID;
   - **SHA-1 into SHA-256**: works, and records the 40-digit ID.
 
-  Cite data-model.md `Import commit.Parent`, `Import commit.Paths changed` and
+  Public cases give the source as a `file://` URL (contracts/import-cli.md). Cite data-model.md
+  `Import commit.Parent`, `Import commit.Paths changed` and
   `Source commit.Full ID`
 - [ ] T007 [US1] In `tools/import/tests/import_test.sh`, add the refusal cases. In each, the target
   is unchanged (`assert_target_unchanged`) and the exit code is 1, or 2 for usage:
@@ -102,11 +104,13 @@ creates a throwaway source and target, runs the script with `--reviewed`, and co
   - an unknown commit;
   - a submodule, or an LFS pointer, at the commit (data-model.md `Source commit.Tree entries`);
   - a symlink to an absolute path, or one that leaves the project directory with `..`;
-  - a public source given as a local path;
+  - a public source given as a bare path (no scheme);
   - `--visibility private --history reachable`;
   - missing gitleaks, or the wrong gitleaks version;
   - an injected failure inside step 7, for example a read-only `.bazelignore`, after which the
-    target is restored
+    target is restored;
+  - an interrupt: with `--reviewed`, a fake `git` wrapper sends INT to the script during step 7,
+    after which the target is restored
 - [ ] T008 [P] [US1] Write `tools/import/tests/portability_test.sh` with the bash 3.2 rules of
   `tools/agent/tests/portability_test.sh`, applied to `tools/import/import.sh` and its tests
 
@@ -122,10 +126,12 @@ creates a throwaway source and target, runs the script with `--reviewed`, and co
   - `ls-tree -r -z` staging with per-mode handling;
   - refusals for submodules, LFS pointers and escaping symlinks (lexical normalisation);
   - the move into `projects/<name>/`;
-  - restoring the target on failure.
+  - restoring the target on failure and on INT/TERM (trap).
 
-  Use bash 3.2 and BSD-compatible commands only. Cite data-model.md `Imported project.Name` and
-  `Source commit.Full ID`. Leave step 6 as a stub that passes; T013 fills it in
+  Use bash 3.2 and BSD-compatible commands only. Cite data-model.md `Imported project.Name`,
+  `Source commit.Full ID`, `Source commit.Tree entries`, `Imported project.Files`,
+  `Source repository.History reachability` (the `--history` option and its default) and
+  `Source repository.Object format` (recorded as given, not converted). Leave step 6 as a stub that passes; T013 fills it in
 - [ ] T010 [US1] In `tools/import/import.sh`, write the commit step:
   - stage exactly `projects/<name>/`, `.bazelignore` and `README.md`, and nothing else (data-model.md
     `Import commit.Paths changed`);
@@ -133,7 +139,8 @@ creates a throwaway source and target, runs the script with `--reviewed`, and co
   - print the new commit's full ID on stdout.
 
   `ORIGIN` and the two bookkeeping lines are added in T018 and T024. Until then, commit the copied
-  files only, so that the US1 tests pass
+  files only, so that the US1 tests pass. Cite data-model.md `Import commit.Parent` and
+  `Import commit.Message`
 
 **Checkpoint**: US1 cases pass. The script copies and commits, with a stub scan.
 
@@ -206,7 +213,7 @@ the US3 cases of `import_test` pass.
   private), and a valid created-here record. Cite data-model.md `Origin record` (`source`,
   `commit`, `imported`, `history`)
 - [ ] T015 [US3] In `tools/import/tests/import_test.sh`, add the record cases:
-  - **public**: `ORIGIN` holds the given URL, the full ID, today's UTC date and
+  - **public** (source given as a `file://` URL): `ORIGIN` holds the given URL, the full ID, today's UTC date and
     `in the source repository, archived`;
   - **private**: `ORIGIN` and the commit message say `not recorded: private source` with
     `not readable here`, and neither contains the source path or URL, nor its host, owner or
@@ -221,7 +228,9 @@ the US3 cases of `import_test` pass.
 
 - [ ] T016 [P] [US3] Write `tools/repo/check_projects.sh ROOT`, covering items 1–2 of
   contracts/origin-record.md (the `ORIGIN` checks): one line per problem naming the project, exit 1
-  on any problem. Use bash 3.2-compatible `sed`/`grep` parsing
+  on any problem. Use bash 3.2-compatible `sed`/`grep` parsing. Cite data-model.md
+  `Origin record.source`, `Origin record.commit`, `Origin record.imported` and
+  `Origin record.history`
 - [ ] T017 [US3] Add the `sh_test` targets to `tools/repo/BUILD.bazel`:
   - `projects_check_test` (data: `check_projects.sh`);
   - `projects_test`, which runs `tools/repo/projects_test.sh` on the checkout, located through
@@ -235,7 +244,8 @@ the US3 cases of `import_test` pass.
     repository name parts), and refuse to commit on a match (FR-008a);
   - mark copied files that contain the location as `names-source`.
 
-  Cite data-model.md `Origin record` and `Source repository.Visibility`
+  Cite data-model.md `Origin record.source`, `Origin record.commit`, `Origin record.imported`,
+  `Origin record.history` and `Source repository.Visibility`
 - [ ] T019 [US3] Add `projects/.gitkeep` handling to `tools/repo/check_projects.sh`: only
   directories count as projects, so an empty `projects/` passes `projects_test` on the real
   checkout
@@ -266,10 +276,13 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
 
   Also cover the passing case: a marked project with its own `BUILD` file. Cite data-model.md
   `Imported project.State` and `"Not yet integrated" list`
-- [ ] T021 [P] [US4] Add a fixture case to `tools/repo/find_broken_spec_refs_test.sh`, or a new
-  `tools/repo/spec_refs_filelist_test.sh` if the filter is factored out: a file under a project
-  listed in `.bazelignore` that names a spec directory that does not exist is not reported, while
-  the same file under an integrated project is
+- [ ] T021 [P] [US4] Write `tools/repo/spec_refs_filelist_test.sh`. On fixture trees,
+  `spec_refs_filelist.sh ROOT` must list:
+  - the tracked files;
+  - minus the Spec Kit-managed ones;
+  - minus the files under any `projects/<name>/` named in `.bazelignore`.
+
+  An integrated project's files stay in the list. Add the `sh_test` to `tools/repo/BUILD.bazel`
 - [ ] T022 [US4] In `tools/import/tests/import_test.sh`, add the bookkeeping cases:
   - after an import, `.bazelignore` has `projects/<name>` and the README list has the entry with
     the `imported` date;
@@ -279,13 +292,14 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
 ### Implementation for User Story 4
 
 - [ ] T023 [US4] Extend `tools/repo/check_projects.sh` with items 3–5 of contracts/origin-record.md
-  (the `.bazelignore` lines, the README markers and list, and the dates)
+  (the `.bazelignore` lines, the README markers and list, and the dates). Cite data-model.md
+  `Imported project.State` and `"Not yet integrated" list`
 - [ ] T024 [US4] In `tools/import/import.sh`, append `projects/<name>` to `.bazelignore` and insert
   the README entry between the markers, sorted by name. Both edits are covered by the restore on
-  failure
-- [ ] T025 [US4] Change `tools/repo/repo_spec_refs_test.sh` to drop, from the file list, every path
-  under a `projects/<name>/` named in `.bazelignore`. Read `.bazelignore` from the checkout root it
-  already finds, and update its header comment
+  failure. Cite data-model.md `Imported project.State` and `"Not yet integrated" list`
+- [ ] T025 [US4] Move the file-list logic of `tools/repo/repo_spec_refs_test.sh` into
+  `tools/repo/spec_refs_filelist.sh`, adding the `.bazelignore` exclusion. Make
+  `repo_spec_refs_test.sh` pipe its output to the tool. Update both header comments
 
 **Checkpoint**: All four stories' tests pass. `bazel test //...` passes on the real checkout.
 
@@ -301,10 +315,13 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
     push; integration next), the command with a pointer to
     specs/005-import-procedure/contracts/import-cli.md, freezing the source, private sources, and
     the not-yet-integrated list with its empty markers;
+  - what to do on a scan finding or a review concern (FR-013): remove it in the source, commit
+    there, and import that commit. The procedure has no option to drop files;
   - Roadmap Phase 2: the new content, and the status done once merged (FR-023)
 - [ ] T027 [P] Update `AGENTS.md`:
   - "Projects": imports are files only, always their own spec, and run on the host (README
-    "Importing a project");
+    "Importing a project"). A project not yet integrated gets no changes other than fixes that keep
+    it publishable, and its integration is its next work (FR-017a);
   - "Decisions and how to find them": replace "A line from an imported project's history ends at
     that project's own records" with the `ORIGIN` trail, including the `not readable here` case;
   - "Imported projects": the copied decision records stay as history.
