@@ -10,7 +10,7 @@
       "Runs inside a disposable Dev Container for coding agents. The work tree /workspaces/monorepo-public is a separate clone on a Docker volume, not the human's checkout",
       "Source control: github.com/shogotsuneto/monorepo-public (remote origin) is the trusted repo. It is public: every push, branch, pull request and comment is published immediately. /host-git is a read-only mount of the human's .git (remote host, push disabled)",
       "Credentials: GH_TOKEN is a fine-grained token on the maintainer's account, limited to github.com/shogotsuneto/monorepo-public (contents and pull requests write, Actions and statuses read, no workflows or administration). git and gh use it",
-      "Branches: main is protected by a ruleset; changes reach it only through pull requests a human merges. Pushing feature branches and opening or updating pull requests in this repository is routine",
+      "Branches: main is protected by a ruleset; changes reach it only through pull requests a human merges. Pushing work branches (`feature/*`, `docs/*`, `fix/*`) and opening or updating pull requests in this repository is routine",
       "A pre-push hook (/etc/git-hooks/pre-push, set through core.hooksPath in /etc/gitconfig) scans outgoing commits with gitleaks and refuses the push on a finding",
       "Caches: ~/.cache (per container) and ~/.cache-shared (Bazel repository/disk cache, pnpm store, shared between containers) are disposable"
     ],

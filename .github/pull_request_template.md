@@ -8,6 +8,17 @@ It points at main on purpose: the feature branch is deleted after merge, and a
 link to it breaks. Until this pull request is merged the link answers 404; read
 the spec in this pull request's changes instead.
 
+For a change made without a spec at a human's request (a docs/<slug> or fix/<slug>
+branch; AGENTS.md, "Changes without a spec"), replace the Spec: line with:
+
+No spec (asked by a human): documentation-only | minor fix
+
+> the request, quoted in English ("(translated)" if it was made in another language)
+
+Asked in: the conversation with the agent | link to the issue or comment
+Why it qualifies: one or two sentences, against the constitution's definitions
+Restores: specs/NNN-slug, or the evident intent (minor fix only)
+
 Dependency updates opened by the update bot have no spec; they do not use this template.
 -->
 

@@ -32,6 +32,9 @@ You are running in the Dev Container for coding agents (defined in the repositor
   worktree has its own container and work tree. Worktrees are reused across features, so
   `AGENT_BRANCH` only hints at the first setup and at which branch a continuation is about. It is
   never the base of a new feature (see "When asked for a new feature").
+- A work branch (`feature/*`, `docs/*` or `fix/*`) is a branch a change is made on: `feature/NNN-<slug>`
+  for a change with a spec, `docs/<slug>` and `fix/<slug>` for a change a human asked to make without
+  one (`AGENTS.md`, "Changes without a spec"). `main` and a worktree's own name are not work branches.
   Host → container goes through `git fetch host`; container → host goes through pushes to GitHub
   (`origin`). No files are shared.
 
@@ -54,9 +57,9 @@ When the human asks you to set up, do the following.
    ```
 
 3. Choose the branch:
-   - If `AGENT_BRANCH` does not start with `feature/` (empty, `main`, or a worktree's own name),
-     use `main` (`origin/main`). That branch is not a work branch, so do not check it out.
-   - If `AGENT_BRANCH` starts with `feature/`:
+   - If `AGENT_BRANCH` is not a work branch (empty, `main`, or a worktree's own name), use `main`
+     (`origin/main`). Do not check it out.
+   - If `AGENT_BRANCH` is a work branch:
      - if `host/$AGENT_BRANCH` exists, start from it (the host's latest local state):
        `git checkout -b "$AGENT_BRANCH" "host/$AGENT_BRANCH"`. If `origin/$AGENT_BRANCH` also exists
        and the two have diverged (neither contains the other), ask the human before choosing;
@@ -82,14 +85,27 @@ current HEAD, so move first; otherwise the new branch is stacked on the previous
      from a stale `origin/main`: tell the human and stop;
    - if the human named a base (for example "stack it on `feature/005-xxx`"), move to that branch
      instead of `origin/main`.
-3. If you cannot tell whether a request is a new feature or the continuation of one, ask.
+3. If you cannot tell whether a request is a new feature, a change without a spec, or the
+   continuation of earlier work, ask.
+
+## When asked for a change without a spec
+
+Only when `AGENTS.md` ("Changes without a spec") allows it: a human explicitly asked, or clearly said
+yes to the one proposal it allows, and the change is documentation-only or a minor fix.
+
+1. If the work tree has uncommitted changes, ask the human what to do with them before moving.
+2. `git fetch origin`. If the fetch fails, tell the human and stop.
+3. `git switch -c docs/<slug> origin/main` for a documentation-only change, `fix/<slug>` for a minor
+   fix (or a mix that includes code). If that branch already exists on `origin`, choose another slug.
+4. Make the change and run the checks; push with `git push -u origin HEAD` once there is a commit;
+   open the pull request ready for review, as `AGENTS.md` describes.
 
 ## Continuing work, and changes from the host
 
-- For work that is not a new feature (fixes, review comments, and so on): if `AGENT_BRANCH` starts
-  with `feature/` and differs from the container's current branch, ask the human which branch to
-  work on before switching. If `AGENT_BRANCH` does not start with `feature/`, continue on the
-  current branch.
+- For work that is neither a new feature nor a new change without a spec (follow-ups, review
+  comments, and so on): if `AGENT_BRANCH` is a work branch and differs from the container's current
+  branch, ask the human which branch to work on before switching. If `AGENT_BRANCH` is not a work
+  branch, continue on the current branch.
 - When asked to take in new commits from the host, `git fetch host`, then merge or rebase.
 
 From here on, follow the repository's `AGENTS.md`.
