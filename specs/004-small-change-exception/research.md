@@ -20,7 +20,7 @@
   practice shows them to be too heavy" with: "The exceptions are kept few and narrow, and each still
   leaves its record in a pull request a person reviews; the trial rules are relaxed where practice
   shows them to be too heavy, as it did for small documentation changes and fixes, where a spec only
-  repeated the pull request." Version 1.2.0; Last Amended 2026-12-12; the Sync Impact Report notes
+  repeated the pull request." Version 1.2.0; Last Amended set to the date of the change; the Sync Impact Report notes
   the version, the added exception, and `AGENTS.md`, the template and the container files as follow-ups.
 - **Rationale**: the principle (who decides, what qualifies, what is never covered) is a decision
   and belongs in the constitution; commands and branch names stay in `AGENTS.md` (constitution
