@@ -69,6 +69,15 @@ What exists today (surveyed for this spec):
   procedure is decided then, in a spec of its own. This procedure does not provide one.
 - Q: Is an import allowed from a source that readers here cannot reach (private, or to be deleted)?
   → A: Yes. The origin record says so, and the person confirms it before the import.
+- Q: May a project stay "not yet integrated" indefinitely? → A: No. It is a temporary state with no
+  deadline: integration is required as that project's next work, and the projects still not
+  integrated are listed where readers see them.
+- Q: When the source is private, is its location (URL or name) written into the public record? → A:
+  No. The location is written only for a public source. For a private source, the record and the
+  import commit say "not recorded: private source" in its place and still give the full commit ID.
+- Q: In an actual import, must the project's import spec be approved before the branch with the files
+  is pushed? → A: Yes. The import spec and plan are pushed first and approved by a person. Only then
+  is the import run on the host and the import commit added to the same branch and pushed.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -78,11 +87,13 @@ The maintainer decides to bring an existing repository into this monorepo, for e
 in Phase 3. On the host, they run the import procedure with three inputs: the source repository,
 the commit to copy, and the project name. The procedure takes these steps:
 
-1. Takes the tracked files at that commit.
-2. Scans them for secrets.
-3. Shows what will be copied and what needs a person's review.
-4. Writes them under `projects/<name>/` together with a record of where they came from.
-5. Commits the result as one ordinary commit on a new `feature/NNN-<name>-import` branch.
+1. Checks that it runs on the import spec's branch, `feature/NNN-<name>-import`, whose spec has
+   been approved (FR-021a).
+2. Takes the tracked files at that commit.
+3. Scans them for secrets.
+4. Shows what will be copied and what needs a person's review.
+5. Writes them under `projects/<name>/` together with a record of where they came from.
+6. Commits the result as one ordinary commit on that branch.
 
 The maintainer pushes the branch. Review and merge then continue as for any other change.
 
@@ -110,14 +121,15 @@ Run the procedure into a throwaway target repository and check these results:
      bits kept;
    - nothing else from the source is copied: no ignored, untracked or uncommitted files, and no
      other commit's version.
-2. **Given** a successful import, **When** the target's history is inspected, **Then** it gained
-   exactly one commit, whose parent is the target's previous `HEAD`. No source commit, tag or other
+2. **Given** a successful import, **When** the target's history is inspected, **Then** its
+   current branch gained exactly one commit, whose parent is the target's previous `HEAD`. No source commit, tag or other
    ref was brought over.
 3. **Given** a source in which the chosen commit is not the latest, **When** the procedure runs,
    **Then** the files are those of the chosen commit, not of the source's current branch tip or
    working tree.
 4. **Given** a successful import, **When** the import commit's message is read, **Then** it names
-   the source repository and the full ID of the copied commit.
+   the source repository and the full ID of the copied commit. For a private source, the location
+   is replaced by "not recorded: private source".
 
 ---
 
@@ -164,16 +176,16 @@ the import commit with nothing to follow.
 
 **Independent Test**: in a test, after an import into a throwaway target, check two things:
 
-- the origin record file exists under `projects/<name>/` and states the source location, the full
-  commit ID and the import date;
+- the origin record file exists under `projects/<name>/` and states the source location (or, for a
+  private source, that it is not recorded), the full commit ID and the import date;
 - a repository check fails when an imported project's origin record is missing or lacks one of
   these fields.
 
 **Acceptance Scenarios**:
 
 1. **Given** an imported project, **When** a reader opens its directory, **Then** a record names the
-   source repository, the exact commit copied, and the date of the import. It also says that the
-   project's earlier history is in the source repository.
+   source repository (unless it is private), the exact commit copied, and the date of the import. It
+   also says where the project's earlier history is: in the source repository, or not readable here.
 2. **Given** a line last changed by the import commit, **When** a reader follows "Decisions and how
    to find them", **Then** the rules tell them that the trail continues in the source repository at
    the recorded commit.
@@ -259,8 +271,9 @@ scan still cover the project.
   use `<name>/vX.Y.Z` (constitution III), with no requirement to continue the source's numbering.
 - **Source in SHA-1 format**: nothing to convert. The source commit ID is recorded as the source
   shows it, in its own format.
-- **Source unreachable or private**: allowed. The origin record says that the earlier history cannot
-  be read here, and the person confirms this before the import (FR-009).
+- **Source unreachable or private**: allowed. A private source's location is not recorded
+  (FR-008a). The origin record says that the earlier history cannot be read here, and the person
+  confirms this before the import (FR-009).
 - **Changes made in the source after the import**: not brought in. The source is frozen at import
   (FR-014). A commit made there afterwards stays there.
 - **Interrupted run** (the person aborts, or a step fails after the scan): the target is left as it
@@ -283,6 +296,9 @@ scan still cover the project.
   for secrets and reviewed for personal data and other material that may not be published, and what
   cannot be published is not imported. The whole history is no longer scanned, because it is not
   imported.
+- **FR-002a**: The constitution MUST name the "not yet integrated" state as a temporary exception to
+  I (built and tested by Bazel) and II (versions only at the root). It holds only between a
+  project's import and its integration, and integration is that project's next work.
 - **FR-003**: The constitution version MUST become 2.0.0 (MAJOR: principles redefined, per its own
   Governance rule), with the amendment date and the Sync Impact Report updated.
 
@@ -299,8 +315,8 @@ scan still cover the project.
   - ignored, untracked or uncommitted files from any working tree of the source;
   - any commit, tag, branch or other ref of the source.
 
-  The target MUST gain exactly one commit, on a new branch, whose parent is the target's previous
-  `HEAD`.
+  The target MUST gain exactly one commit, on the import spec's branch (FR-021a), whose parent is
+  the target's previous `HEAD`.
 - **FR-006**: The procedure MUST refuse, before any change to the target, in each of these cases:
   - the project name is invalid;
   - `projects/<name>/` already exists;
@@ -319,14 +335,19 @@ scan still cover the project.
   1. The import commit's message names the source repository location and the full ID of the copied
      commit.
   2. A record file inside `projects/<name>/` contains:
-     - the source repository location;
+     - the source repository location (see FR-008a for a private source);
      - the full commit ID;
      - the import date;
      - a statement that the project's earlier history is in the source repository.
 
   The plan decides the record's exact format and file name. The format MUST be machine-checkable.
+- **FR-008a**: For a private source, the record and the import commit message MUST NOT contain its
+  location (URL, host, owner or repository name). Both MUST say "not recorded: private source" in its
+  place and still give the full commit ID. The procedure MUST check the commit message and the
+  record it writes for the location it was given, and refuse to commit if the location appears.
 - **FR-009**: The record MUST say whether the source repository will stay reachable to readers of
-  this repository. Before an import, the person MUST confirm one of these:
+  this repository. Before an import, the person MUST state whether the source is public or private
+  (which decides FR-008a) and confirm one of these:
   - the source is public and will be kept: archived, not deleted;
   - the history will not be reachable to readers here, for example because the source is private or
     will be deleted.
@@ -337,9 +358,10 @@ scan still cover the project.
   the project's earlier history. When the record says the source stays reachable, it is archived
   rather than deleted.
 - **FR-010a**: A repository check, run by `bazel test //...`, MUST fail when a directory under
-  `projects/` has no complete origin record (any required field missing or empty). Projects created
-  here rather than imported MUST be able to declare that they have no source, so the check does not
-  force a record on them.
+  `projects/` has no complete origin record (any required field missing or empty). For a private
+  source, the location field is complete when it says "not recorded: private source". Projects
+  created here rather than imported MUST be able to declare that they have no source, so the check
+  does not force a record on them.
 
 **Scan and review before import**
 
@@ -388,6 +410,13 @@ scan still cover the project.
     project.
 
   Each import is its own spec (AGENTS.md), even when the import pull request contains no adaptations.
+- **FR-017a**: The "not yet integrated" state MUST be temporary, with no fixed deadline. A project
+  that carries the mark gets no other changes before its integration, apart from fixes needed to
+  keep it publishable, such as removing material found after the import. Integration is its next
+  work.
+- **FR-017b**: The projects that carry the mark MUST be listed where readers see them: the README
+  lists each one with its import date. A repository check MUST fail when that list and the projects
+  actually marked disagree.
 - **FR-018**: The procedure MUST NOT change any root dependency root (`Cargo.toml`, `MODULE.bazel`,
   lockfiles at the root, `.mise.toml`). Moving the project onto the root versions is its integration
   (constitution II).
@@ -405,6 +434,15 @@ scan still cover the project.
 - **FR-021**: The procedure's scripts and their tests MUST live in this repository, and the tests
   MUST run under `bazel test //...`. The tests MUST create their own throwaway source and target
   repositories, and MUST NOT need network access or a real source repository.
+- **FR-021a**: The documentation MUST give the order of an actual import, because a push publishes
+  the files at once and for good:
+  1. The project's import spec and plan are written on `feature/NNN-<name>-import` and pushed,
+     without the copied files, in a draft pull request.
+  2. A person approves them. The approval covers the decision to publish the project's files.
+  3. The import is run on the host, and the import commit is added to the same branch and pushed.
+
+  The procedure MUST refuse to run on a branch whose spec directory for this import does not exist.
+  The person confirms at the review prompt that the spec was approved.
 - **FR-022**: The documentation MUST say that an actual import runs on the host, by a person or by
   an agent that confirms each action. The reasons are that it reads another repository, which the
   agent container's token and rules do not allow, and that it pushes a branch with the person's own
@@ -417,7 +455,8 @@ scan still cover the project.
   - Principle 4: the copied files are scanned, not histories;
   - Roadmap Phase 2: the files-only import, the pre-import scan, the origin record and the tag prefix.
 
-  README MUST also describe how to run an import, or link to that description.
+  README MUST also describe how to run an import, or link to that description, and hold the list of
+  projects not yet integrated (FR-017b). The list is empty until the first import.
 - **FR-024**: `AGENTS.md` MUST be updated in three places:
   - "Projects": an import copies files and is always its own spec;
   - "Decisions and how to find them": a line whose last change is the import commit continues in the
@@ -432,15 +471,16 @@ scan still cover the project.
   - whether it stays reachable (public and archived, or not).
 - **Source commit**: the one commit whose tracked files are copied, recorded by its full ID.
 - **Import commit**: the single commit here that adds `projects/<name>/`. Its message names the
-  source and the source commit.
+  source (unless it is private) and the source commit.
 - **Origin record**: a machine-checkable file in `projects/<name>/`. Attributes:
-  - source location;
+  - source location, or "not recorded: private source";
   - source commit;
   - import date;
   - reachability statement (reachable and archived, or not reachable here).
 - **"Not yet integrated" mark**: a state of an imported project. While it is present, the project's
   own build files are not loaded and repository-convention checks skip its contents. The project's
-  integration pull request removes it.
+  integration pull request removes it. The mark is temporary: integration is the project's next work,
+  and marked projects are listed in the README.
 
 ## Success Criteria *(mandatory)*
 
@@ -457,6 +497,8 @@ scan still cover the project.
   those same checks.
 - **SC-005**: The maintainer can carry out the Phase 3 import from the documentation alone, without
   steps that are not written down.
+- **SC-005a**: At any time, the README's list of projects not yet integrated matches exactly the
+  projects that carry the mark. A mismatch fails `bazel test //...`.
 - **SC-006**: After this change, no current-state document (constitution, README, AGENTS.md) still
   says that a project brings its history with it or that histories are scanned before import.
 
@@ -475,8 +517,8 @@ scan still cover the project.
   entry that keeps Bazel from loading the directory, plus an exclusion in the spec-reference check.
   The spec only fixes its effect (FR-015, FR-016).
 - **Branch name for an import.** An actual import is its own spec, so its branch is that spec's
-  `feature/NNN-<name>-import` (AGENTS.md: put the project name in the slug). The procedure takes the
-  branch name as an input rather than inventing one.
+  `feature/NNN-<name>-import` (AGENTS.md: put the project name in the slug). The procedure commits on
+  the branch that is checked out and creates no branch of its own (FR-021a).
 - **Scanner.** The secret scanner is the one already pinned in `.mise.toml` and used by CI and the
   pre-push hook. No new scanning tool is introduced.
 - **Personal data review.** This review is a person's judgement, supported by the procedure's
