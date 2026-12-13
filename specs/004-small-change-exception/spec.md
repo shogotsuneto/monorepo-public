@@ -198,7 +198,8 @@ a changed line; the trail ends at the pull request, whose description explains t
 - **FR-002**: The constitution MUST define documentation-only as: READMEs (root and projects),
   comments, and wording or broken links in documents that hold rules (`AGENTS.md`, the agent
   container's instructions and auto-mode context, the pull request template, `CLAUDE.md`); and MUST
-  exclude the constitution itself and any change to what a rule in those documents says.
+  exclude the constitution itself, merged `specs/` (not rewritten after merge), and any change to
+  what a rule in those documents says.
 - **FR-003**: The constitution MUST define a minor fix as a change that brings the code back to what
   a merged spec, or its evident intent, already says (typos, a wrong path, an obvious bug), changes
   no requirement and makes no new decision.
@@ -287,7 +288,9 @@ a changed line; the trail ends at the pull request, whose description explains t
 
 ## Assumptions
 
-- "A human" means any person, with or without merge rights (clarified 2026-12-12). The safeguard is
+- "A human" and "a person" mean the same here: any person, not an agent or a bot, with or without
+  merge rights (clarified 2026-12-12). The constitution and `AGENTS.md` use "a human", as the
+  existing rules do. The safeguard is
   the human review at merge, not who asked.
 - No automated check of pull request descriptions is added: the human reviewer confirms the no-spec
   statement, as with the spec link today. Adding such a check would be a later spec if practice shows a need.

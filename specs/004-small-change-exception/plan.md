@@ -38,7 +38,7 @@ number). Rules in prose are checked by reading, per quickstart.md.
 **Constraints**: English and public (constitution IV). `.github/workflows/` untouched. Changes to
 `.devcontainer/` take effect only in containers recreated after merge.
 
-**Scale/Scope**: 7 files changed, plus one test file and the root `BUILD.bazel`
+**Scale/Scope**: 6 files changed, plus one test file and the root `BUILD.bazel`
 
 ## Constitution Check
 
