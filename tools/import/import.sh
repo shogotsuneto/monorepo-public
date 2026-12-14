@@ -21,6 +21,7 @@ usage() {
 usage: tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
                               --visibility public|private
                               [--history reachable|not-reachable] [--reviewed]
+                              [--rules <rule-file>]
 EOF
   [ -z "${1:-}" ] || echo "$PROG: $1" >&2
   exit 2
@@ -41,6 +42,8 @@ visibility=""
 history=""
 reviewed=0
 name_given=0
+rules_file=""
+rules_given=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --source) [ $# -ge 2 ] || usage "--source needs a value"; source_loc=$2; shift 2 ;;
@@ -49,6 +52,7 @@ while [ $# -gt 0 ]; do
     --visibility) [ $# -ge 2 ] || usage "--visibility needs a value"; visibility=$2; shift 2 ;;
     --history) [ $# -ge 2 ] || usage "--history needs a value"; history=$2; shift 2 ;;
     --reviewed) reviewed=1; shift ;;
+    --rules) [ $# -ge 2 ] || usage "--rules needs a value"; rules_file=$2; rules_given=1; shift 2 ;;
     -h | --help) usage ;;
     *) usage "unknown argument: $1" ;;
   esac
@@ -107,6 +111,60 @@ if [ "$visibility" = public ] && ! is_url "$source_loc"; then
   die "a public source must be given as the URL readers should open (https://, ssh://, file:// or host:path), not a bare path"
 fi
 
+# The rule file (specs/007-import-replacement/contracts/import-cli.md, research.md R1): a regular
+# file outside the work tree, so that what it hides cannot be committed by accident. Its lines are
+# named by number only, never by content. Replace rules go to rep_*, exclude rules to exc_*, each
+# with the line that holds it (the rule's number in every message).
+rep_n=0
+exc_n=0
+if [ "$rules_given" = 1 ]; then
+  [ -n "$rules_file" ] || usage "--rules needs a value"
+  [ ! -L "$rules_file" ] || die "the rule file is a symlink; give the file itself"
+  [ -f "$rules_file" ] || die "the rule file does not exist or is not a regular file"
+  rules_dir=$(cd "$(dirname "$rules_file")" && pwd -P) || die "cannot read the rule file's directory"
+  top_real=$(cd "$top" && pwd -P)
+  case "$rules_dir/" in
+    "$top_real/"*) die "the rule file is inside the checkout ($top); keep it outside, where it cannot be committed" ;;
+  esac
+  tab=$'\t'
+  lineno=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    lineno=$((lineno + 1))
+    case "$line" in
+      '' | '#'*) continue ;;
+    esac
+    stripped=${line#"${line%%[![:space:]]*}"}
+    case "$stripped" in '' | '#'*) continue ;; esac
+    kind=${line%%"$tab"*}
+    rest=${line#*"$tab"}
+    [ "$kind" != "$line" ] || die "rule file line $lineno: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'"
+    case "$kind" in
+      replace)
+        case "$rest" in *"$tab"*) ;; *) die "rule file line $lineno: a replace rule has three fields: replace<TAB>string<TAB>value" ;; esac
+        str=${rest%%"$tab"*}
+        val=${rest#*"$tab"}
+        case "$val" in *"$tab"*) die "rule file line $lineno: a replace rule has three fields: replace<TAB>string<TAB>value" ;; esac
+        [ "$(printf '%s' "$str" | wc -c | tr -d ' ')" -ge 3 ] \
+          || die "rule $lineno: the string must be at least 3 bytes long"
+        case "$val" in *"$str"*) die "rule $lineno: the value contains the string it replaces" ;; esac
+        rep_line[$rep_n]=$lineno
+        rep_str[$rep_n]=$str
+        rep_val[$rep_n]=$val
+        rep_hits[$rep_n]=0
+        rep_n=$((rep_n + 1))
+        ;;
+      exclude)
+        case "$rest" in '' | *"$tab"*) die "rule file line $lineno: an exclude rule has two fields: exclude<TAB>path" ;; esac
+        exc_line[$exc_n]=$lineno
+        exc_path[$exc_n]=$rest
+        exc_hit[$exc_n]=0
+        exc_n=$((exc_n + 1))
+        ;;
+      *) die "rule file line $lineno: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'" ;;
+    esac
+  done < "$rules_file"
+fi
+
 # --- Step 2: tools -------------------------------------------------------------------------------
 
 pin=$(sed -n 's/^gitleaks *= *"\([^"]*\)".*/\1/p' .mise.toml 2> /dev/null || true)
@@ -115,11 +173,16 @@ command -v gitleaks > /dev/null 2>&1 || die "gitleaks not found; run 'mise insta
 have=$(gitleaks version 2> /dev/null | head -1 || true)
 have=${have#v}
 [ "$have" = "$pin" ] || die "gitleaks $have found, but .mise.toml pins $pin; run 'mise install'"
+# perl replaces the strings in file contents, byte for byte (specs/007-import-replacement R4)
+[ "$rep_n" = 0 ] || command -v perl > /dev/null 2>&1 || die "perl not found; it is needed for replace rules"
 
 # --- Temporary directory and the restore on failure ----------------------------------------------
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/import.XXXXXX")
 stage="$tmp/stage"
+: > "$tmp/diff-replaced"
+: > "$tmp/diff-renamed"
+: > "$tmp/diff-excluded"
 writing=0
 committed=0
 
@@ -231,6 +294,13 @@ if [ -e "$stage/ORIGIN" ] || [ -L "$stage/ORIGIN" ]; then
   problems="${problems}a top-level ORIGIN file, which the origin record would overwrite"$'\n'
 fi
 [ -z "$problems" ] || die "cannot import commit $commit:"$'\n'"$problems"
+
+# The differences from the source commit, for the summary, the record and the message
+n_replaced=$(LC_ALL=C sort -u "$tmp/diff-replaced" | grep -c . || true)
+n_renamed=$(LC_ALL=C sort -u "$tmp/diff-renamed" | grep -c . || true)
+n_excluded=$(LC_ALL=C sort -u "$tmp/diff-excluded" | grep -c . || true)
+differs=0
+[ "$n_replaced$n_renamed$n_excluded" = 000 ] || differs=1
 
 # What the record and the commit say (contracts/origin-record.md)
 if [ "$visibility" = private ]; then
@@ -382,6 +452,8 @@ mv "$stage" "$dest"
   echo "at commit $commit,"
   echo "copied by tools/import/import.sh (specs/005-import-procedure)."
   echo "$history_sentence"
+  [ "$differs" = 0 ] \
+    || echo "The copy differs from that commit: $n_replaced file(s) replaced, $n_renamed renamed, $n_excluded excluded, listed in ORIGIN."
   echo
   echo "Source: $recorded"
   echo "Source-Commit: $commit"
@@ -398,6 +470,11 @@ fi
   echo "commit: $commit"
   echo "imported: ${ts%%T*}"
   echo "history: $history_value"
+  # The differences from the source commit, by path only (specs/007-import-replacement,
+  # contracts/origin-record.md): no reason, count or rule is recorded.
+  for kind in replaced renamed excluded; do
+    LC_ALL=C sort -u "$tmp/diff-$kind" | while IFS= read -r p; do echo "$kind: $p"; done
+  done
 } > "$dest/ORIGIN"
 
 # The not-yet-integrated mark: a .bazelignore line and an entry in the README list

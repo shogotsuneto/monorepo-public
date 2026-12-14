@@ -473,4 +473,76 @@ git commit -q -am "drop markers"
 refuse_case 1 "README" $(private_args)
 [ ! -e projects/demo ] || fail "projects/demo left behind"
 
+# =============================================================================================
+# Import-side rules (specs/007-import-replacement/contracts/import-cli.md)
+# =============================================================================================
+
+T=$'\t'
+RULES="$CASE_DIR/rules.tsv" # reset per case below
+
+# A PATH holding the commands import.sh and git need, the fake gitleaks, and not perl
+path_without_perl() {
+  local dir="$CASE_DIR/noperl" cmd p
+  mkdir -p "$dir"
+  for cmd in bash sh git dirname basename cat sed grep awk tr sort mktemp rm cut head tail wc env \
+    readlink ls mkdir printf mv cp chmod ln od date tar find rmdir; do
+    p=$(command -v "$cmd" 2> /dev/null || true)
+    case "$p" in /*) ln -sf "$p" "$dir/$cmd" ;; esac
+  done
+  # git runs helpers from its exec path, which stays reachable without PATH
+  ln -sf "$CASE_DIR/gl/gitleaks" "$dir/gitleaks"
+  echo "$dir"
+}
+
+# --- Phase 2: the rule file --------------------------------------------------------------------
+
+begin_case "Rules: a missing rule file is refused"
+make_source
+make_target
+refuse_case 1 "rule file" $(private_args) --rules "$CASE_DIR/no-such-rules.tsv"
+
+begin_case "Rules: a symlinked rule file is refused"
+make_source
+make_target
+write_rules "$CASE_DIR/real-rules.tsv" "exclude${T}a.txt"
+ln -s "$CASE_DIR/real-rules.tsv" "$CASE_DIR/rules.tsv"
+refuse_case 1 "symlink" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+begin_case "Rules: a rule file inside the target's work tree is refused"
+make_source
+make_target
+mkdir -p "$TARGET/local"
+write_rules "$TARGET/local/rules.tsv" "exclude${T}a.txt"
+refuse_case 1 "inside" $(private_args) --rules "$TARGET/local/rules.tsv"
+
+begin_case "Rules: a line with a wrong keyword or field count is refused by line number"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# fine" "substitute${T}hidden-text${T}x"
+refuse_case 1 "line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_not_contains "$ERR" "hidden-text" "the line's content printed"
+write_rules "$CASE_DIR/rules.tsv" "" "# fine" "replace${T}only-two-fields"
+refuse_case 1 "line 3" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_not_contains "$ERR" "only-two-fields" "the line's content printed"
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}a.txt${T}extra-field"
+refuse_case 1 "line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}"
+refuse_case 1 "line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+begin_case "Rules: comments and empty lines are ignored; a file without rules changes nothing"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# only a comment" "" "   # indented comment"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_not_contains "$(cat "$TARGET/projects/demo/ORIGIN")" "replaced:" "record"
+assert_not_contains "$(git log -1 --format=%B)" "differs" "message"
+
+begin_case "Rules: a replace rule without perl on PATH is refused"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}new${T}NEW"
+noperl=$(path_without_perl)
+PATH="$noperl" refuse_case 1 "perl" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
 finish

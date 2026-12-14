@@ -48,7 +48,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Tests first
 
-- [ ] T004 Add cases to `tools/import/tests/import_test.sh` for the rule file (contracts/import-cli.md
+- [X] T004 Add cases to `tools/import/tests/import_test.sh` for the rule file (contracts/import-cli.md
   "Rule file" and "Refusals"; data-model.md "Rules"): missing file; a symlink; a file inside the
   target work tree; a malformed line (wrong keyword, wrong field count) named by its line number;
   comments and empty lines ignored; `--rules` with a replace rule and no `perl` on `PATH` refused at
@@ -56,12 +56,12 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Implementation
 
-- [ ] T005 In `tools/import/import.sh`: parse `--rules` (usage text and header updated); at step 1
+- [X] T005 In `tools/import/import.sh`: parse `--rules` (usage text and header updated); at step 1
   refuse a missing, symlinked or in-tree rule file (directory compared with `$top` by `pwd -P`); at
   step 2 check `perl` only when a replace rule is present; read the rules into a temporary directory
   under `$tmp` (one file per kind, line numbers kept) and validate their format, naming lines by
   number only (research R1). T004 passes
-- [ ] T006 In `tools/import/import.sh`, step 7: when the difference lists are non-empty, append
+- [X] T006 In `tools/import/import.sh`, step 7: when the difference lists are non-empty, append
   `replaced:`, `renamed:`, `excluded:` lines to `ORIGIN` (grouped, sorted, contracts/origin-record.md)
   and the sentence of research R6 to the commit message; with empty lists, write both exactly as
   today. Keep the existing private-location guard over `ORIGIN` and the message (it now also covers
