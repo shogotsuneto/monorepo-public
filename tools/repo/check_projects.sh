@@ -33,7 +33,7 @@ not_readable="not readable here"
 # check_origin NAME: items 1 and 2 of the contract
 check_origin() {
   local name=$1 file="$root/projects/$1/ORIGIN" line key value seen=" "
-  local source="" commit="" imported="" history=""
+  local source="" commit="" imported="" history="" diffs="" path
   local p="projects/$name: ORIGIN:"
   if [[ ! -f "$file" ]]; then
     problem "projects/$name: no ORIGIN (contracts/origin-record.md)"
@@ -51,6 +51,18 @@ check_origin() {
     value=${value%"${value##*[![:space:]]}"} # trailing spaces
     case "$key" in
       source | commit | imported | history) ;;
+      replaced | renamed | excluded)
+        # Repeatable: one line per path (specs/007-import-replacement, contracts/origin-record.md)
+        [[ "$seen" == *" $key "* ]] || seen="$seen$key "
+        if [[ -z "$value" ]]; then
+          problem "$p empty '$key'"
+        elif grep -qxF -- "$key: $value" <<< "$diffs"; then
+          problem "$p repeated '$key: $value'"
+        else
+          diffs="$diffs$key: $value"$'\n'
+        fi
+        continue
+        ;;
       *) problem "$p unknown key '$key'"; continue ;;
     esac
     if [[ "$seen" == *" $key "* ]]; then
@@ -89,6 +101,29 @@ check_origin() {
   if [[ "$source" == "$private_source" && "$history" == "$archived" ]]; then
     problem "$p a private source cannot be '$archived'"
   fi
+  # The differences: replaced and renamed paths are files or symlinks of the project, other than
+  # ORIGIN; excluded paths are not in it
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    key=${line%%: *}
+    path=${line#*: }
+    if [[ "/$path/" == *//* || "/$path/" == */../* || "/$path/" == */./* ]]; then
+      problem "$p '$key: $path' is not a path inside the project"
+      continue
+    fi
+    case "$key" in
+      replaced | renamed)
+        if [[ "$path" == ORIGIN ]] || { [[ ! -f "$root/projects/$name/$path" ]] && [[ ! -L "$root/projects/$name/$path" ]]; }; then
+          problem "$p '$key: $path' is not a file or symlink of the project"
+        fi
+        ;;
+      excluded)
+        if [[ -e "$root/projects/$name/$path" || -L "$root/projects/$name/$path" ]]; then
+          problem "$p '$key: $path' exists in the project"
+        fi
+        ;;
+    esac
+  done <<< "$diffs"
   # Remembered for the README dates (item 5)
   eval "imported_$(printf '%s' "$name" | tr -c 'a-z0-9\n' _)=\$imported"
 }

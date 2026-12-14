@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests check_projects.sh against specs/005-import-procedure/contracts/origin-record.md
-# ("//tools/repo:projects_test"). Each case builds a fixture tree in a temporary directory: a
+# Tests check_projects.sh against specs/005-import-procedure/contracts/origin-record.md and
+# specs/007-import-replacement/contracts/origin-record.md ("//tools/repo:projects_test"). Each case builds a fixture tree in a temporary directory: a
 # projects/ directory, a README with the list markers and a .bazelignore. It then runs the check
 # and compares the exit code and output.
 set -uo pipefail
@@ -126,6 +126,67 @@ expect "created-here record with extra keys" 1 "projects/app: ORIGIN: 'created i
 
 t=$(new_tree); imported "$t" app; origin "$t" other "nonsense"
 expect "every problem is reported, naming the project" 1 "projects/other" "$t"
+
+# --- Differences from the source commit (specs/007-import-replacement, contracts/origin-record.md)
+
+# with_diffs ROOT NAME LINES...: a valid private imported record followed by the given lines, and
+# the files a correct import would have: a.txt, d/b.txt and the symlink ln
+with_diffs() {
+  local root=$1 name=$2
+  shift 2
+  origin "$root" "$name" "source: not recorded: private source" "commit: $sha1" \
+    "imported: 2026-12-20" "history: not readable here" "$@"
+  mkdir -p "$root/projects/$name/d"
+  echo a > "$root/projects/$name/a.txt"
+  echo b > "$root/projects/$name/d/b.txt"
+  ln -s d/b.txt "$root/projects/$name/ln"
+}
+
+t=$(new_tree)
+with_diffs "$t" app "replaced: a.txt" "replaced: ln" "renamed: d/b.txt" "excluded: gone.bin" \
+  "excluded: d/gone~2.txt"
+expect "a record with replaced, renamed and excluded lines" 0 "" "$t"
+
+for key in replaced renamed excluded; do
+  t=$(new_tree); origin "$t" app "source: created in this repository" "$key: a.txt"
+  expect "'$key' in a created-here record" 1 "projects/app: ORIGIN: 'created in this repository'" "$t"
+
+  t=$(new_tree); with_diffs "$t" app "$key:"
+  expect "an empty '$key'" 1 "projects/app: ORIGIN: empty '$key'" "$t"
+done
+
+t=$(new_tree); with_diffs "$t" app "replaced: a.txt" "replaced: a.txt"
+expect "a path repeated within 'replaced'" 1 "projects/app: ORIGIN: repeated 'replaced: a.txt'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "excluded: gone" "excluded: gone"
+expect "a path repeated within 'excluded'" 1 "projects/app: ORIGIN: repeated 'excluded: gone'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "replaced: a.txt" "renamed: a.txt"
+expect "one path under two keys" 0 "" "$t"
+
+t=$(new_tree); with_diffs "$t" app "replaced: ORIGIN"
+expect "'replaced' naming ORIGIN" 1 "projects/app: ORIGIN: 'replaced: ORIGIN'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "renamed: ORIGIN"
+expect "'renamed' naming ORIGIN" 1 "projects/app: ORIGIN: 'renamed: ORIGIN'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "replaced: missing.txt"
+expect "'replaced' naming a missing path" 1 "projects/app: ORIGIN: 'replaced: missing.txt'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "renamed: d"
+expect "'renamed' naming a directory" 1 "projects/app: ORIGIN: 'renamed: d'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "renamed: ../other/x"
+expect "'renamed' naming a path outside the project" 1 "projects/app: ORIGIN: 'renamed: ../other/x'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "excluded: a.txt"
+expect "'excluded' naming an existing file" 1 "projects/app: ORIGIN: 'excluded: a.txt'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "excluded: d"
+expect "'excluded' naming an existing directory" 1 "projects/app: ORIGIN: 'excluded: d'" "$t"
+
+t=$(new_tree); with_diffs "$t" app "replaced: a.txt" "commit: $sha1"
+expect "'commit' still may not repeat" 1 "projects/app: ORIGIN: repeated 'commit'" "$t"
 
 # --- The not-yet-integrated mark and the README list (items 3 to 5) -----------------------------
 
