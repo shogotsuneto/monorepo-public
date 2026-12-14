@@ -1,0 +1,476 @@
+#!/usr/bin/env bash
+# Tests of tools/import/import.sh against specs/005-import-procedure/contracts/import-cli.md and
+# contracts/origin-record.md. Each case builds a throwaway SHA-1 source and SHA-256 target
+# (tests/lib.sh), runs the script, and checks the result. gitleaks is a fake.
+. "${TEST_SRCDIR:?}/_main/tools/import/tests/lib.sh"
+
+# The arguments of a normal private import of the newest source commit, as project "demo"
+private_args() {
+  echo "--source $SRC --commit $SRC_NEW --name demo --visibility private --reviewed"
+}
+
+# ---------------------------------------------------------------------------------------------
+# User Story 1: copying
+# ---------------------------------------------------------------------------------------------
+
+begin_case "Byte-exact copy of the tracked files: content, modes, symlinks; attributes ignored"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+reconstruct "$SRC" "$CASE_DIR/expected" "$SRC_NEW"
+mkdir -p "$CASE_DIR/actual"
+(cd "$TARGET/projects/demo" && tar -cf - --exclude ./ORIGIN .) | (cd "$CASE_DIR/actual" && tar -xf -)
+diff -r --no-dereference "$CASE_DIR/expected" "$CASE_DIR/actual" > "$CASE_DIR/diff" 2>&1 || fail "copy differs: $(cat "$CASE_DIR/diff")"
+[ -x "$TARGET/projects/demo/bin/run.sh" ] || fail "executable bit lost"
+[ -L "$TARGET/projects/demo/link" ] || fail "symlink not kept"
+assert_eq "$(readlink "$TARGET/projects/demo/link")" "dir/nested/file.txt" "symlink target"
+assert_eq "$(cat "$TARGET/projects/demo/subst.txt")" 'commit $Format:%H$' "export-subst applied"
+[ -f "$TARGET/projects/demo/export.txt" ] || fail "export-ignore applied"
+assert_eq "$(od -c < "$TARGET/projects/demo/crlf.txt" | grep -c '\\r' || true)" "0" "eol conversion applied"
+# Tracked in the source although the target's .gitignore ignores *.log: still committed
+git -C "$TARGET" ls-files --error-unmatch projects/demo/build.log > /dev/null 2>&1 || fail "build.log not committed"
+
+begin_case "Nothing but the commit's tracked files: no ignored, untracked or uncommitted files"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+[ ! -e "$TARGET/projects/demo/ignored.txt" ] || fail "ignored file copied"
+[ ! -e "$TARGET/projects/demo/untracked.txt" ] || fail "untracked file copied"
+assert_eq "$(cat "$TARGET/projects/demo/a.txt")" "new" "uncommitted change copied"
+
+begin_case "The chosen commit, not the branch tip"
+make_source
+make_target
+run_import --source "$SRC" --commit "$SRC_OLD" --name demo --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat "$TARGET/projects/demo/a.txt")" "old" "file version"
+[ ! -e "$TARGET/projects/demo/bin" ] || fail "files of a later commit copied"
+
+begin_case "One commit on the import branch, parent the old HEAD; no source tags or refs"
+make_source
+make_target
+before=$(git rev-parse HEAD)
+refs_before=$(git for-each-ref --format='%(refname)')
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(git rev-parse HEAD~1)" "$before" "parent"
+assert_eq "$(git symbolic-ref --short HEAD)" "$TARGET_BRANCH" "branch"
+assert_eq "$(git for-each-ref --format='%(refname)')" "$refs_before" "refs"
+assert_eq "$OUT" "$(git rev-parse HEAD)" "stdout is the new commit"
+[ -z "$(git tag -l)" ] || fail "tags brought over"
+
+begin_case "The commit message names the source and the full commit ID (public, file:// URL)"
+make_source
+make_target
+run_import --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+msg=$(git log -1 --format=%B)
+assert_contains "$msg" "Import demo from file://$SRC at ${SRC_NEW:0:12}" "subject"
+assert_contains "$msg" "Source: file://$SRC" "Source trailer"
+assert_contains "$msg" "Source-Commit: $SRC_NEW" "Source-Commit trailer"
+
+begin_case "A SHA-1 source into a SHA-256 target: the 40-digit ID is recorded as given"
+make_source
+make_target
+run_import --source "$SRC" --commit v1.0 --name demo --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "${#SRC_NEW}" 40 "source is SHA-1"
+assert_eq "$(git rev-parse --show-object-format)" sha256 "target is SHA-256"
+assert_contains "$(git log -1 --format=%B)" "Source-Commit: $SRC_NEW" "tag resolved to the full ID"
+
+# Refusals: each leaves the target unchanged ------------------------------------------------------
+
+refuse_case() {
+  # refuse_case WANT_CODE WANT_TEXT ARGS...: runs the import, expects the code and text on stderr,
+  # and an unchanged target
+  local want_code=$1 want_text=$2
+  shift 2
+  snapshot_target
+  run_import "$@"
+  assert_eq "$CODE" "$want_code" "exit code ($ERR)"
+  assert_contains "$ERR" "$want_text" "message"
+  assert_target_unchanged
+}
+
+for bad in Foo a/b .. -x a--b x- ""; do
+  begin_case "Invalid name '$bad' is refused"
+  make_source
+  make_target
+  refuse_case 2 "name" --source "$SRC" --commit "$SRC_NEW" --name "$bad" --visibility private --reviewed
+done
+
+begin_case "An existing projects/<name> is refused"
+make_source
+make_target
+mkdir -p projects/demo
+refuse_case 1 "already exists" $(private_args)
+
+begin_case "An existing tag prefix <name>/ is refused"
+make_source
+make_target
+git tag demo/v1.0.0
+refuse_case 1 "tag" $(private_args)
+
+begin_case "A branch other than the import spec's is refused"
+make_source
+make_target
+git switch -q -c feature/901-other
+refuse_case 1 "branch" $(private_args)
+
+begin_case "A missing spec directory is refused"
+make_source
+make_target
+git rm -q -r "specs/$SPEC_NUM-demo-import"
+git commit -q -m "drop spec"
+refuse_case 1 "spec" $(private_args)
+
+begin_case "Uncommitted changes to a tracked file are refused"
+make_source
+make_target
+echo changed >> README.md
+refuse_case 1 "uncommitted" $(private_args)
+
+begin_case "Staged changes are refused"
+make_source
+make_target
+echo new > staged.txt
+git add staged.txt
+refuse_case 1 "uncommitted" $(private_args)
+
+begin_case "Not at the root of the checkout is refused"
+make_source
+make_target
+mkdir -p sub
+snapshot_target
+(cd sub && run_import $(private_args) && echo "$CODE" > "$CASE_DIR/code")
+assert_eq "$(cat "$CASE_DIR/code")" 1 "exit code"
+assert_target_unchanged
+
+begin_case "An unknown commit is refused"
+make_source
+make_target
+refuse_case 1 "commit" --source "$SRC" --commit no-such-rev --name demo --visibility private --reviewed
+
+begin_case "A submodule at the commit is refused, listed"
+make_source
+sub="$CASE_DIR/sub"
+git init -q --object-format=sha1 "$sub"
+git -C "$sub" commit -q --allow-empty -m sub
+git -C "$SRC" -c protocol.file.allow=always submodule --quiet add "$sub" vendored
+git -C "$SRC" commit -q -m "add submodule"
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+refuse_case 1 "vendored" $(private_args)
+assert_contains "$ERR" "submodule"
+
+begin_case "A Git LFS pointer at the commit is refused, listed"
+make_source
+add_to_source assets/big.bin "version https://git-lfs.github.com/spec/v1
+oid sha256:0000000000000000000000000000000000000000000000000000000000000000
+size 12345"
+make_target
+refuse_case 1 "assets/big.bin" $(private_args)
+assert_contains "$ERR" "LFS"
+
+begin_case "A symlink to an absolute path is refused"
+make_source
+ln -s /etc/passwd "$SRC/abs"
+git -C "$SRC" add abs && git -C "$SRC" commit -q -m abs
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+refuse_case 1 "abs" $(private_args)
+
+begin_case "A symlink that leaves the project with .. is refused"
+make_source
+mkdir -p "$SRC/d"
+ln -s ../../outside "$SRC/d/up"
+git -C "$SRC" add d/up && git -C "$SRC" commit -q -m up
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+refuse_case 1 "d/up" $(private_args)
+
+begin_case "A symlink with .. that stays inside the project is copied"
+make_source
+mkdir -p "$SRC/d"
+ln -s ../dir/nested/file.txt "$SRC/d/ok"
+git -C "$SRC" add d/ok && git -C "$SRC" commit -q -m ok
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+[ -L "$TARGET/projects/demo/d/ok" ] || fail "symlink not copied"
+
+begin_case "A top-level ORIGIN in the source is refused (it would be overwritten)"
+make_source
+add_to_source ORIGIN "something"
+make_target
+refuse_case 1 "ORIGIN" $(private_args)
+
+begin_case "A public source given as a bare path is refused"
+make_source
+make_target
+refuse_case 1 "URL" --source "$SRC" --commit "$SRC_NEW" --name demo --visibility public --reviewed
+
+begin_case "--visibility private with --history reachable is refused"
+make_source
+make_target
+refuse_case 2 "reachable" $(private_args) --history reachable
+
+begin_case "Missing options are a usage error"
+make_source
+make_target
+refuse_case 2 "usage" --source "$SRC" --name demo
+
+begin_case "Missing gitleaks is refused"
+make_source
+make_target
+mkdir -p "$CASE_DIR/nogl"
+for cmd in bash sh git dirname basename cat sed grep awk tr sort mktemp rm cut head tail wc env \
+  readlink ls mkdir printf mv cp chmod ln od date tar find rmdir; do
+  path=$(command -v "$cmd" 2>/dev/null || true)
+  case "$path" in /*) ln -sf "$path" "$CASE_DIR/nogl/$cmd" ;; esac
+done
+PATH="$CASE_DIR/nogl" refuse_case 1 "gitleaks" $(private_args)
+
+begin_case "The wrong gitleaks version is refused"
+make_source
+make_target
+GITLEAKS_FAKE_VERSION=8.0.0 refuse_case 1 "gitleaks" $(private_args)
+
+begin_case "A failure while writing restores the target"
+make_source
+make_target
+# A pre-commit hook that fails: the commit fails after the files were moved in and staged
+printf '#!/bin/sh\necho hook refuses >&2\nexit 1\n' > .git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+refuse_case 1 "hook refuses" $(private_args)
+[ ! -e projects/demo ] || fail "projects/demo left behind"
+
+begin_case "An interrupt while writing restores the target"
+make_source
+make_target
+real_git=$(command -v git)
+mkdir -p "$CASE_DIR/intr"
+cat > "$CASE_DIR/intr/git" <<FAKE
+#!/usr/bin/env bash
+if [ "\$1" = add ]; then kill -INT \$PPID; sleep 1; fi
+exec "$real_git" "\$@"
+FAKE
+chmod +x "$CASE_DIR/intr/git"
+snapshot_target
+PATH="$CASE_DIR/intr:$PATH" run_import $(private_args)
+[ "$CODE" -ne 0 ] || fail "interrupted run exited 0"
+assert_target_unchanged
+[ ! -e projects/demo ] || fail "projects/demo left behind"
+
+# ---------------------------------------------------------------------------------------------
+# User Story 2: scan and review
+# ---------------------------------------------------------------------------------------------
+
+begin_case "A finding stops the import: file and rule printed, secret not printed, target unchanged"
+make_source
+add_to_source config/settings.ini "key = FAKE-SECRET-1234"
+make_target
+refuse_case 1 "config/settings.ini" $(private_args)
+assert_contains "$ERR" "fake-rule" "rule"
+assert_not_contains "$ERR" "FAKE-SECRET" "secret printed"
+assert_not_contains "$OUT" "FAKE-SECRET" "secret printed on stdout"
+
+begin_case "A secret only in an earlier source commit does not stop the import"
+make_source
+add_to_source old-secret.txt "FAKE-SECRET-old"
+git -C "$SRC" rm -q old-secret.txt
+git -C "$SRC" commit -q -m "remove secret"
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+
+begin_case "gitleaks runs with the hardened flags and a config holding only the defaults"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+log=$(cat "$CASE_DIR/gitleaks.log")
+for flag in "dir " --config --gitleaks-ignore-path --ignore-gitleaks-allow "--max-archive-depth 8" \
+  --redact "--report-format json" --report-path; do
+  assert_contains "$log" "$flag" "gitleaks flag"
+done
+assert_eq "$(grep -v '^[[:space:]]*#' "$CASE_DIR/gitleaks-config.toml" | grep -v '^[[:space:]]*$')" \
+  "$(printf '[extend]\nuseDefault = true')" "config"
+assert_eq "$(cat "$CASE_DIR/gitleaks-ignore-dir.txt")" "" "ignore directory is empty"
+
+begin_case "The source's .gitleaks.toml and .gitleaksignore do not hide a finding"
+make_source
+add_to_source .gitleaks.toml "[allowlist]
+paths = ['.*']" .gitleaksignore "leak.txt:fake-rule:1" leak.txt "FAKE-SECRET-x gitleaks:allow"
+make_target
+refuse_case 1 "leak.txt" $(private_args)
+assert_not_contains "$(cat "$CASE_DIR/gitleaks.log")" "stage/.gitleaks.toml" "source config used"
+
+begin_case "The review list shows sizes and markers"
+make_source
+printf 'a\000b' > "$SRC/blob.bin"
+head -c 1100000 < <(yes a) > "$SRC/big.txt" || true
+git -C "$SRC" add blob.bin big.txt
+add_to_source .env "X=1" data/users.csv "a,b" .github/workflows/ci.yml "on: push" \
+  AGENTS.md "rules" .claude/settings.json "{}" keys/server.pem "pem"
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+line() { printf '%s\n' "$ERR" | grep -E "[[:space:]]$1([[:space:]]|$)" | head -1; }
+assert_contains "$(line blob.bin)" "binary" "binary marker"
+assert_contains "$(line big.txt)" "large" "large marker"
+assert_contains "$(line big.txt)" "1100000" "size"
+assert_contains "$(line .env)" "credentials?" "credentials marker"
+assert_contains "$(line keys/server.pem)" "credentials?" "credentials marker"
+assert_contains "$(line data/users.csv)" "personal-data?" "personal-data marker"
+assert_contains "$(line .github/workflows/ci.yml)" "inert-here" "inert marker"
+assert_contains "$(line AGENTS.md)" "agent-instructions" "agent marker"
+assert_contains "$(line .claude/settings.json)" "agent-instructions" "agent marker"
+assert_not_contains "$(line a.txt)" "[" "no marker on a plain file"
+
+begin_case "Missing README and LICENSE are warned about; the licence warning names the root MIT licence"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "no README" "README warning"
+assert_contains "$ERR" "no LICENSE" "LICENSE warning"
+assert_contains "$ERR" "MIT" "MIT"
+
+begin_case "With README and LICENSE, no warning"
+make_source
+add_to_source README.md "readme" LICENSE "licence"
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_not_contains "$ERR" "no README" "README warning"
+assert_not_contains "$ERR" "no LICENSE" "LICENSE warning"
+
+begin_case "Answering yes at the prompt imports"
+make_source
+make_target
+IMPORT_STDIN=$'yes\n' run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "spec" "the prompt mentions the approved spec"
+
+begin_case "Declining at the prompt leaves the target unchanged"
+make_source
+make_target
+IMPORT_STDIN=$'no\n' refuse_case 1 "declined" --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private
+
+begin_case "No answer and no --reviewed is refused"
+make_source
+make_target
+IMPORT_STDIN="" refuse_case 1 "no answer" --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private
+
+# ---------------------------------------------------------------------------------------------
+# User Story 3: the origin record
+# ---------------------------------------------------------------------------------------------
+
+begin_case "Public source: ORIGIN holds the URL, the full ID, today's UTC date and 'archived'"
+make_source
+make_target
+run_import --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+rec=$(cat "$TARGET/projects/demo/ORIGIN")
+assert_contains "$rec" "source: file://$SRC" "source"
+assert_contains "$rec" "commit: $SRC_NEW" "commit"
+assert_contains "$rec" "imported: $(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd)" "UTC date of the commit"
+assert_contains "$rec" "history: in the source repository, archived" "history"
+assert_eq "$(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd)" "$(date -u +%Y-%m-%d)" "UTC date"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > /dev/null 2>&1 || fail "check_projects fails on the result"
+
+begin_case "Private source: neither ORIGIN nor the message names the location, host, owner or name"
+make_source
+priv_root="$CASE_DIR/hostname.example/secret-owner"
+mkdir -p "$priv_root"
+mv "$SRC" "$priv_root/hidden-repo"
+SRC="$priv_root/hidden-repo"
+make_target
+run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+rec=$(cat "$TARGET/projects/demo/ORIGIN")
+msg=$(git log -1 --format=%B)
+assert_contains "$rec" "source: not recorded: private source" "source"
+assert_contains "$rec" "history: not readable here" "history"
+assert_contains "$msg" "not recorded: private source" "message"
+assert_contains "$msg" "$SRC_NEW" "message commit"
+for token in "$SRC" hidden-repo; do
+  assert_not_contains "$rec" "$token" "ORIGIN names the source"
+  assert_not_contains "$msg" "$token" "message names the source"
+done
+
+begin_case "Private source given as a URL: host, owner and repository name stay out"
+make_source
+make_target
+url="file://$SRC"
+run_import --source "$url" --commit "$SRC_NEW" --name demo --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_not_contains "$(cat "$TARGET/projects/demo/ORIGIN")" "$url" "ORIGIN names the URL"
+assert_not_contains "$(git log -1 --format=%B)" "$url" "message names the URL"
+
+begin_case "Private source: copied files that name it are marked names-source"
+make_source
+add_to_source docs/links.md "see https://git.example.com/secret-owner/hidden-repo" plain.md "nothing"
+mkdir -p "$CASE_DIR/hostname.example/secret-owner"
+mv "$SRC" "$CASE_DIR/hostname.example/secret-owner/hidden-repo"
+SRC="$CASE_DIR/hostname.example/secret-owner/hidden-repo"
+make_target
+run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+line() { printf '%s\n' "$ERR" | grep -E "[[:space:]]$1([[:space:]]|$)" | head -1; }
+assert_contains "$(line docs/links.md)" "names-source" "marker"
+assert_not_contains "$(line plain.md)" "names-source" "no marker"
+
+begin_case "Public source with --history not-reachable is recorded as not readable here"
+make_source
+make_target
+run_import --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public \
+  --history not-reachable --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$(cat "$TARGET/projects/demo/ORIGIN")" "history: not readable here" "history"
+assert_contains "$(git log -1 --format=%B)" "not readable here" "message"
+
+# ---------------------------------------------------------------------------------------------
+# User Story 4: the not-yet-integrated mark
+# ---------------------------------------------------------------------------------------------
+
+begin_case "The import marks the project in .bazelignore and lists it in the README"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+grep -qxF "projects/demo" .bazelignore || fail ".bazelignore lacks projects/demo"
+imported=$(sed -n 's/^imported: //p' projects/demo/ORIGIN)
+grep -qxF -- "- \`projects/demo/\`: imported $imported" README.md || fail "README entry missing: $(cat README.md)"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+changed=$(git diff --name-only HEAD~1 HEAD | grep -v '^projects/demo/' | sort | tr '\n' ' ')
+assert_eq "$changed" ".bazelignore README.md " "paths changed outside the project"
+
+begin_case "A second import keeps the README list sorted"
+make_source
+make_target zed
+run_import --source "$SRC" --commit "$SRC_NEW" --name zed --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+git switch -q -c "feature/$((SPEC_NUM + 1))-app-import"
+mkdir -p "specs/$((SPEC_NUM + 1))-app-import" && echo spec > "specs/$((SPEC_NUM + 1))-app-import/spec.md"
+git add -A && git commit -q -m spec2
+run_import --source "$SRC" --commit "$SRC_NEW" --name app --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+entries=$(sed -n '/not-yet-integrated:start/,/not-yet-integrated:end/p' README.md | grep '^- ' | cut -d'`' -f2 | tr '\n' ' ')
+assert_eq "$entries" "projects/app/ projects/zed/ " "sorted"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+
+begin_case "A README without the list markers fails the import and restores the target"
+make_source
+make_target
+sed -i.bak '/not-yet-integrated/d' README.md && rm README.md.bak
+git commit -q -am "drop markers"
+refuse_case 1 "README" $(private_args)
+[ ! -e projects/demo ] || fail "projects/demo left behind"
+
+finish

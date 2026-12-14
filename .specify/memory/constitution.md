@@ -1,12 +1,13 @@
 <!--
 Sync Impact Report
-- Version: 1.1.0 → 1.2.0 (MINOR: Development Workflow materially expanded; no principle removed or redefined)
-- Added: second exception to Spec Kit, for documentation-only changes and minor fixes a human
-  explicitly asks for; rationale rewritten to fit two narrow exceptions
+- Version: 1.2.0 → 2.0.0 (MAJOR: principles III and IV redefined)
+- Redefined: III (a project is imported as the files of one commit, with its origin recorded, not
+  with its history); IV (the files to be copied are scanned and reviewed, not the whole history)
+- Added: I and II each name the temporary "not yet integrated" exception for a freshly imported
+  project, whose way out is its integration
 - Templates: no changes needed (plan/spec/tasks templates unaffected)
-- Follow-up: AGENTS.md, .github/pull_request_template.md, .devcontainer/agent-bootstrap.md,
-  .devcontainer/managed-settings.json and README.md updated in the same change
-  (specs/004-small-change-exception)
+- Follow-up: README.md, AGENTS.md, tools/import/ and tools/repo/ updated in the same change
+  (specs/005-import-procedure)
 -->
 # monorepo-public Constitution
 
@@ -31,6 +32,9 @@ that passes there but not under Bazel is not done. CI builds and tests the same 
   is never the reference.
 - Where a build step cannot yet run inside Bazel's sandbox, it may run as an explicitly marked
   exception (for example a `no-sandbox` action), with the reason and the way out written in the plan.
+- A freshly imported project is not yet built by Bazel: it is excluded from `//...` until its
+  integration, which is that project's next work. This exception is temporary, and the projects in
+  this state are listed in the README.
 
 **Rationale**: the projects here use different languages and toolchains. Checking each with its own
 tool lets "works on my machine" disagree across language boundaries. One dependency graph and one
@@ -54,7 +58,9 @@ Projects reference those versions (`foo.workspace = true`, `"catalog:"`) and nev
 - Where a second version is unavoidable (a migration window, an incompatible consumer), use an
   explicit mechanism — a renamed Cargo dependency, a named pnpm catalog — and record why and until when.
 - Bringing a project in means moving it onto the root versions. Conflicts are resolved in that
-  project's import spec, normally by upgrading the project.
+  project's integration spec, normally by upgrading the project. Between its import and its
+  integration, a project keeps its own pins: a temporary exception, listed in the README, that ends
+  with its integration, its next work.
 
 **Rationale**: this is deliberate pressure, not an accident of tooling. One version means a single
 update — usually proposed by Renovate — reaches every project at once, and a project that lags
@@ -74,8 +80,9 @@ project's internals.
 - How a project defines its internal contracts (protobuf or otherwise) is decided per project.
   A project that uses protobuf keeps its published contracts backward compatible and versions
   breaking changes as a new package.
-- A project brings its history with it when imported, and its own release tags are prefixed with
-  its directory (`<name>/vX.Y.Z`).
+- A project is imported as the files of one commit of its source repository, not with its history.
+  The history stays in the source, and the project records where it came from (`ORIGIN`: the source
+  and the commit). Its own release tags are prefixed with its directory (`<name>/vX.Y.Z`).
 
 **Rationale**: the projects are mostly unrelated. Keeping their code apart while sharing their
 versions and tooling gives the leverage of a monorepo — one build, one update stream, one workflow —
@@ -86,9 +93,10 @@ could be moved out again, at the cost of re-resolving its dependencies.
 
 This repository is public. Anything committed, including history, is published the moment it is pushed.
 
-- Before a project's history is imported, the whole history is scanned for secrets (gitleaks) and
+- Before a project is imported, the files to be copied are scanned for secrets (gitleaks) and
   reviewed for personal data and material that may not be published. What cannot be published is
-  removed before import, or the history is not imported.
+  removed in the source first, or the project is not imported. Only the copied files are published,
+  so only they are scanned.
 - No design may depend on any part of the repository staying private.
 - Workflows that a pull request can trigger hold no secrets and no deployment environment.
   Credentials live only in workflows that run on `main` or on release tags, behind environments
@@ -179,4 +187,4 @@ letting mistakes reach `main`.
 - The plan's Constitution Check and the pull request review confirm a change follows these
   principles. A plan that must deviate states why, and why a simpler compliant alternative was rejected.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-13
+**Version**: 2.0.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-14

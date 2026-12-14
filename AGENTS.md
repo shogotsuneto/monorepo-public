@@ -107,8 +107,9 @@ There are no ADRs, and specs do not keep "supersedes" links to each other.
      pull request description links it.
   A line from a dependency update or from a change without a spec ends at that pull request; the
   description of a change without a spec says why there is none, and a minor fix names the spec it
-  restores, where the trail continues. A line from an imported project's history ends at that
-  project's own records.
+  restores, where the trail continues. A line whose last change is a project's import commit
+  continues in the source repository, at the source and commit named in the project's `ORIGIN`;
+  if `ORIGIN` says `history: not readable here`, the trail ends at the import commit.
 - **Pointer comments**: where a reader would ask "why is it like this?", leave a short comment at
   that place naming the spec directory or a file in it (for example `see specs/NNN-<slug>/research.md`,
   with the real number). When a later change edits that code, update the comment in the same diff.
@@ -118,8 +119,10 @@ There are no ADRs, and specs do not keep "supersedes" links to each other.
 - **Bulk mechanical changes** (reformatting, renames, moves of many lines with no change in behaviour):
   make them a commit of their own, and list its full ID in `.git-blame-ignore-revs` in a later commit
   of the same pull request, so blame skips it.
-- **Imported projects**: their existing ADRs or decision records stay as they are, as history. New
-  decisions about them go through specs here.
+- **Imported projects**: their existing ADRs or decision records are copied along as files and stay
+  as they are, as history. New decisions about them go through specs here. After an import, the
+  source repository holds the only copy of the project's earlier history: when `ORIGIN` says it is
+  reachable, the source is archived, not deleted.
 
 ## Build and test
 
@@ -138,7 +141,14 @@ Run at least both before calling a change done (CI runs the same).
   project unless a target is deliberately shared.
 - Do not put project code at the root. The root holds toolchains, dependency versions, CI, agent
   tooling and checks.
-- Importing a project (bringing its history in) has its own procedure and is always its own spec.
+- Importing a project copies the files of one source commit, not its history (README "Importing a
+  project"). Each import is its own spec, approved before the files are pushed, and the import itself
+  runs on the host (`tools/import/import.sh`): it reads another repository, which the agent
+  container's token and rules do not allow. Work on the pushed branch then continues in the container.
+- A project not yet integrated (marked in `.bazelignore`, listed in the README) gets no changes other
+  than fixes that keep it publishable; its integration, in its own spec, is its next work.
+- Every directory under `projects/` has an `ORIGIN` record; a project created here holds only
+  `source: created in this repository`.
 
 ## Dependencies and lockfiles
 

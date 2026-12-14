@@ -17,20 +17,24 @@ The full text, with the reasons, is in [`.specify/memory/constitution.md`](.spec
    that lags behind is the one that moves.
 3. **Projects are self-contained in code, shared in versions.** Project code stays under
    `projects/<name>/` and is private to that project in Bazel unless deliberately shared.
-4. **Publishable by design.** Everything here, history included, is public. Imported histories are
-   scanned first; workflows a pull request can trigger hold no secrets.
+4. **Publishable by design.** Everything here, history included, is public. The files of an
+   imported project are scanned before they are copied in; workflows a pull request can trigger
+   hold no secrets.
 5. **Generated code is not committed; lockfiles are.**
 6. **Test first.**
 
 ## Layout
 
 ```
-projects/<name>/          one directory per project, imported with its history
+projects/<name>/          one directory per project; an imported one holds the files of one source
+                          commit, and every project has an ORIGIN record (see "Importing a project")
+tools/import/             the import procedure (import.sh) and its tests
 tools/repo/               checks of repository-level invariants
 tools/agent/              launch and cleanup of the agent containers, and their tests
 .devcontainer/            the agent container: image, firewall, managed settings, setup document
 orca.yaml                 Orca's archive hook (cleans up a removed worktree's container)
 MODULE.bazel              Bazel modules and toolchains (one version each)
+.bazelignore              directories Bazel skips: projects imported but not yet integrated
 .mise.toml                developer tool versions
 .mise.agent.toml          agent tool versions (Node, gh, Claude Code, Codex), read by the agent image only
 .specify/                 Spec Kit: constitution, templates, scripts
@@ -258,6 +262,64 @@ Removing a worktree leaves its container and volumes behind.
 Shared volumes (logins and caches) are never removed. Containers of other clones of this
 repository are only listed. The volumes of other repositories' agent containers are never touched.
 
+## Importing a project
+
+A project comes in as **files only**: the tracked files of one commit of its source repository are
+copied into `projects/<name>/` as one commit here. Its history stays in the source repository. Why,
+and what was rejected: [specs/005-import-procedure](specs/005-import-procedure/).
+
+The order matters, because a push publishes the files at once and for good:
+
+1. **Spec first.** Each import is its own spec, on `feature/NNN-<name>-import`. It is written and
+   pushed in a draft pull request without the files, and a person approves it. The approval is the
+   decision to publish the project.
+2. **Import on the host**, from the root of a checkout of that branch, with gitleaks installed
+   (`mise install`):
+
+   ```sh
+   tools/import/import.sh --source https://github.com/<owner>/<repo> --commit <rev> \
+     --name <name> --visibility public
+   ```
+
+   The script makes no change until you confirm. It copies the files byte for byte from a bare
+   clone and scans them with the pinned gitleaks, ignoring any scanner configuration the source
+   brings. It then lists every file with its size and review markers (binary, large, names that
+   suggest credentials or personal data, inert CI files, agent instructions) and asks you to
+   confirm. Only then does it write `projects/<name>/`, its `ORIGIN` record, the mark below, and
+   one commit. Options and output:
+   [contracts/import-cli.md](specs/005-import-procedure/contracts/import-cli.md).
+3. **Push** the branch from the host. Work on it continues in the agent container.
+4. **Integrate** as the project's next work, in its own spec: move it onto the root dependency
+   versions and build it with Bazel. Import and integration are separate pull requests, so the
+   copied files can be reviewed apart from the changes that adapt them.
+
+- **A scan finding or a review concern**: remove the material in the source, commit there, and
+  import that commit. The procedure has no option to drop files, so the copy always matches one
+  source commit.
+- **The source is frozen at import.** From the import commit on, the project is developed here only.
+  Finish work planned in the source before importing. Afterwards, archive the source rather than
+  delete it: it holds the only copy of the history. A re-import of later source changes is not
+  provided; it would need a spec of its own.
+- **Private sources** may be imported (`--visibility private`). Their location is never written
+  here: `ORIGIN` and the commit say `not recorded: private source`, and the history is
+  `not readable here`. Use `--history not-reachable` for a public source that will not be kept.
+- **`ORIGIN`** names the source, the full commit ID, the import date and where the earlier history
+  is. A project created here holds only `source: created in this repository`.
+  `//tools/repo:projects_test` checks every project's record:
+  [contracts/origin-record.md](specs/005-import-procedure/contracts/origin-record.md).
+- **Releases** made here are tagged `<name>/vX.Y.Z`. The source's old tags stay in the source.
+
+### Projects not yet integrated
+
+A freshly imported project is listed here and marked by a `projects/<name>` line in `.bazelignore`,
+until its integration pull request removes both. Bazel does not load it, and the spec-reference
+check skips it. The secret scan and the `ORIGIN` check still cover it. Until then, it gets no
+changes other than fixes that keep it publishable. `//tools/repo:projects_test` keeps this list
+equal to `.bazelignore`.
+
+<!-- not-yet-integrated:start -->
+<!-- not-yet-integrated:end -->
+
 ## How changes are made
 
 Every change goes through Spec Kit — specify → clarify → plan → tasks → analyze → implement — on a
@@ -273,8 +335,10 @@ There are no ADRs. Each change's spec and plan under `specs/NNN-<slug>/` record 
 why, and what was rejected. To find the decision behind a piece of code, start from the code:
 `git blame` → commit → pull request (merged with a merge commit, so it stays in the history) → spec.
 The most recent change is the current decision. For a dependency update or a change made without a
-spec, the trail ends at its pull request, which says why there is no spec. Details are in
-[`AGENTS.md`](AGENTS.md) ("Decisions and how to find them").
+spec, the trail ends at its pull request, which says why there is no spec. For a line of an
+imported project whose last change is the import commit, the trail continues in the source
+repository at the commit its `ORIGIN` names, or ends there if `ORIGIN` says the history is not
+readable here. Details are in [`AGENTS.md`](AGENTS.md) ("Decisions and how to find them").
 
 ## Roadmap
 
@@ -283,7 +347,7 @@ spec, the trail ends at its pull request, which says why there is no spec. Detai
 | 0 | Foundation: principles, Spec Kit, Bazel skeleton, CI, Renovate | done |
 | — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
 | 1 | Agent environment: isolated Dev Container per worktree, Orca integration ([specs/003-agent-environment](specs/003-agent-environment/)) | done |
-| 2 | Import procedure: history rewrite into `projects/<name>/`, pre-import scan, tag prefixes | planned |
+| 2 | Import procedure: files only into `projects/<name>/`, pre-import scan, `ORIGIN` record, tag prefixes ([specs/005-import-procedure](specs/005-import-procedure/)) | done |
 | 3 | First project: heptapedal (Rust / Leptos) — import, Bazel build, images, release | planned |
 | … | Further projects, each through its own import spec | — |
 

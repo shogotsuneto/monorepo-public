@@ -36,7 +36,7 @@ sh_test(
     data = ["find_broken_spec_refs.sh"],
 )
 
-# Runs the tool on every tracked file of the real checkout.
+# Runs the tool on the tracked files of the real checkout that spec_refs_filelist.sh lists.
 sh_test(
     name = "repo_spec_refs_test",
     size = "small",
@@ -45,10 +45,12 @@ sh_test(
     # the checkout (the script follows the symlink Bazel gives it).
     args = [
         "$(rootpath find_broken_spec_refs.sh)",
+        "$(rootpath spec_refs_filelist.sh)",
         "$(rootpath //:MODULE.bazel)",
     ],
     data = [
         "find_broken_spec_refs.sh",
+        "spec_refs_filelist.sh",
         "//:MODULE.bazel",
     ],
     # Its real input is the whole tree, which cannot be declared in `data`
@@ -61,4 +63,54 @@ sh_test(
         "external",
         "local",
     ],
+)
+
+# The project checks (specs/005-import-procedure, contracts/origin-record.md), exported for the
+# import tests, which run it on their throwaway target.
+exports_files(
+    ["check_projects.sh"],
+    visibility = ["//tools/import:__pkg__"],
+)
+
+# Project checks (specs/005-import-procedure, contracts/origin-record.md): one tool, two tests.
+#   check_projects.sh     the tool: ORIGIN records, the .bazelignore marks, the README list
+#   projects_check_test   tests the tool on fixture trees
+#   projects_test         runs the tool on this repository
+sh_test(
+    name = "projects_check_test",
+    size = "small",
+    srcs = ["projects_check_test.sh"],
+    args = ["$(rootpath check_projects.sh)"],
+    data = ["check_projects.sh"],
+)
+
+# Its input is projects/, README.md and .bazelignore of the real checkout; once projects have
+# their own BUILD files, projects/ cannot be declared as data. So it runs outside the sandbox and is
+# never cached, like repo_spec_refs_test (plan.md, Complexity Tracking).
+sh_test(
+    name = "projects_test",
+    size = "small",
+    srcs = ["projects_test.sh"],
+    args = [
+        "$(rootpath check_projects.sh)",
+        "$(rootpath //:MODULE.bazel)",
+    ],
+    data = [
+        "check_projects.sh",
+        "//:MODULE.bazel",
+    ],
+    tags = [
+        "external",
+        "local",
+    ],
+)
+
+# The file list repo_spec_refs_test checks, tested on a fixture repository
+# (specs/005-import-procedure: projects not yet integrated are left out).
+sh_test(
+    name = "spec_refs_filelist_test",
+    size = "small",
+    srcs = ["spec_refs_filelist_test.sh"],
+    args = ["$(rootpath spec_refs_filelist.sh)"],
+    data = ["spec_refs_filelist.sh"],
 )

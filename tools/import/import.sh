@@ -1,0 +1,436 @@
+#!/usr/bin/env bash
+# Imports a project as files: copies the tracked files of one source commit into projects/<name>/
+# and commits them on the import spec's branch. The history stays in the source.
+#
+#   tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
+#                          --visibility public|private [--history reachable|not-reachable]
+#                          [--reviewed]
+#
+# Runs on the host, from the root of a checkout, after the import spec was approved. It never
+# pushes. Contract: specs/005-import-procedure/contracts/import-cli.md. Why it works this way:
+# specs/005-import-procedure/research.md. Compatible with macOS bash 3.2 and BSD tools.
+set -euo pipefail
+
+PROG=import
+
+usage() {
+  cat >&2 <<'EOF'
+usage: tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
+                              --visibility public|private
+                              [--history reachable|not-reachable] [--reviewed]
+EOF
+  [ -z "${1:-}" ] || echo "$PROG: $1" >&2
+  exit 2
+}
+
+# Refuses: before step 7 nothing in the target has changed; during it, the EXIT trap restores.
+die() {
+  echo "$PROG: $*" >&2
+  exit 1
+}
+
+# --- Arguments -----------------------------------------------------------------------------------
+
+source_loc=""
+rev=""
+name=""
+visibility=""
+history=""
+reviewed=0
+name_given=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --source) [ $# -ge 2 ] || usage "--source needs a value"; source_loc=$2; shift 2 ;;
+    --commit) [ $# -ge 2 ] || usage "--commit needs a value"; rev=$2; shift 2 ;;
+    --name) [ $# -ge 2 ] || usage "--name needs a value"; name=$2; name_given=1; shift 2 ;;
+    --visibility) [ $# -ge 2 ] || usage "--visibility needs a value"; visibility=$2; shift 2 ;;
+    --history) [ $# -ge 2 ] || usage "--history needs a value"; history=$2; shift 2 ;;
+    --reviewed) reviewed=1; shift ;;
+    -h | --help) usage ;;
+    *) usage "unknown argument: $1" ;;
+  esac
+done
+
+[ -n "$source_loc" ] && [ -n "$rev" ] && [ "$name_given" = 1 ] && [ -n "$visibility" ] \
+  || usage "--source, --commit, --name and --visibility are required"
+
+name_re='^[a-z0-9]+(-[a-z0-9]+)*$'
+[[ $name =~ $name_re ]] || usage "invalid project name '$name': lowercase letters and digits in hyphen-separated words"
+
+case "$visibility" in
+  public) [ -n "$history" ] || history=reachable ;;
+  private) [ -n "$history" ] || history=not-reachable ;;
+  *) usage "--visibility must be public or private" ;;
+esac
+case "$history" in
+  reachable | not-reachable) ;;
+  *) usage "--history must be reachable or not-reachable" ;;
+esac
+[ "$visibility:$history" != "private:reachable" ] \
+  || usage "a private source cannot be reachable to readers here: use --history not-reachable"
+
+# A URL has a scheme (https://, ssh://, file://) or is scp-like (host:path, no slash before the
+# colon). Anything else is a bare path.
+is_url() {
+  case "$1" in
+    [A-Za-z]*://*) return 0 ;;
+    /* | ./* | ../*) return 1 ;;
+    *:*) case "${1%%:*}" in */*) return 1 ;; *) return 0 ;; esac ;;
+    *) return 1 ;;
+  esac
+}
+
+# --- Step 1: the target --------------------------------------------------------------------------
+
+top=$(git rev-parse --show-toplevel 2> /dev/null) || die "not inside a git checkout"
+[ "$(cd "$top" && pwd -P)" = "$(pwd -P)" ] || die "run from the root of the checkout ($top)"
+
+git diff --quiet && git diff --cached --quiet \
+  || die "the checkout has uncommitted or staged changes to tracked files; commit or stash them first"
+
+branch=$(git symbolic-ref --short -q HEAD || true)
+branch_re="^feature/([0-9]{3})-${name}-import\$"
+[[ $branch =~ $branch_re ]] \
+  || die "run on the import spec's branch feature/NNN-$name-import (current: ${branch:-detached HEAD})"
+spec_dir="specs/${BASH_REMATCH[1]}-$name-import"
+[ -d "$spec_dir" ] || die "the import spec directory $spec_dir does not exist on this branch"
+
+dest="projects/$name"
+{ [ ! -e "$dest" ] && [ ! -L "$dest" ]; } || die "$dest already exists; re-importing is not part of this procedure"
+
+[ -z "$(git tag -l "$name/*")" ] || die "tags starting with '$name/' already exist; choose another name"
+
+if [ "$visibility" = public ] && ! is_url "$source_loc"; then
+  die "a public source must be given as the URL readers should open (https://, ssh://, file:// or host:path), not a bare path"
+fi
+
+# --- Step 2: tools -------------------------------------------------------------------------------
+
+pin=$(sed -n 's/^gitleaks *= *"\([^"]*\)".*/\1/p' .mise.toml 2> /dev/null || true)
+[ -n "$pin" ] || die "no gitleaks pin found in .mise.toml"
+command -v gitleaks > /dev/null 2>&1 || die "gitleaks not found; run 'mise install' (version $pin)"
+have=$(gitleaks version 2> /dev/null | head -1 || true)
+have=${have#v}
+[ "$have" = "$pin" ] || die "gitleaks $have found, but .mise.toml pins $pin; run 'mise install'"
+
+# --- Temporary directory and the restore on failure ----------------------------------------------
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/import.XXXXXX")
+stage="$tmp/stage"
+writing=0
+committed=0
+
+restore_target() {
+  rm -rf -- "$dest"
+  git reset -q -- . > /dev/null 2>&1 || true
+  local f
+  for f in .bazelignore README.md; do
+    if git cat-file -e "HEAD:$f" 2> /dev/null; then
+      git checkout -q HEAD -- "$f" 2> /dev/null || true
+    else
+      rm -f -- "$f"
+    fi
+  done
+}
+
+on_exit() {
+  local code=$?
+  if [ "$writing" = 1 ] && [ "$committed" = 0 ]; then
+    restore_target
+    echo "$PROG: failed while writing; the checkout was restored" >&2
+  fi
+  rm -rf -- "$tmp"
+  exit "$code"
+}
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# --- Step 3: the source --------------------------------------------------------------------------
+
+echo "$PROG: cloning the source" >&2
+git clone --bare --quiet -- "$source_loc" "$tmp/src.git" || die "cannot clone the source"
+src_git() { git --git-dir="$tmp/src.git" "$@"; }
+commit=$(src_git rev-parse --verify --quiet "$rev^{commit}" 2> /dev/null) \
+  || die "commit '$rev' not found in the source"
+
+# --- Steps 4 and 5: the tree, refusals, staging --------------------------------------------------
+
+# Succeeds if a symlink at $1 (relative to the project) with target $2 would point outside the
+# project directory. Lexical: nothing is resolved on disk.
+link_escapes() {
+  local link=$1 target=$2 dir depth part
+  case "$target" in /*) return 0 ;; esac
+  dir=$(dirname "$link")
+  depth=0
+  if [ "$dir" != . ]; then
+    depth=$(printf '%s\n' "$dir" | tr '/' '\n' | grep -c .)
+  fi
+  local IFS=/ escapes=1
+  set -f # split on / without expanding * or ? in a path component
+  for part in $target; do
+    case "$part" in
+      '' | .) ;;
+      ..) depth=$((depth - 1)); [ "$depth" -ge 0 ] || { escapes=0; break; } ;;
+      *) depth=$((depth + 1)) ;;
+    esac
+  done
+  set +f
+  return "$escapes"
+}
+
+lfs_prefix='version https://git-lfs.github.com/spec/'
+submodules=""
+lfs=""
+escaping=""
+mkdir -p "$stage"
+: > "$tmp/files"
+while IFS= read -r -d '' entry; do
+  mode=${entry%% *}
+  rest=${entry#* }
+  rest=${rest#* }
+  oid=${rest%%$'\t'*}
+  path=${rest#*$'\t'}
+  case "$mode" in
+    160000)
+      submodules="$submodules  $path"$'\n'
+      continue
+      ;;
+    120000)
+      target=$(src_git cat-file blob "$oid")
+      if link_escapes "$path" "$target"; then
+        escaping="$escaping  $path -> $target"$'\n'
+        continue
+      fi
+      mkdir -p "$stage/$(dirname "$path")"
+      ln -s "$target" "$stage/$path"
+      ;;
+    100644 | 100755 | 100664)
+      if [ "$(src_git cat-file -s "$oid")" -le 1024 ] \
+        && [ "$(src_git cat-file blob "$oid" | head -c ${#lfs_prefix})" = "$lfs_prefix" ]; then
+        lfs="$lfs  $path"$'\n'
+        continue
+      fi
+      mkdir -p "$stage/$(dirname "$path")"
+      src_git cat-file blob "$oid" > "$stage/$path"
+      [ "$mode" != 100755 ] || chmod +x "$stage/$path"
+      ;;
+    *) die "unexpected tree entry mode $mode for $path" ;;
+  esac
+  printf '%s\n' "$path" >> "$tmp/files"
+done < <(src_git ls-tree -r -z --full-tree "$commit")
+
+problems=""
+[ -z "$submodules" ] || problems="${problems}submodules (their content is not part of the commit; bring them in through the project's import spec):"$'\n'"$submodules"
+[ -z "$lfs" ] || problems="${problems}Git LFS pointer files (the commit holds pointers, not the content):"$'\n'"$lfs"
+[ -z "$escaping" ] || problems="${problems}symlinks pointing outside $dest/:"$'\n'"$escaping"
+if [ -e "$stage/ORIGIN" ] || [ -L "$stage/ORIGIN" ]; then
+  problems="${problems}a top-level ORIGIN file, which the origin record would overwrite"$'\n'
+fi
+[ -z "$problems" ] || die "cannot import commit $commit:"$'\n'"$problems"
+
+# What the record and the commit say (contracts/origin-record.md)
+if [ "$visibility" = private ]; then
+  recorded="not recorded: private source"
+else
+  recorded=$source_loc
+fi
+if [ "$history" = reachable ]; then
+  history_sentence="The project's earlier history is in the source repository."
+else
+  history_sentence="The project's earlier history is not readable here."
+fi
+
+# For a private source: the strings that would reveal it (contracts/origin-record.md, FR-008a).
+# They must not reach the record or the commit message, and copied files that contain them are
+# marked names-source for review. The repository name is left out when it equals the project name,
+# which the directory already shows. Strings shorter than 3 characters are left out as noise.
+names_source_files=""
+if [ "$visibility" = private ]; then
+  : > "$tmp/tokens"
+  add_token() {
+    [ "${#1}" -ge 3 ] || return 0
+    [ "$1" != "$name" ] || return 0
+    printf '%s\n' "$1" >> "$tmp/tokens"
+  }
+  add_token "$source_loc"
+  loc=${source_loc%/}
+  repo_name=$(basename "$loc")
+  add_token "${repo_name%.git}"
+  if is_url "$source_loc"; then
+    rest=${loc#*://}
+    rest=${rest#*@}                 # user@
+    host=${rest%%[/:]*}
+    path_part=${rest#"$host"}
+    path_part=${path_part#[/:]}
+    owner=${path_part%%/*}
+    add_token "$host"
+    [ "$owner" = "$path_part" ] || add_token "$owner"
+  fi
+  names_source_files="$tmp/names-source"
+  (cd "$stage" && grep -rIlwF -f "$tmp/tokens" . 2> /dev/null | sed 's|^\./||' | sort) > "$names_source_files" || true
+fi
+
+# --- Step 6: scan and review ---------------------------------------------------------------------
+
+# The scan: the pinned gitleaks over the staged files. The source's own .gitleaks.toml,
+# .gitleaksignore and gitleaks:allow comments are not honoured: they were written for the source,
+# not for what is published here (research.md R2).
+printf '# Only gitleaks defaults: a .gitleaks.toml copied from the source is not read.\n[extend]\nuseDefault = true\n' > "$tmp/gitleaks.toml"
+mkdir -p "$tmp/no-ignore"
+echo "$PROG: scanning $(wc -l < "$tmp/files" | tr -d ' ') files with gitleaks $pin" >&2
+set +e
+gitleaks dir --no-banner --log-level error \
+  --config "$tmp/gitleaks.toml" --gitleaks-ignore-path "$tmp/no-ignore" --ignore-gitleaks-allow \
+  --max-archive-depth 8 --redact --report-format json --report-path "$tmp/report.json" \
+  --exit-code 1 "$stage" >&2
+scan=$?
+set -e
+if [ "$scan" -ne 0 ]; then
+  # The report is gitleaks' JSON: one object per finding, one "Key": value per line. Print
+  # file:line rule for each; the secret and the match are never printed.
+  findings=$(awk -v stage="$stage/" '
+    /"RuleID":/ { v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v); rule = v }
+    /"StartLine":/ { v = $0; sub(/^[^:]*: */, "", v); sub(/,? *$/, "", v); line = v }
+    /"File":/ {
+      v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v)
+      if (index(v, stage) == 1) v = substr(v, length(stage) + 1)
+      print "  " v ":" line " " rule
+    }' "$tmp/report.json" 2> /dev/null || true)
+  [ -n "$findings" ] || die "gitleaks failed (exit $scan) without a report; nothing was imported"
+  die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Remove them in the source, commit there, and import that commit."
+fi
+
+# The review: every file with its size and the markers of contracts/import-cli.md.
+markers_of() {
+  local path=$1 file="$stage/$1" base lower size m=""
+  base=$(basename "$path")
+  lower=$(printf '%s' "$base" | tr 'A-Z' 'a-z')
+  if [ -L "$file" ]; then
+    size=$(printf '%s' "$(readlink "$file")" | wc -c | tr -d ' ')
+  else
+    size=$(wc -c < "$file" | tr -d ' ')
+    if [ "$(head -c 8000 "$file" | wc -c)" -ne "$(head -c 8000 "$file" | tr -d '\000' | wc -c)" ]; then
+      m="$m binary"
+    fi
+    [ "$size" -le 1048576 ] || m="$m large"
+  fi
+  case "$lower" in
+    .env | .env.* | *.pem | *.key | *.p12 | *.pfx | *.jks | *.keystore | id_rsa* | id_ed25519* \
+      | *credential* | *secret* | .npmrc | .pypirc | .netrc | *.kdbx) m="$m credentials?" ;;
+  esac
+  case "$lower" in
+    *.sql | *.sqlite | *.db | *.csv | *.mbox | *.eml | *.vcf | *.har) m="$m personal-data?" ;;
+  esac
+  case "/$path" in
+    */.github/* | */.gitlab-ci.yml | */.circleci/* | */.travis.yml | */Jenkinsfile \
+      | */azure-pipelines.yml | */renovate.json* | */.pre-commit-config.yaml | */.gitleaks.toml \
+      | */.gitleaksignore) m="$m inert-here" ;;
+  esac
+  case "/$path" in
+    */AGENTS.md | */CLAUDE.md | */GEMINI.md | */.claude/* | */.codex/* | */.cursor/* | */.specify/* \
+      | */.github/copilot-instructions.md) m="$m agent-instructions" ;;
+  esac
+  if [ -n "${names_source_files:-}" ] && grep -qxF -- "$path" "$names_source_files"; then
+    m="$m names-source"
+  fi
+  if [ -n "$m" ]; then
+    printf '%10s  %s  [%s]\n' "$size" "$path" "${m# }"
+  else
+    printf '%10s  %s\n' "$size" "$path"
+  fi
+}
+
+{
+  echo
+  echo "Files to copy into $dest/ (size in bytes, markers in brackets):"
+  sort "$tmp/files" | while IFS= read -r path; do markers_of "$path"; done
+  echo
+  ls "$stage" | grep -qiE '^readme' \
+    || echo "warning: no README at the top level (constitution III expects one)"
+  ls "$stage" | grep -qiE '^(licen[cs]e|copying)' \
+    || echo "warning: no LICENSE at the top level; until one is added, the root MIT licence applies to these files"
+  echo
+  echo "Source: $recorded"
+  echo "Commit: $commit"
+  echo "History: $history_sentence"
+} >&2
+
+if [ "$reviewed" = 0 ]; then
+  printf '\nType yes to confirm that the import spec (%s) was approved and that you reviewed the\nlist above for secrets, personal data and anything else that may not be published: ' "$spec_dir" >&2
+  answer=""
+  read -r answer || [ -n "$answer" ] || die "no answer; nothing was imported (use --reviewed only after reviewing)"
+  [ "$answer" = yes ] || die "declined; nothing was imported"
+fi
+
+# --- Step 7: write and commit --------------------------------------------------------------------
+
+ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+export GIT_AUTHOR_DATE=$ts GIT_COMMITTER_DATE=$ts
+
+writing=1
+mkdir -p projects
+mv "$stage" "$dest"
+
+{
+  echo "Import $name from $recorded at $(printf '%s' "$commit" | cut -c1-12)"
+  echo
+  echo "Files only: the tracked files of $recorded"
+  echo "at commit $commit,"
+  echo "copied by tools/import/import.sh (specs/005-import-procedure)."
+  echo "$history_sentence"
+  echo
+  echo "Source: $recorded"
+  echo "Source-Commit: $commit"
+} > "$tmp/message"
+
+if [ "$history" = reachable ]; then
+  history_value="in the source repository, archived"
+else
+  history_value="not readable here"
+fi
+{
+  echo "# Where this project came from. Written by tools/import/import.sh (specs/005-import-procedure)."
+  echo "source: $recorded"
+  echo "commit: $commit"
+  echo "imported: ${ts%%T*}"
+  echo "history: $history_value"
+} > "$dest/ORIGIN"
+
+# The not-yet-integrated mark: a .bazelignore line and an entry in the README list
+# (research.md R4). Both are removed by the project's integration pull request.
+[ ! -s .bazelignore ] || [ -z "$(tail -c 1 .bazelignore)" ] || echo >> .bazelignore
+echo "$dest" >> .bazelignore
+
+start='<!-- not-yet-integrated:start -->'
+end='<!-- not-yet-integrated:end -->'
+[ "$(grep -cxF -- "$start" README.md 2> /dev/null || true)" = 1 ] \
+  && [ "$(grep -cxF -- "$end" README.md 2> /dev/null || true)" = 1 ] \
+  || die "README.md needs exactly one '$start' and one '$end' line for the list of projects not yet integrated"
+entry="- \`$dest/\`: imported ${ts%%T*}"
+awk -v start="$start" -v end="$end" -v entry="$entry" '
+  $0 == start { print; inlist = 1; n = 0; next }
+  inlist && $0 == end {
+    list[++n] = entry
+    for (i = 2; i <= n; i++) {          # insertion sort: the list stays sorted by name
+      v = list[i]
+      for (j = i - 1; j >= 1 && list[j] > v; j--) list[j + 1] = list[j]
+      list[j + 1] = v
+    }
+    for (i = 1; i <= n; i++) print list[i]
+    print; inlist = 0; next
+  }
+  inlist { if ($0 ~ /[^[:space:]]/) list[++n] = $0; next }
+  { print }' README.md > "$tmp/README.md"
+cat "$tmp/README.md" > README.md
+
+if [ -n "$names_source_files" ] && grep -qwF -f "$tmp/tokens" "$dest/ORIGIN" "$tmp/message"; then
+  die "the record or the commit message names the private source; nothing was committed"
+fi
+
+# -f: a file the source tracks is committed even if this repository's .gitignore matches it
+git add -f -- "$dest"
+git add -- .bazelignore README.md
+git commit -q -F "$tmp/message"
+committed=1
+git rev-parse HEAD
