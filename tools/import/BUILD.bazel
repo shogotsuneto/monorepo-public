@@ -1,0 +1,32 @@
+load("@rules_shell//shell:sh_library.bzl", "sh_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# The import procedure (specs/005-import-procedure): import.sh copies the tracked files of one
+# source commit into projects/<name>/. It runs on the host, so it is not a build step; these tests
+# define and check its behaviour on throwaway repositories, with a fake gitleaks (research.md R7).
+# The run with the real gitleaks is manual: specs/005-import-procedure/quickstart.md.
+
+sh_library(
+    name = "test_lib",
+    testonly = True,
+    srcs = ["tests/lib.sh"],
+)
+
+sh_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["tests/import_test.sh"],
+    data = [
+        "import.sh",
+        "//tools/repo:check_projects.sh",
+    ],
+    deps = [":test_lib"],
+)
+
+sh_test(
+    name = "portability_test",
+    size = "small",
+    srcs = ["tests/portability_test.sh"],
+    data = ["import.sh"] + glob(["tests/*.sh"]),
+    deps = [":test_lib"],
+)

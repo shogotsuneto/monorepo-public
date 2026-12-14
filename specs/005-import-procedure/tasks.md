@@ -24,12 +24,12 @@ check is manual (quickstart.md, "On the host").
 
 **Purpose**: The packages and files the stories build on.
 
-- [ ] T001 [P] Create `tools/import/BUILD.bazel` with `sh_library` `test_lib` (testonly,
+- [X] T001 [P] Create `tools/import/BUILD.bazel` with `sh_library` `test_lib` (testonly,
   `tests/lib.sh`), `sh_test` `import_test` (data: `import.sh`; the gitleaks pin comes from the `.mise.toml` that
   `make_target` writes, T004) and `sh_test`
   `portability_test` (data: `import.sh`, `tests/*.sh`), following the pattern of
   `tools/agent/BUILD.bazel`. Add a header comment naming specs/005-import-procedure
-- [ ] T002 [P] Create `.bazelignore` at the root, holding only a header comment: it says that lines
+- [X] T002 [P] Create `.bazelignore` at the root, holding only a header comment: it says that lines
   `projects/<name>` mark projects not yet integrated, as in contracts/origin-record.md, and that no
   other `projects/` line belongs there
 - [ ] T003 [P] Export `README.md` and `.bazelignore` from the root `BUILD.bazel` (`exports_files`,
@@ -42,7 +42,7 @@ check is manual (quickstart.md, "On the host").
 **Purpose**: The test library, which every story's tests use, and the constitution text, which the
 documentation in later phases refers to.
 
-- [ ] T004 Write `tools/import/tests/lib.sh` with these parts:
+- [X] T004 Write `tools/import/tests/lib.sh` with these parts:
   - a sandbox `HOME` and git identity, as in `tools/agent/tests/lib.sh`;
   - `make_source`: a SHA-1 repository with several commits, an ignored file, an untracked file,
     an executable file, a nested directory, a symlink inside the tree, and a `.gitattributes` with
@@ -57,7 +57,7 @@ documentation in later phases refers to.
   - `begin_case`, `assert_eq`, `assert_contains` and `finish`;
   - `assert_target_unchanged`: compares `HEAD`, the branch list, `git status --porcelain` and the
     absence of `projects/<name>`
-- [ ] T005 Amend `.specify/memory/constitution.md` as in research.md R8:
+- [X] T005 Amend `.specify/memory/constitution.md` as in research.md R8:
   - III and IV redefined (files only with `ORIGIN`, the tag prefix kept, the copied files scanned
     and reviewed, what cannot be published removed in the source first);
   - I and II each get a bullet for the temporary "not yet integrated" exception, whose way out is
@@ -80,7 +80,7 @@ creates a throwaway source and target, runs the script with `--reviewed`, and co
 
 ### Tests for User Story 1 (write first, see them fail)
 
-- [ ] T006 [US1] In `tools/import/tests/import_test.sh`, add the copying cases:
+- [X] T006 [US1] In `tools/import/tests/import_test.sh`, add the copying cases:
   - **byte-exact copy**: `diff -r` between `projects/<name>/` (minus `ORIGIN`) and a `git ls-tree`
     / `cat-file` reconstruction of the source commit. This covers content, executable bits and
     symlinks, and proves that the `.gitattributes` entries had no effect;
@@ -94,7 +94,7 @@ creates a throwaway source and target, runs the script with `--reviewed`, and co
   Public cases give the source as a `file://` URL (contracts/import-cli.md). Cite data-model.md
   `Import commit.Parent`, `Import commit.Paths changed` and
   `Source commit.Full ID`
-- [ ] T007 [US1] In `tools/import/tests/import_test.sh`, add the refusal cases. In each, the target
+- [X] T007 [US1] In `tools/import/tests/import_test.sh`, add the refusal cases. In each, the target
   is unchanged (`assert_target_unchanged`) and the exit code is 1, or 2 for usage:
   - invalid names (`Foo`, `a/b`, `..`, `-x`, `a--b`), citing data-model.md `Imported project.Name`;
   - an existing `projects/<name>`;
@@ -111,12 +111,12 @@ creates a throwaway source and target, runs the script with `--reviewed`, and co
     target is restored;
   - an interrupt: with `--reviewed`, a fake `git` wrapper sends INT to the script during step 7,
     after which the target is restored
-- [ ] T008 [P] [US1] Write `tools/import/tests/portability_test.sh` with the bash 3.2 rules of
+- [X] T008 [P] [US1] Write `tools/import/tests/portability_test.sh` with the bash 3.2 rules of
   `tools/agent/tests/portability_test.sh`, applied to `tools/import/import.sh` and its tests
 
 ### Implementation for User Story 1
 
-- [ ] T009 [US1] Write `tools/import/import.sh` steps 1–5 and 7, per contracts/import-cli.md:
+- [X] T009 [US1] Write `tools/import/import.sh` steps 1–5 and 7, per contracts/import-cli.md:
   - argument parsing and usage (exit 2);
   - target checks, including the branch and spec-directory check (FR-021a) and the tag-prefix
     check;
@@ -132,7 +132,7 @@ creates a throwaway source and target, runs the script with `--reviewed`, and co
   `Source commit.Full ID`, `Source commit.Tree entries`, `Imported project.Files`,
   `Source repository.History reachability` (the `--history` option and its default) and
   `Source repository.Object format` (recorded as given, not converted). Leave step 6 as a stub that passes; T013 fills it in
-- [ ] T010 [US1] In `tools/import/import.sh`, write the commit step:
+- [X] T010 [US1] In `tools/import/import.sh`, write the commit step:
   - stage exactly `projects/<name>/`, `.bazelignore` and `README.md`, and nothing else (data-model.md
     `Import commit.Paths changed`);
   - use the message format of contracts/origin-record.md;

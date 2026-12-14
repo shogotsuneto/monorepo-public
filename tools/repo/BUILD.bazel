@@ -62,3 +62,10 @@ sh_test(
         "local",
     ],
 )
+
+# The project checks (specs/005-import-procedure, contracts/origin-record.md), exported for the
+# import tests, which run it on their throwaway target.
+exports_files(
+    ["check_projects.sh"],
+    visibility = ["//tools/import:__pkg__"],
+)

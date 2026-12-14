@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+# Imports a project as files: copies the tracked files of one source commit into projects/<name>/
+# and commits them on the import spec's branch. The history stays in the source.
+#
+#   tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
+#                          --visibility public|private [--history reachable|not-reachable]
+#                          [--reviewed]
+#
+# Runs on the host, from the root of a checkout, after the import spec was approved. It never
+# pushes. Contract: specs/005-import-procedure/contracts/import-cli.md. Why it works this way:
+# specs/005-import-procedure/research.md. Compatible with macOS bash 3.2 and BSD tools.
+set -euo pipefail
+
+PROG=import
+
+usage() {
+  cat >&2 <<'EOF'
+usage: tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
+                              --visibility public|private
+                              [--history reachable|not-reachable] [--reviewed]
+EOF
+  [ -z "${1:-}" ] || echo "$PROG: $1" >&2
+  exit 2
+}
+
+# Refuses: before step 7 nothing in the target has changed; during it, the EXIT trap restores.
+die() {
+  echo "$PROG: $*" >&2
+  exit 1
+}
+
+# --- Arguments -----------------------------------------------------------------------------------
+
+source_loc=""
+rev=""
+name=""
+visibility=""
+history=""
+reviewed=0
+name_given=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --source) [ $# -ge 2 ] || usage "--source needs a value"; source_loc=$2; shift 2 ;;
+    --commit) [ $# -ge 2 ] || usage "--commit needs a value"; rev=$2; shift 2 ;;
+    --name) [ $# -ge 2 ] || usage "--name needs a value"; name=$2; name_given=1; shift 2 ;;
+    --visibility) [ $# -ge 2 ] || usage "--visibility needs a value"; visibility=$2; shift 2 ;;
+    --history) [ $# -ge 2 ] || usage "--history needs a value"; history=$2; shift 2 ;;
+    --reviewed) reviewed=1; shift ;;
+    -h | --help) usage ;;
+    *) usage "unknown argument: $1" ;;
+  esac
+done
+
+[ -n "$source_loc" ] && [ -n "$rev" ] && [ "$name_given" = 1 ] && [ -n "$visibility" ] \
+  || usage "--source, --commit, --name and --visibility are required"
+
+name_re='^[a-z0-9]+(-[a-z0-9]+)*$'
+[[ $name =~ $name_re ]] || usage "invalid project name '$name': lowercase letters and digits in hyphen-separated words"
+
+case "$visibility" in
+  public) [ -n "$history" ] || history=reachable ;;
+  private) [ -n "$history" ] || history=not-reachable ;;
+  *) usage "--visibility must be public or private" ;;
+esac
+case "$history" in
+  reachable | not-reachable) ;;
+  *) usage "--history must be reachable or not-reachable" ;;
+esac
+[ "$visibility:$history" != "private:reachable" ] \
+  || usage "a private source cannot be reachable to readers here: use --history not-reachable"
+
+# A URL has a scheme (https://, ssh://, file://) or is scp-like (host:path, no slash before the
+# colon). Anything else is a bare path.
+is_url() {
+  case "$1" in
+    [A-Za-z]*://*) return 0 ;;
+    /* | ./* | ../*) return 1 ;;
+    *:*) case "${1%%:*}" in */*) return 1 ;; *) return 0 ;; esac ;;
+    *) return 1 ;;
+  esac
+}
+
+# --- Step 1: the target --------------------------------------------------------------------------
+
+top=$(git rev-parse --show-toplevel 2> /dev/null) || die "not inside a git checkout"
+[ "$(cd "$top" && pwd -P)" = "$(pwd -P)" ] || die "run from the root of the checkout ($top)"
+
+git diff --quiet && git diff --cached --quiet \
+  || die "the checkout has uncommitted or staged changes to tracked files; commit or stash them first"
+
+branch=$(git symbolic-ref --short -q HEAD || true)
+branch_re="^feature/([0-9]{3})-${name}-import\$"
+[[ $branch =~ $branch_re ]] \
+  || die "run on the import spec's branch feature/NNN-$name-import (current: ${branch:-detached HEAD})"
+spec_dir="specs/${BASH_REMATCH[1]}-$name-import"
+[ -d "$spec_dir" ] || die "the import spec directory $spec_dir does not exist on this branch"
+
+dest="projects/$name"
+{ [ ! -e "$dest" ] && [ ! -L "$dest" ]; } || die "$dest already exists; re-importing is not part of this procedure"
+
+[ -z "$(git tag -l "$name/*")" ] || die "tags starting with '$name/' already exist; choose another name"
+
+if [ "$visibility" = public ] && ! is_url "$source_loc"; then
+  die "a public source must be given as the URL readers should open (https://, ssh://, file:// or host:path), not a bare path"
+fi
+
+# --- Step 2: tools -------------------------------------------------------------------------------
+
+pin=$(sed -n 's/^gitleaks *= *"\([^"]*\)".*/\1/p' .mise.toml 2> /dev/null || true)
+[ -n "$pin" ] || die "no gitleaks pin found in .mise.toml"
+command -v gitleaks > /dev/null 2>&1 || die "gitleaks not found; run 'mise install' (version $pin)"
+have=$(gitleaks version 2> /dev/null | head -1 || true)
+have=${have#v}
+[ "$have" = "$pin" ] || die "gitleaks $have found, but .mise.toml pins $pin; run 'mise install'"
+
+# --- Temporary directory and the restore on failure ----------------------------------------------
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/import.XXXXXX")
+stage="$tmp/stage"
+writing=0
+committed=0
+
+restore_target() {
+  rm -rf -- "$dest"
+  git reset -q -- . > /dev/null 2>&1 || true
+  local f
+  for f in .bazelignore README.md; do
+    if git cat-file -e "HEAD:$f" 2> /dev/null; then
+      git checkout -q HEAD -- "$f" 2> /dev/null || true
+    else
+      rm -f -- "$f"
+    fi
+  done
+}
+
+on_exit() {
+  local code=$?
+  if [ "$writing" = 1 ] && [ "$committed" = 0 ]; then
+    restore_target
+    echo "$PROG: failed while writing; the checkout was restored" >&2
+  fi
+  rm -rf -- "$tmp"
+  exit "$code"
+}
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# --- Step 3: the source --------------------------------------------------------------------------
+
+echo "$PROG: cloning the source" >&2
+git clone --bare --quiet -- "$source_loc" "$tmp/src.git" || die "cannot clone the source"
+src_git() { git --git-dir="$tmp/src.git" "$@"; }
+commit=$(src_git rev-parse --verify --quiet "$rev^{commit}" 2> /dev/null) \
+  || die "commit '$rev' not found in the source"
+
+# --- Steps 4 and 5: the tree, refusals, staging --------------------------------------------------
+
+# Succeeds if a symlink at $1 (relative to the project) with target $2 would point outside the
+# project directory. Lexical: nothing is resolved on disk.
+link_escapes() {
+  local link=$1 target=$2 dir depth part
+  case "$target" in /*) return 0 ;; esac
+  dir=$(dirname "$link")
+  depth=0
+  if [ "$dir" != . ]; then
+    depth=$(printf '%s\n' "$dir" | tr '/' '\n' | grep -c .)
+  fi
+  local IFS=/ escapes=1
+  set -f # split on / without expanding * or ? in a path component
+  for part in $target; do
+    case "$part" in
+      '' | .) ;;
+      ..) depth=$((depth - 1)); [ "$depth" -ge 0 ] || { escapes=0; break; } ;;
+      *) depth=$((depth + 1)) ;;
+    esac
+  done
+  set +f
+  return "$escapes"
+}
+
+lfs_prefix='version https://git-lfs.github.com/spec/'
+submodules=""
+lfs=""
+escaping=""
+mkdir -p "$stage"
+: > "$tmp/files"
+while IFS= read -r -d '' entry; do
+  mode=${entry%% *}
+  rest=${entry#* }
+  rest=${rest#* }
+  oid=${rest%%$'\t'*}
+  path=${rest#*$'\t'}
+  case "$mode" in
+    160000)
+      submodules="$submodules  $path"$'\n'
+      continue
+      ;;
+    120000)
+      target=$(src_git cat-file blob "$oid")
+      if link_escapes "$path" "$target"; then
+        escaping="$escaping  $path -> $target"$'\n'
+        continue
+      fi
+      mkdir -p "$stage/$(dirname "$path")"
+      ln -s "$target" "$stage/$path"
+      ;;
+    100644 | 100755 | 100664)
+      if [ "$(src_git cat-file -s "$oid")" -le 1024 ] \
+        && [ "$(src_git cat-file blob "$oid" | head -c ${#lfs_prefix})" = "$lfs_prefix" ]; then
+        lfs="$lfs  $path"$'\n'
+        continue
+      fi
+      mkdir -p "$stage/$(dirname "$path")"
+      src_git cat-file blob "$oid" > "$stage/$path"
+      [ "$mode" != 100755 ] || chmod +x "$stage/$path"
+      ;;
+    *) die "unexpected tree entry mode $mode for $path" ;;
+  esac
+  printf '%s\n' "$path" >> "$tmp/files"
+done < <(src_git ls-tree -r -z --full-tree "$commit")
+
+problems=""
+[ -z "$submodules" ] || problems="${problems}submodules (their content is not part of the commit; bring them in through the project's import spec):"$'\n'"$submodules"
+[ -z "$lfs" ] || problems="${problems}Git LFS pointer files (the commit holds pointers, not the content):"$'\n'"$lfs"
+[ -z "$escaping" ] || problems="${problems}symlinks pointing outside $dest/:"$'\n'"$escaping"
+if [ -e "$stage/ORIGIN" ] || [ -L "$stage/ORIGIN" ]; then
+  problems="${problems}a top-level ORIGIN file, which the origin record would overwrite"$'\n'
+fi
+[ -z "$problems" ] || die "cannot import commit $commit:"$'\n'"$problems"
+
+# --- Step 6: scan and review ---------------------------------------------------------------------
+
+# (scan and review: not yet)
+
+# --- Step 7: write and commit --------------------------------------------------------------------
+
+ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+export GIT_AUTHOR_DATE=$ts GIT_COMMITTER_DATE=$ts
+
+if [ "$visibility" = private ]; then
+  recorded="not recorded: private source"
+else
+  recorded=$source_loc
+fi
+if [ "$history" = reachable ]; then
+  history_sentence="The project's earlier history is in the source repository."
+else
+  history_sentence="The project's earlier history is not readable here."
+fi
+
+writing=1
+mkdir -p projects
+mv "$stage" "$dest"
+
+{
+  echo "Import $name from $recorded at $(printf '%s' "$commit" | cut -c1-12)"
+  echo
+  echo "Files only: the tracked files of $recorded at commit $commit, copied by"
+  echo "tools/import/import.sh (specs/005-import-procedure). $history_sentence"
+  echo
+  echo "Source: $recorded"
+  echo "Source-Commit: $commit"
+} > "$tmp/message"
+
+# -f: a file the source tracks is committed even if this repository's .gitignore matches it
+git add -f -- "$dest"
+git commit -q -F "$tmp/message"
+committed=1
+git rev-parse HEAD
