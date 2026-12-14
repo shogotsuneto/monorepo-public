@@ -545,4 +545,120 @@ write_rules "$CASE_DIR/rules.tsv" "replace${T}new${T}NEW"
 noperl=$(path_without_perl)
 PATH="$noperl" refuse_case 1 "perl" $(private_args) --rules "$CASE_DIR/rules.tsv"
 
+# --- User Story 1: replace a review concern in the copy -----------------------------------------
+
+# Commits exact bytes into the source: put_in_source PATH PRINTF-FORMAT [ARGS...]
+put_in_source() {
+  local path=$1
+  shift
+  mkdir -p "$SRC/$(dirname "$path")"
+  # shellcheck disable=SC2059
+  printf "$@" > "$SRC/$path"
+  git -C "$SRC" add -f -- "$path"
+  git -C "$SRC" commit -q -m "put $path"
+  SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+}
+
+# The line of the review list for a path
+listed() { printf '%s\n' "$ERR" | grep -E "^ *[0-9]+  $1( |$)" | head -1; }
+
+LOC="git.example.com/secret-owner/hidden-repo"
+
+begin_case "Replace: every occurrence in two text files, bytes kept; listed, recorded, in the message"
+make_source
+put_in_source README.md 'badge https://%s/badge.svg\r\nclone https://%s\r\n' "$LOC" "$LOC"
+put_in_source Cargo.toml 'repository = "https://%s"' "$LOC"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# the private location" "replace${T}${LOC}${T}example.invalid/project"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(od -c < projects/demo/README.md)" \
+  "$(printf 'badge https://example.invalid/project/badge.svg\r\nclone https://example.invalid/project\r\n' | od -c)" "README bytes"
+assert_eq "$(od -c < projects/demo/Cargo.toml)" \
+  "$(printf 'repository = "https://example.invalid/project"' | od -c)" "Cargo.toml bytes (no final newline)"
+assert_contains "$(listed README.md)" "[replaced 2]" "README marker"
+assert_contains "$(listed Cargo.toml)" "[replaced 1]" "Cargo.toml marker"
+assert_contains "$ERR" "import: applying 1 rule(s)" "rules announced"
+assert_contains "$ERR" "Differences from the source commit: 2 replaced, 0 renamed, 0 excluded; listed in ORIGIN." "summary"
+imported=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd)
+assert_eq "$(cat projects/demo/ORIGIN)" "# Where this project came from. Written by tools/import/import.sh (specs/005-import-procedure).
+source: not recorded: private source
+commit: $SRC_NEW
+imported: $imported
+history: not readable here
+replaced: Cargo.toml
+replaced: README.md" "the whole ORIGIN"
+assert_contains "$(git log -1 --format=%B)" \
+  "The copy differs from that commit: 2 file(s) replaced, 0 renamed, 0 excluded, listed in ORIGIN." "message"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+assert_no_leak "$LOC" "hidden-repo"
+
+begin_case "Replace: a string in the project name is warned about"
+make_source
+add_to_source notes.txt "the demo project"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}demo${T}sample"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "warning: rule 1 matches the project name" "warning"
+assert_eq "$(cat projects/demo/notes.txt)" "the sample project" "replaced"
+
+begin_case "Replace: rules apply in file order"
+make_source
+add_to_source order.txt "alpha-one"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}alpha-one${T}beta-two" "replace${T}beta-two${T}gamma-3"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/order.txt)" "gamma-3" "order"
+assert_no_leak alpha-one beta-two
+
+begin_case "Replace: a rule that matches nothing is refused by number"
+make_source
+add_to_source x.txt "present-text"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}present-text${T}p" "replace${T}absent-text${T}a"
+refuse_case 1 "rule 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_no_leak present-text absent-text
+
+begin_case "Replace: a string shorter than 3 bytes, or a value containing its string, is refused"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}ne${T}x"
+refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+write_rules "$CASE_DIR/rules.tsv" "# c" "replace${T}new${T}renew"
+refuse_case 1 "rule 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_not_contains "$ERR" "renew" "the value printed"
+
+begin_case "Replace: a string reintroduced by a later rule is refused"
+make_source
+add_to_source re.txt "foo-bar baz"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}foo-bar${T}baz-qux" "replace${T}baz${T}foo-bar"
+refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_no_leak foo-bar
+
+begin_case "Replace: a private source's location replaced in a README is not marked names-source"
+make_source
+add_to_source docs/links.md "see https://git.example.com/secret-owner/hidden-repo" plain.md "nothing"
+mkdir -p "$CASE_DIR/hostname.example/secret-owner"
+mv "$SRC" "$CASE_DIR/hostname.example/secret-owner/hidden-repo"
+SRC="$CASE_DIR/hostname.example/secret-owner/hidden-repo"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}git.example.com/secret-owner/hidden-repo${T}example.invalid/demo"
+run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private --reviewed --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_not_contains "$(listed docs/links.md)" "names-source" "marker"
+assert_contains "$(listed docs/links.md)" "replaced 1" "replaced marker"
+assert_no_leak hidden-repo secret-owner
+
+begin_case "Replace: declining at the prompt leaves the target unchanged"
+make_source
+add_to_source x.txt "private-text"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}private-text${T}public-text"
+IMPORT_STDIN=$'no\n' refuse_case 1 "declined" --source "$SRC" --commit "$SRC_NEW" --name demo \
+  --visibility private --rules "$CASE_DIR/rules.tsv"
+assert_no_leak private-text
+
 finish

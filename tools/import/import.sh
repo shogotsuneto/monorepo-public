@@ -163,6 +163,14 @@ if [ "$rules_given" = 1 ]; then
       *) die "rule file line $lineno: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'" ;;
     esac
   done < "$rules_file"
+  # A public source is recorded by its URL: a string hidden in the copy must not be in it
+  i=0
+  while [ "$visibility" = public ] && [ "$i" -lt "$rep_n" ]; do
+    case "$source_loc" in
+      *"${rep_str[$i]}"*) die "rule ${rep_line[$i]}: its string is in the source URL, which the record and the commit message name" ;;
+    esac
+    i=$((i + 1))
+  done
 fi
 
 # --- Step 2: tools -------------------------------------------------------------------------------
@@ -245,6 +253,17 @@ link_escapes() {
   return "$escapes"
 }
 
+if [ "$rules_given" = 1 ]; then
+  echo "$PROG: applying $((rep_n + exc_n)) rule(s)" >&2
+  i=0
+  while [ "$i" -lt "$rep_n" ]; do
+    case "$name" in
+      *"${rep_str[$i]}"*) echo "warning: rule ${rep_line[$i]} matches the project name, which appears throughout the copy and the record" >&2 ;;
+    esac
+    i=$((i + 1))
+  done
+fi
+
 lfs_prefix='version https://git-lfs.github.com/spec/'
 submodules=""
 lfs=""
@@ -294,6 +313,99 @@ if [ -e "$stage/ORIGIN" ] || [ -L "$stage/ORIGIN" ]; then
   problems="${problems}a top-level ORIGIN file, which the origin record would overwrite"$'\n'
 fi
 [ -z "$problems" ] || die "cannot import commit $commit:"$'\n'"$problems"
+
+# Records a marker for a path of the copy, shown in the review list: mark PATH TEXT
+mark() { printf '%s\t%s\n' "$2" "$1" >> "$tmp/marks"; }
+: > "$tmp/marks"
+
+# Replace rules in file contents (specs/007-import-replacement research.md R3, R4): perl, bytes,
+# fixed strings, the rules in file order. The strings are read from files, never from the command
+# line. For each file perl prints one NUL-terminated record "kind<TAB>number<TAB>path":
+#   C count     the file was rewritten with count replacements
+#   R rule      after all rules, rule number <rule>'s string is still in the file (not rewritten)
+#   B rule      a binary file holding rule number <rule>'s string (left as it is)
+# and at the end "H<TAB>rule<TAB>count" with the occurrences of each rule, binary files included.
+if [ "$rep_n" -gt 0 ]; then
+  mkdir -p "$tmp/rules"
+  i=0
+  while [ "$i" -lt "$rep_n" ]; do
+    printf '%s' "${rep_str[$i]}" > "$tmp/rules/$((i + 1)).s"
+    printf '%s' "${rep_val[$i]}" > "$tmp/rules/$((i + 1)).v"
+    i=$((i + 1))
+  done
+  cat > "$tmp/replace.pl" <<'PERL'
+use strict;
+use warnings;
+my ($rules, $n, $base, $list) = @ARGV;
+sub slurp {
+  my ($f) = @_;
+  open(my $h, '<:raw', $f) or die "cannot read $f: $!\n";
+  local $/;
+  my $c = <$h>;
+  close $h;
+  return defined $c ? $c : '';
+}
+my (@s, @v, @hits);
+for my $i (1 .. $n) { push @s, slurp("$rules/$i.s"); push @v, slurp("$rules/$i.v"); push @hits, 0; }
+binmode STDOUT, ':raw';
+open(my $l, '<:raw', $list) or die "cannot read $list: $!\n";
+local $/ = "\0";
+FILE: while (my $path = <$l>) {
+  chomp $path;
+  my $c = slurp("$base/$path");
+  if (index(substr($c, 0, 8000), "\0") >= 0) {
+    my $first = 0;
+    for my $i (0 .. $n - 1) {
+      if (index($c, $s[$i]) >= 0) { $hits[$i]++; $first ||= $i + 1; }
+    }
+    print "B\t$first\t$path\0" if $first;
+    next FILE;
+  }
+  my $total = 0;
+  for my $i (0 .. $n - 1) {
+    my $k = () = $c =~ /\Q$s[$i]\E/g;
+    next unless $k;
+    $hits[$i] += $k;
+    $total += $k;
+    $c =~ s/\Q$s[$i]\E/$v[$i]/g;
+  }
+  next FILE unless $total;
+  for my $i (0 .. $n - 1) {
+    if (index($c, $s[$i]) >= 0) { print "R\t" . ($i + 1) . "\t$path\0"; next FILE; }
+  }
+  open(my $o, '>:raw', "$base/$path") or die "cannot write $path: $!\n";
+  print $o $c;
+  close $o or die "cannot write $path: $!\n";
+  print "C\t$total\t$path\0";
+}
+print "H\t" . ($_ + 1) . "\t$hits[$_]\0" for 0 .. $n - 1;
+PERL
+  : > "$tmp/text-list"
+  while IFS= read -r path; do
+    [ -L "$stage/$path" ] || printf '%s\0' "$path" >> "$tmp/text-list"
+  done < "$tmp/files"
+  perl "$tmp/replace.pl" "$tmp/rules" "$rep_n" "$stage" "$tmp/text-list" > "$tmp/replaced.out" \
+    || die "replacing the strings failed; nothing was imported"
+  remains=""
+  while IFS= read -r -d '' rec; do
+    kind=${rec%%$'\t'*}
+    rec=${rec#*$'\t'}
+    num=${rec%%$'\t'*}
+    path=${rec#*$'\t'}
+    case "$kind" in
+      C) mark "$path" "replaced $num"; printf '%s\n' "$path" >> "$tmp/diff-replaced" ;;
+      R) remains="$remains  rule ${rep_line[$((num - 1))]}: $path"$'\n' ;;
+      B) remains="$remains  rule ${rep_line[$((num - 1))]}: $path (binary)"$'\n' ;;
+      H) rep_hits[$((num - 1))]=$((rep_hits[$((num - 1))] + path)) ;;
+    esac
+  done < "$tmp/replaced.out"
+  i=0
+  while [ "$i" -lt "$rep_n" ]; do
+    [ "${rep_hits[$i]}" -gt 0 ] || die "rule ${rep_line[$i]} matches nothing in commit $commit"
+    i=$((i + 1))
+  done
+  [ -z "$remains" ] || die "a rule's string remains in the copy after all rules; nothing was imported:"$'\n'"$remains"
+fi
 
 # The differences from the source commit, for the summary, the record and the message
 n_replaced=$(LC_ALL=C sort -u "$tmp/diff-replaced" | grep -c . || true)
@@ -377,6 +489,10 @@ fi
 # The review: every file with its size and the markers of contracts/import-cli.md.
 markers_of() {
   local path=$1 file="$stage/$1" base lower size m=""
+  if [ "$rules_given" = 1 ]; then
+    m=$(P=$path awk 'BEGIN { p = ENVIRON["P"] }
+      { i = index($0, "\t"); if (substr($0, i + 1) == p) printf " %s", substr($0, 1, i - 1) }' "$tmp/marks")
+  fi
   base=$(basename "$path")
   lower=$(printf '%s' "$base" | tr 'A-Z' 'a-z')
   if [ -L "$file" ]; then
@@ -427,6 +543,8 @@ markers_of() {
   echo "Source: $recorded"
   echo "Commit: $commit"
   echo "History: $history_sentence"
+  [ "$differs" = 0 ] \
+    || echo "Differences from the source commit: $n_replaced replaced, $n_renamed renamed, $n_excluded excluded; listed in ORIGIN."
 } >&2
 
 if [ "$reviewed" = 0 ]; then

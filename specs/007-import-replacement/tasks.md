@@ -79,7 +79,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Tests first
 
-- [ ] T007 [US1] Add cases to `tools/import/tests/import_test.sh`: a rule whose string is in two text
+- [X] T007 [US1] Add cases to `tools/import/tests/import_test.sh`: a rule whose string is in two text
   files replaces every occurrence, preserving a missing final newline and CRLF endings byte for
   byte; the file list shows `[replaced N]` per file; the whole `ORIGIN` equals the expected text
   (the four keys and the two `replaced:` lines, nothing else: FR-011); the message has the research
@@ -93,7 +93,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Implementation
 
-- [ ] T008 [US1] In `tools/import/import.sh`, between staging and the private-location matching:
+- [X] T008 [US1] In `tools/import/import.sh`, between staging and the private-location matching:
   apply replace rules to every staged text file with `perl` in byte mode (literal strings read from
   the rule files under `$tmp`, never from the command line), counting replacements per file and per
   rule (research R3 steps 2–3, R4); refuse rules with zero matches, invalid rules, and strings
@@ -204,7 +204,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Tests first
 
-- [ ] T015 [P] [US5] Add cases to `tools/repo/projects_check_test.sh` (contracts/origin-record.md
+- [X] T015 [P] [US5] Add cases to `tools/repo/projects_check_test.sh` (contracts/origin-record.md
   "Check"): a valid record with all three keys passes; each key in a created-here record fails; an
   empty value, a value repeated within its key, `replaced:`/`renamed:` naming `ORIGIN` or a missing
   path, and `excluded:` naming an existing path each fail, naming the project; `source`, `commit`,
@@ -216,7 +216,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Implementation
 
-- [ ] T017 [US5] In `tools/repo/check_projects.sh`: accept repeatable `replaced`, `renamed`,
+- [X] T017 [US5] In `tools/repo/check_projects.sh`: accept repeatable `replaced`, `renamed`,
   `excluded` keys in an imported record and apply the checks of contracts/origin-record.md. T015
   and T016 pass
 
