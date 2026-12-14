@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,7 +31,7 @@
 
 ## Notes
 
-- Two [NEEDS CLARIFICATION] markers remain: FR-007 (must a secret replaced in the copy also be
-  rotated) and FR-008 (where the replaced files are listed). Both are the maintainer's decisions.
+- The two open points (FR-007 rotation, FR-008 where the replaced files are listed) were
+  answered by the maintainer on 2026-12-14 (spec "Clarifications").
 - The spec names the repository's own tools (the import procedure, `ORIGIN`, the record check). For
   this change they are the subject matter, not implementation choices.

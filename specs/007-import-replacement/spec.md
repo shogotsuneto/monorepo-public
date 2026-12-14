@@ -49,6 +49,11 @@ being published. First user: heptapedal's import spec (006, on branch `feature/0
   expressions, no leaving files out.
 - Q: May it be used for secret-scan findings, or only for review concerns? → A: Both. The scan runs
   again on the result, and the result must be clean.
+- Q: Must a secret replaced in the copy also be revoked or rotated before the import? → A: No.
+  Replacement in the copy is enough: only the copy is published. The procedure neither requires nor
+  asks for rotation.
+- Q: Where are the replaced files listed? → A: In `ORIGIN`, under a new key, so the record stays in
+  one place and the record check can verify it.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -103,8 +108,8 @@ files is clean.
 2. **Given** a rule that removes only part of a finding, **When** the import runs, **Then** the scan
    still finds it and the import stops, as today.
 3. **Given** a finding replaced in the copy, **When** the person reaches the review prompt, **Then**
-   the procedure states what remains true in the source and asks for the confirmation FR-012
-   requires.
+   the summary says that the unreplaced copy had scan findings, in which files, and that rules
+   removed them; the confirmation is the usual one (005 FR-012), with no question about rotation.
 
 ---
 
@@ -183,20 +188,18 @@ not exist in the project).
   stops as today (005 FR-011). A finding that the rules removed is not reported.
 - **FR-006**: The review summary MUST list every file changed by replacement, with the number of
   replacements per file, and mark it `replaced`. It MUST NOT show the original strings.
-- **FR-007**: When a secret-scan finding on the unreplaced copy was removed by rules, the procedure
-  MUST tell the person so at the review prompt, and the person's confirmation MUST cover it.
-  [NEEDS CLARIFICATION: Must a secret replaced in the copy also be revoked or rotated before the
-  import (the source still holds it), and does the procedure ask the person to confirm that, or is
-  replacement in the copy enough?]
+- **FR-007**: When the unreplaced copy has secret-scan findings that the rules remove, the summary
+  MUST say so and name the files (file and rule only, never the value, as 005 FR-011). Replacement
+  in the copy is sufficient: the procedure MUST NOT require or ask about revoking or rotating the
+  secret, which stays in the source (spec Clarifications).
 
 **Record**
 
 - **FR-008**: When rules were applied, the import record MUST say that the copy differs from the
   source commit by replacement and list the changed files; the commit message MUST say the same.
-  Without rules, the record and message are unchanged from the 005 contracts. [NEEDS CLARIFICATION:
-  Where are the changed files listed: (a) a new key in `ORIGIN` with the list of paths, (b) a
-  separate file next to `ORIGIN`, or (c) only in the import commit message, with `ORIGIN` saying
-  "replaced: see import commit"?]
+  Without rules, the record and message are unchanged from the 005 contracts. The changed files are
+  listed in `ORIGIN` under a new key (its exact form is in this spec's contracts); the commit message
+  says that replacements were made and refers to `ORIGIN` for the list.
 - **FR-009**: The record MUST NOT contain the original strings, nor anything from which they can be
   recovered (such as their length or a hash).
 - **FR-010**: The repository's record check (`//tools/repo:projects_test`) MUST accept the new
@@ -233,8 +236,9 @@ not exist in the project).
 - **Rule set**: the ordered rules for one import run.
 - **Replacement summary**: per changed file, its path and number of replacements; shown to the
   person and recorded (without strings).
-- **Import record** (`ORIGIN` and the import commit message): gains the statement that the copy was
-  changed by replacement and where the changed files are listed.
+- **Import record** (`ORIGIN` and the import commit message): `ORIGIN` gains a key listing the files
+  changed by replacement, present only when rules were applied; the message says replacements were
+  made.
 
 ## Success Criteria *(mandatory)*
 
