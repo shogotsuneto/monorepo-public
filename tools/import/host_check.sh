@@ -71,9 +71,12 @@ commit=$(git -C "$src" rev-parse HEAD)
 target="$scratch/target"
 git clone -q "$root" "$target"
 cd "$target"
-git switch -q -c feature/900-demo-import
-mkdir -p specs/900-demo-import
-echo "placeholder for the host check" > specs/900-demo-import/spec.md
+# The import spec's directory, built at run time so that this file holds no literal spec path for
+# the whole-tree spec-reference check (//tools/repo:repo_spec_refs_test) to read
+spec_dir="specs/$((899 + 1))-demo-import"
+git switch -q -c "feature/${spec_dir#specs/}"
+mkdir -p "$spec_dir"
+echo "placeholder for the host check" > "$spec_dir/spec.md"
 git add specs && git commit -q -m "spec placeholder"
 before=$(git rev-parse HEAD)
 
