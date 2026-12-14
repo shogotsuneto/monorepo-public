@@ -29,7 +29,9 @@ excluded: vendor/lib
 - They are allowed only in an imported project's record, not with `source: created in this
   repository`.
 - A file both renamed and replaced appears under both keys, by its new path.
-- Paths are relative to the project directory; they contain no newline.
+- Paths are relative to the project directory; they contain no newline. They are the names the
+  import assigned, including any `~N` suffix, so an `excluded` value never names a path that exists
+  in the project.
 - Nothing else about a difference is recorded: no reason, count, rule number, string, length or hash.
 
 ## Check (`//tools/repo:projects_test`), additions

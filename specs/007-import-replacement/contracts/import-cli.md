@@ -30,8 +30,8 @@ exclude<TAB><path>
 - `replace`: `<string>` at least 3 bytes, no TAB; matched exactly (bytes, case-sensitive) in
   text-file contents, paths and symlink targets; every occurrence replaced. `<value>` may be empty
   and must not contain `<string>`. Replace rules apply in file order.
-- `exclude`: `<path>` is the exact path of a file (not a directory) in the source commit, relative
-  to its root, before any rename.
+- `exclude`: `<path>` is the exact path of an entry of the source commit that is not a directory
+  (regular file, symlink, LFS pointer file or submodule), relative to its root, before any rename.
 - The file must be a regular file, not a symlink, and its directory must be outside the target's
   work tree. It is never copied, recorded or printed.
 - Messages name a rule as `rule N`, N being its line number.
@@ -39,7 +39,8 @@ exclude<TAB><path>
 ## What happens to each source entry
 
 As in [research.md R2](../research.md): left out (`excluded`), rewritten path (`renamed`), replaced
-content (`replaced`), or copied as is.
+content (`replaced`), or copied as is. A rewritten or excluded path that is already taken gets the
+lowest free suffix `~N` before its extension (research R2, "Taken names").
 
 ## Refusals (before any change to the target)
 
@@ -48,8 +49,8 @@ content (`replaced`), or copied as is.
 | rule file missing, a symlink, inside the work tree, or with a malformed line | the line number |
 | a replace rule present and `perl` not found | the tool |
 | string shorter than 3 bytes, or value containing its own string | `rule N` |
-| replace rule matching nothing; exclude path not a file in the commit | `rule N` |
-| two paths the same after rules; rewritten path invalid or the top-level `ORIGIN` | `rule N`, the rewritten path |
+| replace rule matching nothing; exclude path not an entry of the commit, or a directory | `rule N` |
+| rewritten path invalid (empty component, `..`, leading `/`) | `rule N` |
 | a rule's string remaining in the result | `rule N`, the rewritten path |
 | no file left | — |
 | a path containing a newline | the path, newline shown as `\n` |
@@ -88,7 +89,14 @@ And before the prompt:
 Differences from the source commit: 3 replaced, 1 renamed, 3 excluded; listed in ORIGIN.
 ```
 
-All paths are shown with the rules applied. No output line contains a rule's string.
+When a rule's string equals the project name:
+
+```text
+warning: rule N matches the project name, which appears throughout the copy and the record
+```
+
+All paths are shown with the rules applied and any suffix added. No output line contains a rule's
+string.
 
 ## Commit message, addition
 

@@ -5,7 +5,7 @@
 | Kind | Fields | Rules |
 |---|---|---|
 | replace | number, string, value | string ≥ 3 bytes, no TAB; value no TAB, may be empty, must not contain string; must match at least once |
-| exclude | number, path | exact path of a file in the source commit; must exist |
+| exclude | number, path | exact path of an entry of the source commit that is not a directory; must exist |
 
 `number` is the line number in the rule file and the only way a rule is named in output. Format and
 refusals: [contracts/import-cli.md](contracts/import-cli.md).
@@ -23,7 +23,8 @@ Ordered rules; a regular file outside the target work tree; never copied, record
 | path rewritten | `renamed` (plus `replaced` if the content changed too) |
 | left out: exclude rule, binary match, submodule, LFS pointer, escaping symlink, top-level `ORIGIN` | `excluded` |
 
-Details: [research.md R2](research.md).
+Details: [research.md R2](research.md). Rewritten and excluded paths that are already taken get the
+lowest free `~N` suffix (research R2, "Taken names").
 
 ## Difference summary (shown, not recorded beyond paths)
 

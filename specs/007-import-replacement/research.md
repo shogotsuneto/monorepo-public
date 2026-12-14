@@ -42,7 +42,24 @@ Applied to the source commit's tree, in this order, before anything is staged fo
 | anything else | copied as is | — |
 
 A file can be both `renamed` and `replaced`. Excluded paths are recorded with the rules applied to
-them, so the record and summary never hold a replace string.
+them, so the record and summary never hold a replace string. An `exclude` rule may name any entry
+that is not a directory (file, symlink, LFS pointer, submodule); naming an entry that would be left
+out anyway counts as a match.
+
+- **Taken names** (maintainer's answer): a rewritten path, or the recorded path of an excluded
+  entry, that is already taken gets the lowest free suffix `~N` (N ≥ 2) before the extension of its
+  last component: `x/example.png` → `x/example~2.png`, `docs/notes` → `docs/notes~2`,
+  `.env` → `.env~2`, `a.tar.gz` → `a.tar~2.gz`. Names are assigned in two passes: first every entry
+  copied under its unchanged path claims it (and `ORIGIN` is claimed), then rewritten and excluded
+  entries claim theirs in source path order (byte order), a path also counting as taken when it is a
+  directory of the copy or has a copied file as a parent. The result is deterministic, and no name
+  depends on an original string.
+- **Why not a hash**: the only distinguishing input is the original path, which contains the hidden
+  string. A hash of it would let a reader confirm a guess (FR-011). A counter reveals nothing but
+  that a name was taken.
+- **Why suffix excluded names too**: an excluded entry exists only as a record line. Without the
+  suffix, `excluded: x/example.png` could name a file that is present, which would mislead readers
+  and fail the record check.
 
 - **Binary**: the same test as the `binary` review marker (a NUL byte in the first 8000 bytes).
   Replacing bytes inside a binary can corrupt it, and gitleaks may not see inside it; leaving it out
@@ -60,9 +77,10 @@ them, so the record and summary never hold a replace string.
 2. Walk the source tree, deciding each entry per R2, staging the copy with replacements, renames and
    rewritten link targets; count replacements per file and matches per rule (contents, paths,
    targets).
-3. Refuse: a rule with zero matches; an exclude path that is not a file in the commit; two paths
-   colliding after renames; an invalid renamed path; a rule string remaining anywhere in the staged
-   copy (contents, paths, targets); no file left.
+3. Assign free names to rewritten and excluded entries (R2, "Taken names"). Refuse: a rule with
+   zero matches; an exclude path that is not an entry of the commit, or is a directory; an invalid
+   rewritten path; a rule string remaining anywhere in the staged copy (contents, paths, targets);
+   no file left.
 4. If the copy differs from the source in any way, scan the **unchanged** copy (staged separately,
    excluded entries that are files included) and keep only `file:line rule` of its findings, for
    the summary. Exit status ignored.
@@ -149,9 +167,11 @@ them, so the record and summary never hold a replace string.
   with throwaway repositories and the fake gitleaks (it reports files containing `FAKE-SECRET`).
   Each case is written first and seen to fail. Every case with rules asserts that no rule string
   appears in the target's new commit (tree, paths, message), `ORIGIN`, or stdout and stderr.
-- **Cases**: replace in two files (counts, record, message); rule matching nothing; exclude path
-  missing; exclude path a directory; empty, short, self-containing strings; rename a path and a
-  reference to it; rename collision; invalid renamed path; symlink retargeted; symlink retargeted
+- **Cases**: replace in two files (counts, record, message, whole `ORIGIN` compared); rule string
+  equal to the project name warned; rule matching nothing; exclude path missing; exclude path a
+  directory; exclude of a symlink and of a submodule; empty, short, self-containing strings; rename
+  a path and a reference to it; rename collisions resolved by `~2`, `~3`; an excluded name collision
+  resolved by `~2`; invalid renamed path; symlink retargeted; symlink retargeted
   outside → excluded; binary match → excluded; string reintroduced by a later rule; rule file inside
   the work tree; rule file a symlink; secret found without rules, removed by replace, removed by
   exclude, partly removed still found; `names-source` gone after replacing the location; submodule,

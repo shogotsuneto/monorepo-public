@@ -62,6 +62,10 @@ being published. First user: heptapedal's import (spec 006, on branch
   a file whose whole content may not be published)? → A: Yes, by exact path, recorded as excluded.
 - Q: Submodules, Git LFS pointer files and symlinks pointing outside the project stop the import
   today. → A: They are left out and recorded instead.
+- Q: What if a rewritten name is already taken (by a copied file, another rewritten one, or an
+  excluded entry's recorded name)? → A: It gets a numbered suffix that is free, instead of the import
+  being refused. A hash is not used, since a hash of the original path would let a reader confirm a
+  guess of the hidden string.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -161,13 +165,16 @@ record lists the renamed file and the excluded binary by their rule-applied path
 
 1. **Given** a path containing a rule's string, **When** the import runs, **Then** the file is
    copied under the path with the rule applied, and recorded as renamed by that path.
-2. **Given** two paths that become the same after the rules, or a rewritten path that is not a valid
-   relative path (empty component, `..`, leading `/`), **When** the import runs, **Then** it
-   refuses, naming the rule.
-3. **Given** a symlink whose target contains a rule's string, **When** the import runs, **Then** the
+2. **Given** two paths that become the same after the rules, or a rewritten path already taken by a
+   copied file, **When** the import runs, **Then** the later one in source path order gets the
+   lowest free suffix `~2`, `~3`, … before its extension (`x/example~2.png`), and is recorded under
+   that name.
+3. **Given** a rewritten path that is not a valid relative path (empty component, `..`, leading
+   `/`), **When** the import runs, **Then** it refuses, naming the rule.
+4. **Given** a symlink whose target contains a rule's string, **When** the import runs, **Then** the
    link is copied with the rule applied to its target; if the new target points outside the
    project, the link is left out and recorded as excluded.
-4. **Given** a binary file containing a rule's string, **When** the import runs, **Then** it is left
+5. **Given** a binary file containing a rule's string, **When** the import runs, **Then** it is left
    out and recorded as excluded.
 
 ---
@@ -208,10 +215,14 @@ replacements, renames and exclusions, and refuses an inconsistent one.
   written to the target, the record or the commit message, and its strings never appear in output.
 - **An exclusion names a path that a replacement would also rename**: exclusions are matched on the
   source's paths, before renaming; the excluded path is recorded with the rules applied.
-- **An exclusion names a directory**: refused; exclusions name files exactly. [Assumption: exact
-  file paths only, no directories or patterns.]
+- **An exclusion names a directory**: refused; exclusions name entries exactly. [Assumption: exact
+  paths only, no directories or patterns.] Any other entry may be named: a regular file, a symlink,
+  an LFS pointer file, or a submodule (already left out; the rule counts as matched).
 - **Excluding everything**: an import with no file left is refused.
-- **A rename makes a path that already exists, or the top-level `ORIGIN`**: refused.
+- **A rewritten path or an excluded entry's recorded path is already taken** (by a file copied
+  under its own name, an earlier rewritten path, an earlier recorded exclusion, a directory, or the
+  top-level `ORIGIN`): the numbered suffix of FR-005 is added. Files copied under their own,
+  unchanged path always keep it.
 - **A path containing a newline**: cannot be written as one record line; refused, with the path
   shown escaped. The one case a rule file cannot resolve.
 - **Line endings and encodings**: matching is on exact bytes; the review still runs on the result.
@@ -227,17 +238,17 @@ replacements, renames and exclusions, and refuses an inconsistent one.
   - **replace**: a fixed string and the value that replaces it. Matching is exact and
     case-sensitive; every occurrence is replaced, in text-file contents, in paths and in symlink
     targets;
-  - **exclude**: an exact path of a file in the source commit, which is not copied.
+  - **exclude**: the exact path of an entry in the source commit that is not a directory (a regular
+    file, symlink, LFS pointer file or submodule), which is not copied.
 - **FR-002**: The rule file MUST be given from a location outside the target repository and MUST NOT
   be written into it (not the files, the record, nor the commit message). The procedure refuses a
   rule file inside the target's work tree.
 - **FR-003**: The procedure MUST refuse, before writing anything:
   - a replace rule whose string occurs nowhere (contents, paths, link targets), or an exclude rule
-    whose path is not a file in the source commit;
+    whose path is not an entry of the source commit, or is a directory;
   - a replace rule whose string is empty or shorter than 3 bytes, or whose value contains its own
     string;
-  - two source paths that become the same after the rules, a rewritten path that is not a valid
-    relative path, or one that would be the top-level `ORIGIN`;
+  - a rewritten path that is not a valid relative path (empty component, `..`, leading `/`);
   - any rule's string remaining anywhere in the result;
   - a copy with no file left;
   - a path containing a newline.
@@ -250,7 +261,11 @@ replacements, renames and exclusions, and refuses an inconsistent one.
   A file the procedure treats as binary that contains it MUST be left out.
 - **FR-005**: A path containing a replace rule's string MUST be copied under the path with the rules
   applied. A symlink target containing it MUST be rewritten the same way; a symlink whose rewritten
-  target points outside the project MUST be left out.
+  target points outside the project MUST be left out. When a rewritten path, or the recorded path of
+  an excluded entry, is already taken, it MUST get the lowest free numbered suffix `~N` (N ≥ 2)
+  inserted before the extension of its last component (appended when there is none), decided in
+  source path order. Files copied under their unchanged path keep it, and the top-level `ORIGIN`
+  counts as taken. No hash or other value derived from an original string is used.
 - **FR-006**: The following MUST be left out instead of stopping the import (changing 005 FR-006):
   submodules, Git LFS pointer files, symlinks pointing outside the project, and a top-level `ORIGIN`
   in the source. Files named by exclude rules MUST be left out.
@@ -280,8 +295,9 @@ replacements, renames and exclusions, and refuses an inconsistent one.
   recovered (their length, a hash, a count per rule), nor the reasons for exclusion.
 - **FR-012**: The repository's record check (`//tools/repo:projects_test`) MUST accept the new keys
   and fail when they are inconsistent: a replaced or renamed path that is not an existing file or
-  symlink in the project; an excluded path that exists in the project; a path repeated within a
-  key; the keys in a `created in this repository` record.
+  symlink in the project; an excluded path that exists in the project (FR-005's suffix makes this
+  never happen for a correct import); a path repeated within a key; the keys in a
+  `created in this repository` record.
 
 **Documents and principles**
 
