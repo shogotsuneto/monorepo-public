@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Import-Side String Replacement
+# Specification Quality Checklist: Import-Side Replacement and Exclusion
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-14

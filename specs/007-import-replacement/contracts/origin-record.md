@@ -1,9 +1,9 @@
-# Contract: `ORIGIN` with Replaced Files (delta)
+# Contract: `ORIGIN` with Differences (delta)
 
 This contract adds to `specs/005-import-procedure/contracts/origin-record.md`. Everything not named
 here is unchanged.
 
-## New key: `replaced`
+## New keys: `replaced`, `renamed`, `excluded`
 
 ```text
 # Where this project came from. Written by tools/import/import.sh (specs/005-import-procedure).
@@ -13,22 +13,30 @@ imported: 2026-12-20
 history: not readable here
 replaced: Cargo.toml
 replaced: README.md
+renamed: deploy/example.yaml
+excluded: assets/team-photo.jpg
+excluded: vendor/lib
 ```
 
-| Key | Required | Value |
+| Key | Present | Value |
 |---|---|---|
-| `replaced` | no; present only when the import replaced strings | A path relative to the project directory, of a file whose content differs from the source commit by replacement |
+| `replaced` | when a file's content (or a symlink's target) was changed by a replace rule | its path in the project |
+| `renamed` | when a path was rewritten by a replace rule | its new path in the project |
+| `excluded` | when an entry of the source commit was left out | its path with the rules applied |
 
-- `replaced` is the only key that may appear more than once: one line per file, sorted, no path
-  twice.
-- It is allowed only in an imported project's record, not with `source: created in this repository`.
-- Each path names an existing regular file under the project, and is not `ORIGIN` itself.
-- Nothing else about a replacement is recorded: no original string, no length, no hash, no count.
+- These three keys may repeat: one line per path, after the four existing keys, grouped in the order
+  above, sorted within each group. The other keys still appear at most once.
+- They are allowed only in an imported project's record, not with `source: created in this
+  repository`.
+- A file both renamed and replaced appears under both keys, by its new path.
+- Paths are relative to the project directory; they contain no newline.
+- Nothing else about a difference is recorded: no reason, count, rule number, string, length or hash.
 
 ## Check (`//tools/repo:projects_test`), additions
 
 Fails, naming the project, when:
 
-- `replaced` appears in a `created in this repository` record;
-- a `replaced` value is empty, names `ORIGIN`, names a path that is not an existing regular file
-  under the project, or is repeated.
+- any of the three keys appears in a `created in this repository` record;
+- a value is empty, or repeated within its key;
+- a `replaced` or `renamed` value is `ORIGIN` or not an existing file or symlink under the project;
+- an `excluded` value exists under the project.

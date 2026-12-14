@@ -1,4 +1,4 @@
-# Contract: `import.sh` with Replacement (delta)
+# Contract: `import.sh` with Rules (delta)
 
 This contract adds to `specs/005-import-procedure/contracts/import-cli.md`. Everything not named here
 is unchanged.
@@ -9,72 +9,91 @@ is unchanged.
 tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
                        --visibility public|private
                        [--history reachable|not-reachable] [--reviewed]
-                       [--replace <rule-file>]
+                       [--rules <rule-file>]
 ```
 
 | Option | Meaning |
 |---|---|
-| `--replace` | A rule file (below). Its strings are replaced in the copied files before the scan. Optional; without it the procedure behaves exactly as in 005 |
+| `--rules` | A rule file (below), applied to the copy before the scan. Optional |
 
 ## Rule file
 
-- Plain text, one rule per line: `<string>` TAB `<value>`. Exactly one TAB per rule line.
-- Empty lines and lines starting with `#` are ignored.
-- `<string>`: at least 3 bytes; no TAB, no newline. Matched exactly (bytes, case-sensitive).
-- `<value>`: may be empty (the string is deleted); must not contain its own `<string>`.
-- Rules apply in file order, each to the result of the ones before.
+One rule per line, fields separated by exactly one TAB:
+
+```text
+# comment
+replace<TAB><string><TAB><value>
+exclude<TAB><path>
+```
+
+- Empty lines and lines starting with `#` are ignored. Any other line must be one of the two forms.
+- `replace`: `<string>` at least 3 bytes, no TAB; matched exactly (bytes, case-sensitive) in
+  text-file contents, paths and symlink targets; every occurrence replaced. `<value>` may be empty
+  and must not contain `<string>`. Replace rules apply in file order.
+- `exclude`: `<path>` is the exact path of a file (not a directory) in the source commit, relative
+  to its root, before any rename.
 - The file must be a regular file, not a symlink, and its directory must be outside the target's
   work tree. It is never copied, recorded or printed.
-- A rule is named in messages as `rule N`, N being its line number in the file.
+- Messages name a rule as `rule N`, N being its line number.
 
-## Additional refusals (before any change to the target)
+## What happens to each source entry
+
+As in [research.md R2](../research.md): left out (`excluded`), rewritten path (`renamed`), replaced
+content (`replaced`), or copied as is.
+
+## Refusals (before any change to the target)
 
 | Case | Message names |
 |---|---|
-| rule file missing, a symlink, inside the work tree, or with a malformed line | the file's line number |
-| `--replace` given and `perl` not found | the tool |
-| string empty or shorter than 3 bytes; value contains its own string | `rule N` |
-| string occurs in a staged path or a symlink target | `rule N` and the path |
-| string occurs in a binary file | `rule N` and the path |
-| a replaced file's path contains a newline | the path, escaped |
-| rule made zero replacements | `rule N` |
-| a rule's string still occurs after all rules (reintroduced) | `rule N` and the path |
+| rule file missing, a symlink, inside the work tree, or with a malformed line | the line number |
+| a replace rule present and `perl` not found | the tool |
+| string shorter than 3 bytes, or value containing its own string | `rule N` |
+| replace rule matching nothing; exclude path not a file in the commit | `rule N` |
+| two paths the same after rules; rewritten path invalid or the top-level `ORIGIN` | `rule N`, the rewritten path |
+| a rule's string remaining in the result | `rule N`, the rewritten path |
+| no file left | — |
+| a path containing a newline | the path, newline shown as `\n` |
 
-As in 005: on a refusal nothing in the target changes, and the exit status is 1 (2 for usage).
+These replace the 005 refusals on submodules, Git LFS pointer files, escaping symlinks and a
+top-level `ORIGIN`, which now lead to exclusion. As in 005: on a refusal nothing in the target
+changes; exit 1 (2 for usage).
 
 ## Output (stderr), additions
 
-Before the scan, when `--replace` is given:
+When `--rules` is given, before the scan:
 
 ```text
-import: replacing strings with N rule(s)
+import: applying N rule(s)
 ```
 
-In the review summary, a file changed by replacement carries the marker `replaced` and its count:
+In the file list, the markers `replaced <count>` and `renamed`. Then, when anything was left out:
 
 ```text
-      1234  README.md  [replaced 2]
+Left out (not copied):
+  assets/team-photo.jpg  (exclude rule 3)
+  vendor/lib  (submodule)
+  docs/diagram.bin  (binary, matches rule 1)
 ```
 
-Then, if the unreplaced copy had scan findings that the rules removed:
+When the unchanged copy had scan findings that the rules or exclusions removed:
 
 ```text
-Scan findings in the unreplaced copy, removed by --replace:
+Scan findings in the unchanged copy, removed by the rules:
   config/app.toml:12 generic-api-key
 ```
 
-And one summary line before the confirmation prompt:
+And before the prompt:
 
 ```text
-Replaced: 3 file(s), 5 replacement(s); listed as "replaced:" in ORIGIN.
+Differences from the source commit: 3 replaced, 1 renamed, 3 excluded; listed in ORIGIN.
 ```
 
-No output line contains a rule's string.
+All paths are shown with the rules applied. No output line contains a rule's string.
 
 ## Commit message, addition
 
-When rules were applied, after the history sentence:
+When the copy differs, after the history sentence:
 
 ```text
-Strings were replaced on import in <N> file(s), listed under "replaced:" in ORIGIN.
+The copy differs from that commit: <R> file(s) replaced, <N> renamed, <E> excluded, listed in ORIGIN.
 ```
