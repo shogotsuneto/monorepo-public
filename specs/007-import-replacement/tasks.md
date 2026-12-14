@@ -26,15 +26,15 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 **Purpose**: The amended principle, pointers and helpers the stories build on.
 
-- [ ] T001 [P] Update the header comments of `tools/import/import.sh`, `tools/import/BUILD.bazel`
+- [X] T001 [P] Update the header comments of `tools/import/import.sh`, `tools/import/BUILD.bazel`
   and `tools/repo/check_projects.sh` to name specs/007-import-replacement beside
   specs/005-import-procedure, for the rule file, the record keys and the exclusions (FR-015)
-- [ ] T002 [P] Add to `tools/import/tests/lib.sh`: `write_rules FILE LINES...` (writes a rule file
+- [X] T002 [P] Add to `tools/import/tests/lib.sh`: `write_rules FILE LINES...` (writes a rule file
   with TAB-separated fields, outside the target, per contracts/import-cli.md "Rule file");
   `assert_no_leak STRING...` (fails if any string appears in the target's `git log -1 -p
   --format=%B` including paths, in `projects/*/ORIGIN`, or in the captured stdout and stderr of the
   last `run_import`); `run_import` passes extra arguments such as `--rules` through
-- [ ] T003 [P] Amend `.specify/memory/constitution.md`: principle IV's first bullet per research R8;
+- [X] T003 [P] Amend `.specify/memory/constitution.md`: principle IV's first bullet per research R8;
   version 2.1.0, Last Amended date; Sync Impact Report (2.0.0 → 2.1.0, MINOR, IV expanded,
   follow-ups: README, AGENTS.md, tools/import, tools/repo)
 

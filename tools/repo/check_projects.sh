@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The tool: checks the projects under ROOT/projects/ (specs/005-import-procedure,
 # contracts/origin-record.md):
-#   - every project directory has a complete ORIGIN record;
+#   - every project directory has a complete ORIGIN record, whose replaced/renamed/excluded lines
+#     (specs/007-import-replacement, contracts/origin-record.md) match the project's files;
 #   - the `projects/<name>` lines in .bazelignore (projects not yet integrated) name whole, existing
 #     project directories;
 #   - the list between the not-yet-integrated markers in README.md names exactly those projects,

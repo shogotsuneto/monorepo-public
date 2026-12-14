@@ -4,11 +4,14 @@
 #
 #   tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
 #                          --visibility public|private [--history reachable|not-reachable]
-#                          [--reviewed]
+#                          [--reviewed] [--rules <rule-file>]
 #
 # Runs on the host, from the root of a checkout, after the import spec was approved. It never
 # pushes. Contract: specs/005-import-procedure/contracts/import-cli.md. Why it works this way:
-# specs/005-import-procedure/research.md. Compatible with macOS bash 3.2 and BSD tools.
+# specs/005-import-procedure/research.md. The rule file (replace strings, exclude entries), the
+# exclusions that replaced 005's refusals and the record of differences:
+# specs/007-import-replacement/contracts/import-cli.md and research.md. Compatible with macOS
+# bash 3.2 and BSD tools; perl is needed only for replace rules.
 set -euo pipefail
 
 PROG=import
