@@ -15,6 +15,8 @@
 set -euo pipefail
 
 PROG=import
+# A TAB, for patterns inside double quotes: bash 3.2 does not expand $'\t' there
+tab=$'\t'
 
 usage() {
   cat >&2 <<'EOF'
@@ -126,7 +128,6 @@ if [ "$rules_given" = 1 ]; then
   case "$rules_dir/" in
     "$top_real/"*) die "the rule file is inside the checkout ($top); keep it outside, where it cannot be committed" ;;
   esac
-  tab=$'\t'
   lineno=0
   while IFS= read -r line || [ -n "$line" ]; do
     lineno=$((lineno + 1))
@@ -723,7 +724,7 @@ if [ "$differs" = 1 ]; then
   if [ "$scan" -ne 0 ]; then
     while IFS= read -r f; do
       [ -n "$f" ] || continue
-      prescan="$prescan  $(shown_path "${f%$'\t'*}"):${f##*$'\t'}"$'\n'
+      prescan="$prescan  $(shown_path "${f%"$tab"*}"):${f##*"$tab"}"$'\n'
     done <<< "$(findings_of "$tmp/unchanged-report.json" "$tmp/unchanged")"
   fi
 fi
@@ -732,7 +733,7 @@ echo "$PROG: scanning $(wc -l < "$tmp/files" | tr -d ' ') files with gitleaks $p
 run_gitleaks "$stage" "$tmp/report.json"
 if [ "$scan" -ne 0 ]; then
   findings=$(findings_of "$tmp/report.json" "$stage" | while IFS= read -r f; do
-    printf '  %s:%s\n' "${f%$'\t'*}" "${f##*$'\t'}"
+    printf '  %s:%s\n' "${f%"$tab"*}" "${f##*"$tab"}"
   done)
   [ -n "$findings" ] || die "gitleaks failed (exit $scan) without a report; nothing was imported"
   die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Replace or exclude them with --rules, or remove them in the source and import that commit."
