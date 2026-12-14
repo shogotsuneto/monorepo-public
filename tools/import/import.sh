@@ -229,15 +229,7 @@ if [ -e "$stage/ORIGIN" ] || [ -L "$stage/ORIGIN" ]; then
 fi
 [ -z "$problems" ] || die "cannot import commit $commit:"$'\n'"$problems"
 
-# --- Step 6: scan and review ---------------------------------------------------------------------
-
-# (scan and review: not yet)
-
-# --- Step 7: write and commit --------------------------------------------------------------------
-
-ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-export GIT_AUTHOR_DATE=$ts GIT_COMMITTER_DATE=$ts
-
+# What the record and the commit say (contracts/origin-record.md)
 if [ "$visibility" = private ]; then
   recorded="not recorded: private source"
 else
@@ -248,6 +240,103 @@ if [ "$history" = reachable ]; then
 else
   history_sentence="The project's earlier history is not readable here."
 fi
+
+# --- Step 6: scan and review ---------------------------------------------------------------------
+
+# The scan: the pinned gitleaks over the staged files. The source's own .gitleaks.toml,
+# .gitleaksignore and gitleaks:allow comments are not honoured: they were written for the source,
+# not for what is published here (research.md R2).
+printf '# Only gitleaks defaults: a .gitleaks.toml copied from the source is not read.\n[extend]\nuseDefault = true\n' > "$tmp/gitleaks.toml"
+mkdir -p "$tmp/no-ignore"
+echo "$PROG: scanning $(wc -l < "$tmp/files" | tr -d ' ') files with gitleaks $pin" >&2
+set +e
+gitleaks dir --no-banner --log-level error \
+  --config "$tmp/gitleaks.toml" --gitleaks-ignore-path "$tmp/no-ignore" --ignore-gitleaks-allow \
+  --max-archive-depth 8 --redact --report-format json --report-path "$tmp/report.json" \
+  --exit-code 1 "$stage" >&2
+scan=$?
+set -e
+if [ "$scan" -ne 0 ]; then
+  # The report is gitleaks' JSON: one object per finding, one "Key": value per line. Print
+  # file:line rule for each; the secret and the match are never printed.
+  findings=$(awk -v stage="$stage/" '
+    /"RuleID":/ { v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v); rule = v }
+    /"StartLine":/ { v = $0; sub(/^[^:]*: */, "", v); sub(/,? *$/, "", v); line = v }
+    /"File":/ {
+      v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v)
+      if (index(v, stage) == 1) v = substr(v, length(stage) + 1)
+      print "  " v ":" line " " rule
+    }' "$tmp/report.json" 2> /dev/null || true)
+  [ -n "$findings" ] || die "gitleaks failed (exit $scan) without a report; nothing was imported"
+  die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Remove them in the source, commit there, and import that commit."
+fi
+
+# The review: every file with its size and the markers of contracts/import-cli.md.
+markers_of() {
+  local path=$1 file="$stage/$1" base lower size m=""
+  base=$(basename "$path")
+  lower=$(printf '%s' "$base" | tr 'A-Z' 'a-z')
+  if [ -L "$file" ]; then
+    size=$(printf '%s' "$(readlink "$file")" | wc -c | tr -d ' ')
+  else
+    size=$(wc -c < "$file" | tr -d ' ')
+    if [ "$(head -c 8000 "$file" | wc -c)" -ne "$(head -c 8000 "$file" | tr -d '\000' | wc -c)" ]; then
+      m="$m binary"
+    fi
+    [ "$size" -le 1048576 ] || m="$m large"
+  fi
+  case "$lower" in
+    .env | .env.* | *.pem | *.key | *.p12 | *.pfx | *.jks | *.keystore | id_rsa* | id_ed25519* \
+      | *credential* | *secret* | .npmrc | .pypirc | .netrc | *.kdbx) m="$m credentials?" ;;
+  esac
+  case "$lower" in
+    *.sql | *.sqlite | *.db | *.csv | *.mbox | *.eml | *.vcf | *.har) m="$m personal-data?" ;;
+  esac
+  case "/$path" in
+    */.github/* | */.gitlab-ci.yml | */.circleci/* | */.travis.yml | */Jenkinsfile \
+      | */azure-pipelines.yml | */renovate.json* | */.pre-commit-config.yaml | */.gitleaks.toml \
+      | */.gitleaksignore) m="$m inert-here" ;;
+  esac
+  case "/$path" in
+    */AGENTS.md | */CLAUDE.md | */GEMINI.md | */.claude/* | */.codex/* | */.cursor/* | */.specify/* \
+      | */.github/copilot-instructions.md) m="$m agent-instructions" ;;
+  esac
+  if [ -n "${names_source_files:-}" ] && grep -qxF -- "$path" "$names_source_files"; then
+    m="$m names-source"
+  fi
+  if [ -n "$m" ]; then
+    printf '%10s  %s  [%s]\n' "$size" "$path" "${m# }"
+  else
+    printf '%10s  %s\n' "$size" "$path"
+  fi
+}
+
+{
+  echo
+  echo "Files to copy into $dest/ (size in bytes, markers in brackets):"
+  sort "$tmp/files" | while IFS= read -r path; do markers_of "$path"; done
+  echo
+  ls "$stage" | grep -qiE '^readme' \
+    || echo "warning: no README at the top level (constitution III expects one)"
+  ls "$stage" | grep -qiE '^(licen[cs]e|copying)' \
+    || echo "warning: no LICENSE at the top level; until one is added, the root MIT licence applies to these files"
+  echo
+  echo "Source: $recorded"
+  echo "Commit: $commit"
+  echo "History: $history_sentence"
+} >&2
+
+if [ "$reviewed" = 0 ]; then
+  printf '\nType yes to confirm that the import spec (%s) was approved and that you reviewed the\nlist above for secrets, personal data and anything else that may not be published: ' "$spec_dir" >&2
+  answer=""
+  read -r answer || [ -n "$answer" ] || die "no answer; nothing was imported (use --reviewed only after reviewing)"
+  [ "$answer" = yes ] || die "declined; nothing was imported"
+fi
+
+# --- Step 7: write and commit --------------------------------------------------------------------
+
+ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+export GIT_AUTHOR_DATE=$ts GIT_COMMITTER_DATE=$ts
 
 writing=1
 mkdir -p projects

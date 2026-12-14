@@ -47,7 +47,9 @@ begin_case() {
 
 # The fake gitleaks:
 #   gitleaks version            prints $GITLEAKS_FAKE_VERSION (default: the pin)
-#   gitleaks dir ... PATH       logs its arguments to $CASE_DIR/gitleaks.log; writes a JSON report
+#   gitleaks dir ... PATH       logs its arguments to $CASE_DIR/gitleaks.log, copies the --config
+#                               file to gitleaks-config.toml and lists the --gitleaks-ignore-path
+#                               directory in gitleaks-ignore-dir.txt; writes a JSON report
 #                               (--report-path) with one finding per file under PATH that contains
 #                               FAKE-SECRET, laid out as gitleaks does; exits 1 if any
 fake_gitleaks() {
@@ -63,6 +65,8 @@ report=""
 prev=""
 for a in "\$@"; do
   [ "\$prev" = "--report-path" ] && report=\$a
+  [ "\$prev" = "--config" ] && cp "\$a" "$CASE_DIR/gitleaks-config.toml"
+  [ "\$prev" = "--gitleaks-ignore-path" ] && ls -A "\$a" > "$CASE_DIR/gitleaks-ignore-dir.txt"
   prev=\$a
   target=\$a
 done

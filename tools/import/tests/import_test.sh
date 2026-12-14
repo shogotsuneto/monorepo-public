@@ -265,4 +265,106 @@ PATH="$CASE_DIR/intr:$PATH" run_import $(private_args)
 assert_target_unchanged
 [ ! -e projects/demo ] || fail "projects/demo left behind"
 
+# ---------------------------------------------------------------------------------------------
+# User Story 2: scan and review
+# ---------------------------------------------------------------------------------------------
+
+begin_case "A finding stops the import: file and rule printed, secret not printed, target unchanged"
+make_source
+add_to_source config/settings.ini "key = FAKE-SECRET-1234"
+make_target
+refuse_case 1 "config/settings.ini" $(private_args)
+assert_contains "$ERR" "fake-rule" "rule"
+assert_not_contains "$ERR" "FAKE-SECRET" "secret printed"
+assert_not_contains "$OUT" "FAKE-SECRET" "secret printed on stdout"
+
+begin_case "A secret only in an earlier source commit does not stop the import"
+make_source
+add_to_source old-secret.txt "FAKE-SECRET-old"
+git -C "$SRC" rm -q old-secret.txt
+git -C "$SRC" commit -q -m "remove secret"
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+
+begin_case "gitleaks runs with the hardened flags and a config holding only the defaults"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+log=$(cat "$CASE_DIR/gitleaks.log")
+for flag in "dir " --config --gitleaks-ignore-path --ignore-gitleaks-allow "--max-archive-depth 8" \
+  --redact "--report-format json" --report-path; do
+  assert_contains "$log" "$flag" "gitleaks flag"
+done
+assert_eq "$(grep -v '^[[:space:]]*#' "$CASE_DIR/gitleaks-config.toml" | grep -v '^[[:space:]]*$')" \
+  "$(printf '[extend]\nuseDefault = true')" "config"
+assert_eq "$(cat "$CASE_DIR/gitleaks-ignore-dir.txt")" "" "ignore directory is empty"
+
+begin_case "The source's .gitleaks.toml and .gitleaksignore do not hide a finding"
+make_source
+add_to_source .gitleaks.toml "[allowlist]
+paths = ['.*']" .gitleaksignore "leak.txt:fake-rule:1" leak.txt "FAKE-SECRET-x gitleaks:allow"
+make_target
+refuse_case 1 "leak.txt" $(private_args)
+assert_not_contains "$(cat "$CASE_DIR/gitleaks.log")" "stage/.gitleaks.toml" "source config used"
+
+begin_case "The review list shows sizes and markers"
+make_source
+printf 'a\000b' > "$SRC/blob.bin"
+head -c 1100000 < <(yes a) > "$SRC/big.txt" || true
+git -C "$SRC" add blob.bin big.txt
+add_to_source .env "X=1" data/users.csv "a,b" .github/workflows/ci.yml "on: push" \
+  AGENTS.md "rules" .claude/settings.json "{}" keys/server.pem "pem"
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+line() { printf '%s\n' "$ERR" | grep -E "[[:space:]]$1([[:space:]]|$)" | head -1; }
+assert_contains "$(line blob.bin)" "binary" "binary marker"
+assert_contains "$(line big.txt)" "large" "large marker"
+assert_contains "$(line big.txt)" "1100000" "size"
+assert_contains "$(line .env)" "credentials?" "credentials marker"
+assert_contains "$(line keys/server.pem)" "credentials?" "credentials marker"
+assert_contains "$(line data/users.csv)" "personal-data?" "personal-data marker"
+assert_contains "$(line .github/workflows/ci.yml)" "inert-here" "inert marker"
+assert_contains "$(line AGENTS.md)" "agent-instructions" "agent marker"
+assert_contains "$(line .claude/settings.json)" "agent-instructions" "agent marker"
+assert_not_contains "$(line a.txt)" "[" "no marker on a plain file"
+
+begin_case "Missing README and LICENSE are warned about; the licence warning names the root MIT licence"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "no README" "README warning"
+assert_contains "$ERR" "no LICENSE" "LICENSE warning"
+assert_contains "$ERR" "MIT" "MIT"
+
+begin_case "With README and LICENSE, no warning"
+make_source
+add_to_source README.md "readme" LICENSE "licence"
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_not_contains "$ERR" "no README" "README warning"
+assert_not_contains "$ERR" "no LICENSE" "LICENSE warning"
+
+begin_case "Answering yes at the prompt imports"
+make_source
+make_target
+IMPORT_STDIN=$'yes\n' run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "spec" "the prompt mentions the approved spec"
+
+begin_case "Declining at the prompt leaves the target unchanged"
+make_source
+make_target
+IMPORT_STDIN=$'no\n' refuse_case 1 "declined" --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private
+
+begin_case "No answer and no --reviewed is refused"
+make_source
+make_target
+IMPORT_STDIN="" refuse_case 1 "no answer" --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private
+
 finish

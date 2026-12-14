@@ -156,7 +156,7 @@ with the target unchanged.
 
 ### Tests for User Story 2 (write first, see them fail)
 
-- [ ] T011 [US2] In `tools/import/tests/import_test.sh`, add the scan cases:
+- [X] T011 [US2] In `tools/import/tests/import_test.sh`, add the scan cases:
   - **finding**: exit 1, the file path and rule printed, the secret value not printed, and the
     target unchanged;
   - **history only**: a secret in an earlier source commit but not in the chosen one does not stop
@@ -166,7 +166,7 @@ with the target unchanged.
     `--ignore-gitleaks-allow`, `--max-archive-depth`, `--redact` and a JSON report;
   - **source configuration ignored**: a `.gitleaks.toml` and a `.gitleaksignore` in the source
     change nothing
-- [ ] T012 [US2] In `tools/import/tests/import_test.sh`, add the review cases:
+- [X] T012 [US2] In `tools/import/tests/import_test.sh`, add the review cases:
   - **markers**: each marker of contracts/import-cli.md appears on a matching file (`binary`,
     `large` above 1 MiB, `credentials?`, `personal-data?`, `inert-here`, `agent-instructions`);
   - **missing README or LICENSE**: a warning, and the licence warning mentions the root MIT
@@ -177,7 +177,7 @@ with the target unchanged.
 
 ### Implementation for User Story 2
 
-- [ ] T013 [US2] In `tools/import/import.sh`, replace the step 6 stub, per research.md R2 and
+- [X] T013 [US2] In `tools/import/import.sh`, replace the step 6 stub, per research.md R2 and
   contracts/import-cli.md:
   - write the `useDefault` config file and the empty ignore directory into the temporary directory;
   - run `gitleaks dir` on the staging directory with the hardened flags;
