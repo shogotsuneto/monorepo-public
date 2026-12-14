@@ -226,12 +226,12 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T018 [P] Update `README.md` "Importing a project": `[--rules <file>]` in the command, the rule
+- [X] T018 [P] Update `README.md` "Importing a project": `[--rules <file>]` in the command, the rule
   file in brief with a pointer to specs/007-import-replacement/contracts/import-cli.md, the finding
   bullet (replace or exclude in the copy; drop "remove the material in the source" and "always
   matches one source commit"), submodules and LFS pointers left out and recorded, the `ORIGIN` bullet
   naming the three keys (FR-014)
-- [ ] T019 [P] Update `AGENTS.md` "Decisions and how to find them": a line in a file listed as
+- [X] T019 [P] Update `AGENTS.md` "Decisions and how to find them": a line in a file listed as
   `replaced` or `renamed` in `ORIGIN` continues in the source at the recorded commit, where it may
   differ by the replaced strings or name; an `excluded` file is not here (FR-014)
 - [ ] T020 Run `tools/import/tests/portability_test.sh` through `bazel test //tools/import/...`
