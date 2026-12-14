@@ -234,7 +234,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 - [X] T019 [P] Update `AGENTS.md` "Decisions and how to find them": a line in a file listed as
   `replaced` or `renamed` in `ORIGIN` continues in the source at the recorded commit, where it may
   differ by the replaced strings or name; an `excluded` file is not here (FR-014)
-- [ ] T020 Run `tools/import/tests/portability_test.sh` through `bazel test //tools/import/...`
+- [X] T020 Run `tools/import/tests/portability_test.sh` through `bazel test //tools/import/...`
   and fix any bash 4 or GNU-only construct the changes introduced
 - [ ] T021 Run `bazel test //...` and `bazel build --config=lint //...`; confirm tasks.md matches
   what was implemented

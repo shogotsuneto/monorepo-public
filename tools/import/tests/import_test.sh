@@ -801,6 +801,16 @@ assert_contains "$(git log -1 --format=%B)" "2 file(s) replaced, 2 renamed, 0 ex
 bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
 assert_no_leak hidden-corp
 
+begin_case "Names: a value with & and a backslash is written literally, in paths and contents"
+make_source
+add_to_source "docs/odd-name.txt" "odd-name here"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}odd-name${T}a&b\\c"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat 'projects/demo/docs/a&b\c.txt')" 'a&b\c here' "literal value"
+assert_no_leak odd-name
+
 begin_case "Names: colliding rewritten paths get ~2 and ~3 in source order, before the extension"
 make_source
 add_to_source x/one-name.png "1" x/two-name.png "2" x/zed-name.png "3"

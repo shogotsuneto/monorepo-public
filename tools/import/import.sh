@@ -271,19 +271,29 @@ valid_path() {
   case "/$1/" in //* | *//* | */./* | */../*) return 1 ;; esac
 }
 
-# rewrite TEXT [path]: sets rw to TEXT with the replace rules applied in file order (bash pattern
-# substitution with the string quoted, so it is matched literally: research.md R4), rw_n to the
+# rewrite TEXT [path]: sets rw to TEXT with the replace rules applied in file order, rw_n to the
 # number of rules that changed it, and counts each rule's hits. With "path", rw_bad is set to the
-# number of the first rule after which rw is not a valid relative path.
+# number of the first rule after which rw is not a valid relative path. The string is matched
+# literally (quoted in the pattern: research.md R4) and the text is rebuilt from the parts around
+# each occurrence: the replacement part of ${var//pat/rep} treats quotes, "&" and backslashes
+# differently across bash versions.
 rewrite() {
-  local k=0
+  local k=0 s v out
   rw=$1
   rw_n=0
   rw_bad=""
   while [ "$k" -lt "$rep_n" ]; do
     case "$rw" in
       *"${rep_str[$k]}"*)
-        rw=${rw//"${rep_str[$k]}"/"${rep_val[$k]}"}
+        s=${rep_str[$k]}
+        v=${rep_val[$k]}
+        out=""
+        while :; do
+          case "$rw" in *"$s"*) ;; *) break ;; esac
+          out=$out${rw%%"$s"*}$v
+          rw=${rw#*"$s"}
+        done
+        rw=$out$rw
         rep_hits[$k]=$((rep_hits[$k] + 1))
         rw_n=$((rw_n + 1))
         if [ "${2:-}" = path ] && [ -z "$rw_bad" ] && ! valid_path "$rw"; then rw_bad=${rep_line[$k]}; fi
@@ -309,7 +319,12 @@ while IFS= read -r -d '' entry; do
   path=${rest#*$'\t'}
   rewrite "$path" path
   case "$path" in
-    *$'\n'*) die "a path in commit $commit contains a newline, which the record cannot hold: ${rw//$'\n'/\\n}" ;;
+    *$'\n'*)
+      # Shown with the rules applied and each newline as \n (awk: portable, unlike a backslash in
+      # bash's pattern substitution); the trailing "." keeps a final newline through $( )
+      shown=$(printf '%s.' "$rw" | awk 'NR > 1 { printf "\\n" } { printf "%s", $0 }')
+      die "a path in commit $commit contains a newline, which the record cannot hold: ${shown%.}"
+      ;;
   esac
   [ -z "$rw_bad" ] || die "rule $rw_bad: a rewritten path is not a valid relative path (empty, '.' or '..' component, or leading '/')"
   new=$rw
