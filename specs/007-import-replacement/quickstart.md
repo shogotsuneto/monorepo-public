@@ -12,33 +12,34 @@ refusal cases that now assert exclusion.
 
 ## Manual, with the real gitleaks (host)
 
-In a scratch directory, never inside the repository:
+One command, pasted into a terminal on the host at the root of a checkout of the branch under
+review, after `mise install` (gitleaks at the pinned version; git 2.32 or later):
 
-1. Make a throwaway source with:
-   - `README.md` containing the made-up location `https://git.example.invalid/someone/demo`;
-   - `deploy/someone-demo.yaml`, and a line in `README.md` that refers to it by that path;
-   - `config.toml` holding a token gitleaks' default rules report (for example a generic API key);
-   - `assets/photo.jpg` (any binary) and a submodule `vendor/lib`.
-2. Make a throwaway target: a clone of this repository on a branch `feature/900-demo-import`, with a
-   spec directory for it (number 900, slug `demo-import`) holding one placeholder file, committed.
-3. Run without rules: the import stops on the finding; the submodule is listed as left out.
-4. Write `rules.tsv` next to the source (outside the target), with TABs between fields:
+```sh
+tools/import/host_check.sh
+```
 
-   ```text
-   replace	https://git.example.invalid/someone/demo	https://example.invalid/demo
-   replace	someone-demo	demo
-   replace	<the token>	REDACTED
-   exclude	assets/photo.jpg
-   ```
+It builds a throwaway source and a throwaway target (a clone of the checkout) in a temporary
+directory, runs `tools/import/import.sh` twice with the real gitleaks, prints one `ok` or `FAIL`
+line per check, and deletes the directory (`KEEP=1 tools/import/host_check.sh` keeps it). Nothing
+in the checkout changes and nothing is pushed. Expected last line: `All checks passed.`
 
-5. Run with `--rules /path/to/rules.tsv --visibility private`:
+What it checks (see the script for the exact assertions):
+
+1. The source holds `README.md` with a made-up location and a reference to
+   `deploy/someone-demo.yaml`, that file, `config.toml` with a random token that gitleaks' default
+   rules report, a binary `assets/photo.jpg` and a submodule `vendor/lib`.
+2. Without rules, the import stops on the finding, does not print the token, and leaves the target
+   unchanged.
+3. With a rule file outside the target (three replace rules and `exclude assets/photo.jpg`):
    - the file list shows `README.md [replaced 2]`, `deploy/demo.yaml [renamed]`,
-     `config.toml [replaced 1]`, no `names-source` marker;
+     `config.toml [replaced 1]`, and no `names-source` marker;
    - "Left out" lists `assets/photo.jpg (exclude rule 4)` and `vendor/lib (submodule)`;
    - the finding in `config.toml` is listed as removed by the rules;
-   - after `yes`: `ORIGIN` has `replaced: README.md`, `replaced: config.toml`,
-     `renamed: deploy/demo.yaml`, `excluded: assets/photo.jpg`, `excluded: vendor/lib`;
-   - `git grep -n -e git.example.invalid -e someone -e '<the token>' HEAD` finds nothing, and
-     neither does `git log -1 --name-only`;
-   - `tools/repo/check_projects.sh .` reports OK.
-6. Delete the scratch directories.
+   - `ORIGIN` lists `replaced: README.md`, `replaced: config.toml`, `renamed: deploy/demo.yaml`,
+     `excluded: assets/photo.jpg`, `excluded: vendor/lib`, and the message says the copy differs;
+   - neither the import commit's changes, its message and paths, nor the output contain the
+     location, the token or the source's directory name;
+   - `tools/repo/check_projects.sh` passes on the target.
+
+Report the output in the pull request.

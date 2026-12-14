@@ -5,8 +5,8 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 # source commit into projects/<name>/. It runs on the host, so it is not a build step; these tests
 # define and check its behaviour on throwaway repositories, with a fake gitleaks (research.md R7).
 # The run with the real gitleaks is manual: specs/005-import-procedure/quickstart.md.
-# Replacement and exclusion on the import side (--rules): specs/007-import-replacement; its manual
-# check is in that spec's quickstart.md.
+# Replacement and exclusion on the import side (--rules): specs/007-import-replacement. Its manual
+# check with the real gitleaks is host_check.sh, run on the host (that spec's quickstart.md).
 
 sh_library(
     name = "test_lib",
@@ -29,6 +29,9 @@ sh_test(
     name = "portability_test",
     size = "small",
     srcs = ["tests/portability_test.sh"],
-    data = ["import.sh"] + glob(["tests/*.sh"]),
+    data = [
+        "host_check.sh",
+        "import.sh",
+    ] + glob(["tests/*.sh"]),
     deps = [":test_lib"],
 )
