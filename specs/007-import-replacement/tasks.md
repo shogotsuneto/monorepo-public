@@ -139,7 +139,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Tests first
 
-- [ ] T011 [US3] Change the four 005 refusal cases in `tools/import/tests/import_test.sh` ("A submodule
+- [X] T011 [US3] Change the four 005 refusal cases in `tools/import/tests/import_test.sh` ("A submodule
   at the commit is refused, listed", "A Git LFS pointer at the commit is refused, listed", the two
   escaping-symlink cases, "A top-level ORIGIN in the source is refused") to assert exclusion: the
   import continues, the entry is absent, "Left out" lists it with its reason, `ORIGIN` lists it as
@@ -150,7 +150,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Implementation
 
-- [ ] T012 [US3] In `tools/import/import.sh`, steps 4–5: turn the refusals for submodules, LFS
+- [X] T012 [US3] In `tools/import/import.sh`, steps 4–5: turn the refusals for submodules, LFS
   pointers, escaping symlinks and a top-level `ORIGIN` into exclusions with reasons; apply exclude
   rules on source paths, to any entry that is not a directory; refuse a missing or directory
   exclude path and an empty result; print the

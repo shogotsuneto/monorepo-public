@@ -153,43 +153,63 @@ make_source
 make_target
 refuse_case 1 "commit" --source "$SRC" --commit no-such-rev --name demo --visibility private --reviewed
 
-begin_case "A submodule at the commit is refused, listed"
-make_source
-sub="$CASE_DIR/sub"
-git init -q --object-format=sha1 "$sub"
-git -C "$sub" commit -q --allow-empty -m sub
-git -C "$SRC" -c protocol.file.allow=always submodule --quiet add "$sub" vendored
-git -C "$SRC" commit -q -m "add submodule"
-SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
-make_target
-refuse_case 1 "vendored" $(private_args)
-assert_contains "$ERR" "submodule"
+# Left-out entries (specs/007-import-replacement: these were refusals in 005). Checks that the
+# import succeeded without PATH in the copy, that the summary lists it with REASON under
+# "Left out", and that ORIGIN records it: assert_left_out PATH REASON
+assert_left_out() {
+  assert_eq "$CODE" 0 "exit code ($ERR)"
+  { [ ! -e "$TARGET/projects/demo/$1" ] && [ ! -L "$TARGET/projects/demo/$1" ]; } || fail "$1 copied"
+  assert_contains "$ERR" "Left out (not copied):" "Left out block"
+  assert_contains "$ERR" "  $1  ($2)" "Left out entry"
+  grep -qxF -- "excluded: $1" "$TARGET/projects/demo/ORIGIN" || fail "ORIGIN lacks 'excluded: $1': $(cat "$TARGET/projects/demo/ORIGIN")"
+  bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+}
 
-begin_case "A Git LFS pointer at the commit is refused, listed"
+# Adds a submodule at PATH to the source and commits it
+add_submodule() {
+  local sub="$CASE_DIR/sub"
+  git init -q --object-format=sha1 "$sub"
+  git -C "$sub" commit -q --allow-empty -m sub
+  git -C "$SRC" -c protocol.file.allow=always submodule --quiet add "$sub" "$1"
+  git -C "$SRC" commit -q -m "add submodule"
+  SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+}
+
+begin_case "A submodule at the commit is left out, listed and recorded"
+make_source
+add_submodule vendored
+make_target
+run_import $(private_args)
+assert_left_out vendored "submodule"
+assert_contains "$(git log -1 --format=%B)" "0 file(s) replaced, 0 renamed, 1 excluded" "message"
+
+begin_case "A Git LFS pointer at the commit is left out, listed and recorded"
 make_source
 add_to_source assets/big.bin "version https://git-lfs.github.com/spec/v1
 oid sha256:0000000000000000000000000000000000000000000000000000000000000000
 size 12345"
 make_target
-refuse_case 1 "assets/big.bin" $(private_args)
-assert_contains "$ERR" "LFS"
+run_import $(private_args)
+assert_left_out assets/big.bin "Git LFS pointer"
 
-begin_case "A symlink to an absolute path is refused"
+begin_case "A symlink to an absolute path is left out"
 make_source
 ln -s /etc/passwd "$SRC/abs"
 git -C "$SRC" add abs && git -C "$SRC" commit -q -m abs
 SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
 make_target
-refuse_case 1 "abs" $(private_args)
+run_import $(private_args)
+assert_left_out abs "symlink pointing outside the project"
 
-begin_case "A symlink that leaves the project with .. is refused"
+begin_case "A symlink that leaves the project with .. is left out"
 make_source
 mkdir -p "$SRC/d"
 ln -s ../../outside "$SRC/d/up"
 git -C "$SRC" add d/up && git -C "$SRC" commit -q -m up
 SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
 make_target
-refuse_case 1 "d/up" $(private_args)
+run_import $(private_args)
+assert_left_out d/up "symlink pointing outside the project"
 
 begin_case "A symlink with .. that stays inside the project is copied"
 make_source
@@ -202,11 +222,17 @@ run_import $(private_args)
 assert_eq "$CODE" 0 "exit code ($ERR)"
 [ -L "$TARGET/projects/demo/d/ok" ] || fail "symlink not copied"
 
-begin_case "A top-level ORIGIN in the source is refused (it would be overwritten)"
+begin_case "A top-level ORIGIN in the source is left out and recorded under a free name"
 make_source
-add_to_source ORIGIN "something"
+add_to_source ORIGIN "something" sub/ORIGIN "kept"
 make_target
-refuse_case 1 "ORIGIN" $(private_args)
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "  ORIGIN~2  (top-level ORIGIN, which the origin record would overwrite)" "Left out entry"
+grep -qxF "excluded: ORIGIN~2" projects/demo/ORIGIN || fail "ORIGIN record: $(cat projects/demo/ORIGIN)"
+assert_eq "$(cat projects/demo/sub/ORIGIN)" "kept" "a nested ORIGIN is copied"
+assert_not_contains "$(cat projects/demo/ORIGIN)" "something" "the source's ORIGIN"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
 
 begin_case "A public source given as a bare path is refused"
 make_source
@@ -696,5 +722,57 @@ run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_eq "$CODE" 0 "exit code ($ERR)"
 assert_eq "$(grep -c '^dir ' "$CASE_DIR/gitleaks.log")" 1 "one scan"
 assert_not_contains "$ERR" "Scan findings in the unchanged copy" "no pre-scan listing"
+
+# --- User Story 3: leave out what cannot be published -------------------------------------------
+
+begin_case "Exclude: a rule leaves a file out; listed with its rule, recorded, in the message"
+make_source
+add_to_source assets/team-photo.jpg "a face"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# people" "exclude${T}assets/team-photo.jpg"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_left_out assets/team-photo.jpg "exclude rule 2"
+assert_contains "$(git log -1 --format=%B)" "0 file(s) replaced, 0 renamed, 1 excluded, listed in ORIGIN." "message"
+assert_contains "$ERR" "Differences from the source commit: 0 replaced, 0 renamed, 1 excluded; listed in ORIGIN." "summary"
+
+begin_case "Exclude: a symlink and a submodule can be named"
+make_source
+add_submodule vendored
+make_target
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}link" "exclude${T}vendored"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_left_out link "exclude rule 1"
+assert_left_out vendored "exclude rule 2"
+
+begin_case "Exclude: a path that is not in the commit, or is a directory, is refused by number"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}a.txt" "exclude${T}no/such-file"
+refuse_case 1 "rule 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_not_contains "$ERR" "such-file" "the path printed"
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}dir/nested"
+refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "directory" "reason"
+
+begin_case "Exclude: leaving out every file is refused"
+SRC="$CASE_DIR/src"
+git init -q --object-format=sha1 "$SRC"
+echo only > "$SRC/only.txt"
+git -C "$SRC" add -A && git -C "$SRC" commit -q -m only
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}only.txt"
+refuse_case 1 "no file" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+begin_case "Exclude: a scan finding in a left-out file is listed as removed"
+make_source
+add_to_source secrets/token.txt "FAKE-SECRET-abc"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}secrets/token.txt"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_left_out secrets/token.txt "exclude rule 1"
+assert_contains "$ERR" "Scan findings in the unchanged copy, removed by the rules:
+  secrets/token.txt:1 fake-rule" "pre-scan listing"
+assert_no_leak FAKE-SECRET
 
 finish

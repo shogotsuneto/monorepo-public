@@ -265,57 +265,179 @@ if [ "$rules_given" = 1 ]; then
 fi
 
 lfs_prefix='version https://git-lfs.github.com/spec/'
-submodules=""
-lfs=""
-escaping=""
-mkdir -p "$stage"
-: > "$tmp/files"
+
+# Each entry of the commit is copied or left out (specs/007-import-replacement research.md R2).
+# Per entry i: e_src (path in the commit), e_mode, e_oid, e_new (path with the rules applied),
+# e_tgt (symlink target), e_why (why it is left out; empty when copied), e_name (its name in the
+# copy or, when left out, in the record).
+n_e=0
 while IFS= read -r -d '' entry; do
   mode=${entry%% *}
   rest=${entry#* }
   rest=${rest#* }
   oid=${rest%%$'\t'*}
   path=${rest#*$'\t'}
+  why=""
+  target=""
+  j=0
+  while [ "$j" -lt "$exc_n" ]; do
+    if [ "${exc_path[$j]}" = "$path" ]; then
+      why="exclude rule ${exc_line[$j]}"
+      exc_hit[$j]=1
+      break
+    fi
+    j=$((j + 1))
+  done
   case "$mode" in
-    160000)
-      submodules="$submodules  $path"$'\n'
-      continue
-      ;;
+    160000) [ -n "$why" ] || why="submodule" ;;
     120000)
       target=$(src_git cat-file blob "$oid")
-      if link_escapes "$path" "$target"; then
-        escaping="$escaping  $path -> $target"$'\n'
-        continue
-      fi
-      mkdir -p "$stage/$(dirname "$path")"
-      ln -s "$target" "$stage/$path"
+      [ -n "$why" ] || ! link_escapes "$path" "$target" || why="symlink pointing outside the project"
       ;;
     100644 | 100755 | 100664)
-      if [ "$(src_git cat-file -s "$oid")" -le 1024 ] \
+      if [ -z "$why" ] && [ "$(src_git cat-file -s "$oid")" -le 1024 ] \
         && [ "$(src_git cat-file blob "$oid" | head -c ${#lfs_prefix})" = "$lfs_prefix" ]; then
-        lfs="$lfs  $path"$'\n'
-        continue
+        why="Git LFS pointer"
       fi
-      mkdir -p "$stage/$(dirname "$path")"
-      src_git cat-file blob "$oid" > "$stage/$path"
-      [ "$mode" != 100755 ] || chmod +x "$stage/$path"
+      [ -n "$why" ] || [ "$path" != ORIGIN ] || why="top-level ORIGIN, which the origin record would overwrite"
       ;;
-    *) die "unexpected tree entry mode $mode for $path" ;;
+    *) [ -n "$why" ] || die "unexpected tree entry mode $mode for $path" ;;
   esac
-  printf '%s\n' "$path" >> "$tmp/files"
+  e_src[$n_e]=$path
+  e_mode[$n_e]=$mode
+  e_oid[$n_e]=$oid
+  e_new[$n_e]=$path
+  e_tgt[$n_e]=$target
+  e_why[$n_e]=$why
+  e_name[$n_e]=""
+  n_e=$((n_e + 1))
 done < <(src_git ls-tree -r -z --full-tree "$commit")
 
-problems=""
-[ -z "$submodules" ] || problems="${problems}submodules (their content is not part of the commit; bring them in through the project's import spec):"$'\n'"$submodules"
-[ -z "$lfs" ] || problems="${problems}Git LFS pointer files (the commit holds pointers, not the content):"$'\n'"$lfs"
-[ -z "$escaping" ] || problems="${problems}symlinks pointing outside $dest/:"$'\n'"$escaping"
-if [ -e "$stage/ORIGIN" ] || [ -L "$stage/ORIGIN" ]; then
-  problems="${problems}a top-level ORIGIN file, which the origin record would overwrite"$'\n'
-fi
-[ -z "$problems" ] || die "cannot import commit $commit:"$'\n'"$problems"
+# Every exclude rule names an entry of the commit that is not a directory
+j=0
+while [ "$j" -lt "$exc_n" ]; do
+  if [ "${exc_hit[$j]}" = 0 ]; then
+    i=0
+    while [ "$i" -lt "$n_e" ]; do
+      case "${e_src[$i]}" in
+        "${exc_path[$j]}/"*) die "rule ${exc_line[$j]}: the exclude path is a directory of commit $commit; name the entries in it" ;;
+      esac
+      i=$((i + 1))
+    done
+    die "rule ${exc_line[$j]}: the exclude path is not an entry of commit $commit"
+  fi
+  j=$((j + 1))
+done
 
-# A source path as the summary shows it: with the rules applied
-shown_path() { printf '%s' "$1"; }
+# Names (research.md R2, "Taken names"). The copied entries under their unchanged path claim it,
+# and so does ORIGIN; then each rewritten path, then each left-out entry's recorded path, in the
+# commit's order, takes the lowest free suffix ~N (N >= 2) before the extension when its own is
+# taken. No name is derived from a replaced string.
+add_suffix() { # PATH N: x/example.png 2 -> x/example~2.png; .env -> .env~2; a.tar.gz -> a.tar~2.gz
+  local dir="" base=$1 lead stem ext=""
+  case "$1" in */*) dir=${1%/*}/; base=${1##*/} ;; esac
+  stem=${base#.}
+  lead=${base%"$stem"}
+  case "$stem" in *.*) ext=.${stem##*.}; stem=${stem%.*} ;; esac
+  printf '%s' "$dir$lead$stem~$2$ext"
+}
+# Succeeds if PATH is a claimed file name or a directory of the copy
+claimed_file_or_dir() {
+  P=$1 awk 'BEGIN { p = ENVIRON["P"]; d = p "/"; l = length(d) }
+    $0 == p || substr($0, 1, l) == d { f = 1; exit } END { exit !f }' "$tmp/claimed"
+}
+taken() { # copied|excluded PATH
+  claimed_file_or_dir "$2" && return 0
+  [ "$1" = excluded ] && grep -qxF -- "$2" "$tmp/claimed-excluded"
+}
+free_name() { # copied|excluded PATH: prints the name PATH gets
+  local kind=$1 p=$2 prefix rest conflict n
+  while :; do
+    # A copied file cannot go under a name that is a copied file: suffix that component
+    conflict=""
+    if [ "$kind" = copied ]; then
+      prefix=""
+      rest=$p
+      while :; do
+        case "$rest" in */*) ;; *) break ;; esac
+        prefix=${prefix:+$prefix/}${rest%%/*}
+        rest=${rest#*/}
+        if grep -qxF -- "$prefix" "$tmp/claimed"; then conflict=$prefix; break; fi
+      done
+    fi
+    if [ -n "$conflict" ]; then
+      n=2
+      while grep -qxF -- "$(add_suffix "$conflict" "$n")" "$tmp/claimed"; do n=$((n + 1)); done
+      p=$(add_suffix "$conflict" "$n")${p#"$conflict"}
+      continue
+    fi
+    if taken "$kind" "$p"; then
+      n=2
+      while taken "$kind" "$(add_suffix "$p" "$n")"; do n=$((n + 1)); done
+      p=$(add_suffix "$p" "$n")
+    fi
+    printf '%s' "$p"
+    return
+  done
+}
+echo ORIGIN > "$tmp/claimed"
+: > "$tmp/claimed-excluded"
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  if [ -z "${e_why[$i]}" ] && [ "${e_new[$i]}" = "${e_src[$i]}" ]; then
+    e_name[$i]=${e_src[$i]}
+    printf '%s\n' "${e_src[$i]}" >> "$tmp/claimed"
+  fi
+  i=$((i + 1))
+done
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  if [ -z "${e_why[$i]}" ] && [ "${e_new[$i]}" != "${e_src[$i]}" ]; then
+    e_name[$i]=$(free_name copied "${e_new[$i]}")
+    printf '%s\n' "${e_name[$i]}" >> "$tmp/claimed"
+  fi
+  i=$((i + 1))
+done
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  if [ -n "${e_why[$i]}" ]; then
+    e_name[$i]=$(free_name excluded "${e_new[$i]}")
+    printf '%s\n' "${e_name[$i]}" >> "$tmp/claimed-excluded"
+    printf '%s\n' "${e_name[$i]}" >> "$tmp/diff-excluded"
+  fi
+  i=$((i + 1))
+done
+
+# Staging: the copied entries under their names
+mkdir -p "$stage"
+: > "$tmp/files"
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  if [ -z "${e_why[$i]}" ]; then
+    path=${e_name[$i]}
+    mkdir -p "$stage/$(dirname "$path")"
+    case "${e_mode[$i]}" in
+      120000) ln -s "${e_tgt[$i]}" "$stage/$path" ;;
+      *)
+        src_git cat-file blob "${e_oid[$i]}" > "$stage/$path"
+        [ "${e_mode[$i]}" != 100755 ] || chmod +x "$stage/$path"
+        ;;
+    esac
+    printf '%s\n' "$path" >> "$tmp/files"
+  fi
+  i=$((i + 1))
+done
+[ -s "$tmp/files" ] || die "no file is left to copy from commit $commit; nothing was imported"
+
+# A path of the commit as the summary shows it: its name in the copy or the record
+shown_path() {
+  local i=0
+  while [ "$i" -lt "$n_e" ]; do
+    if [ "${e_src[$i]}" = "$1" ]; then printf '%s' "${e_name[$i]}"; return; fi
+    i=$((i + 1))
+  done
+  printf '%s' "$1"
+}
 
 # Records a marker for a path of the copy, shown in the review list: mark PATH TEXT
 mark() { printf '%s\t%s\n' "$2" "$1" >> "$tmp/marks"; }
@@ -575,6 +697,15 @@ markers_of() {
   echo
   echo "Files to copy into $dest/ (size in bytes, markers in brackets):"
   sort "$tmp/files" | while IFS= read -r path; do markers_of "$path"; done
+  if [ -s "$tmp/diff-excluded" ]; then
+    echo
+    echo "Left out (not copied):"
+    i=0
+    while [ "$i" -lt "$n_e" ]; do
+      [ -z "${e_why[$i]}" ] || printf '  %s  (%s)\n' "${e_name[$i]}" "${e_why[$i]}"
+      i=$((i + 1))
+    done
+  fi
   if [ -n "$prescan" ]; then
     echo
     echo "Scan findings in the unchanged copy, removed by the rules:"
