@@ -102,8 +102,10 @@ out anyway counts as a match.
 
 - **Decision**: replacement in contents uses `perl` in byte mode with quoted literals (`\Q...\E`,
   slurp mode, no locale), reading the rules from a temporary copy of the replace rules rather than
-  from the command line. Paths and link targets are rewritten in bash (`${var//"$s"/"$v"}`, quoted,
-  so the string is literal). `perl` is checked at step 2, only when `--rules` holds a replace rule.
+  from the command line. Paths and link targets are rewritten in bash, rebuilt from the parts
+  around each occurrence (`${var%%"$s"*}`, `${var#*"$s"}`, the string quoted so it is literal); the
+  replacement part of `${var//pat/rep}` is avoided, because bash 3.2 and 5.2 treat quotes, `&` and
+  backslashes in it differently. `perl` is checked at step 2, only when `--rules` holds a replace rule.
 - **Rationale**: content replacement must be exact and binary-safe on text files with any line
   endings, including a missing final newline. `sed` has no fixed-string mode and differs between GNU
   and BSD; `awk` rewrites line endings. `perl` ships with macOS and with the Linux images used here

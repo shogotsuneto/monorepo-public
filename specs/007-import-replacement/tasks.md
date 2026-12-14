@@ -186,7 +186,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 ### Implementation
 
 - [X] T014 [US4] In `tools/import/import.sh`, the tree walk: rewrite each path and symlink target with
-  the replace rules in bash (quoted `${var//"$s"/"$v"}`), refuse an invalid rewritten path, assign
+  the replace rules in bash (quoted patterns, rebuilt around each occurrence: research R4), refuse an invalid rewritten path, assign
   free names in two passes with the `~N` suffix (research R2, "Taken names"; also for recorded
   excluded names), re-run `link_escapes` on rewritten targets, exclude binary files whose
   content contains a string (the `binary` test of `markers_of`), refuse paths with a newline, and
@@ -236,7 +236,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
   differ by the replaced strings or name; an `excluded` file is not here (FR-014)
 - [X] T020 Run `tools/import/tests/portability_test.sh` through `bazel test //tools/import/...`
   and fix any bash 4 or GNU-only construct the changes introduced
-- [ ] T021 Run `bazel test //...` and `bazel build --config=lint //...`; confirm tasks.md matches
+- [X] T021 Run `bazel test //...` and `bazel build --config=lint //...`; confirm tasks.md matches
   what was implemented
 - [ ] T022 Manual check on the host with the real gitleaks per quickstart.md "Manual" (by the
   maintainer; record the result in the pull request)
