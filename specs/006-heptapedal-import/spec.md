@@ -49,6 +49,11 @@ that the agent cannot read from the container are left open for `/speckit-clarif
   planned in the source before the freeze.
 - Q: What licence does heptapedal carry, and is one added before the import? → A: None is added.
   The root MIT licence applies until integration.
+- Q: Can a review concern such as the source's location be fixed in the copy instead of the source?
+  → A: Yes. The import procedure gains string replacement on the import side, usable for review
+  concerns and for secret-scan findings, in a separate spec (007) that amends constitution IV and the
+  procedure of 005. This import waits until that spec merges. FR-004, SC-002 and research R4 are
+  revised to use it once its design is approved; until then they describe the current procedure.
 
 ## User Scenarios & Testing *(mandatory)*
 

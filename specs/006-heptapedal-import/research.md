@@ -40,11 +40,15 @@ heptapedal's import, and what they imply.
 - **Consequence, stated for the reviewer**: README "License" says that the contents of this
   repository are under the MIT License unless a project's directory has its own `LICENSE`. From the
   push of the import commit, heptapedal's files are therefore published under MIT. This cannot be
-  narrowed for copies already taken. The approval of this plan includes this.
+  narrowed for copies already taken. The maintainer accepted this (2026-12-14).
 - **Third-party material**: files in the source that carry their own licence terms (fonts, images,
   vendored code) keep them; the root MIT does not relicense another author's work. The review step
   (quickstart step 4) checks for such files among the ones marked binary or large, and anything that
   may not be published is removed in the source (FR-004).
+- **Built artifacts**: a build may pull in material under other licences (dependencies, bundled
+  assets). The maintainer stated that heptapedal's built artifacts are not published, so this
+  pull request publishes source files only. Whether that holds for later releases is for the
+  integration spec.
 - **Constitution III** expects a licence in the project's directory. The integration spec adds one
   (or decides MIT by reference); until then the root licence covers the gap, which 005 allows.
 - **Alternatives considered**: adding a `LICENSE` in the source before import (options A/B in the
