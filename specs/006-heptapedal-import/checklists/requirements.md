@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,8 +31,7 @@
 
 ## Notes
 
-- Three [NEEDS CLARIFICATION] markers remain (FR-001 source and visibility, FR-002 commit, FR-005
-  licence). They are facts about the source repository that the agent cannot read from the
-  container, so they are left for the maintainer (`/speckit-clarify`), not guessed.
+- The three open points (FR-001 source and visibility, FR-002 commit, FR-005 licence) were
+  answered by the maintainer on 2026-12-14 (spec "Clarifications").
 - The spec names the repository's own tools (`bazel test`, `ORIGIN`, `.bazelignore`, the import
   procedure). For this change they are the subject matter, not implementation choices.
