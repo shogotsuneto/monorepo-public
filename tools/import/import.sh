@@ -314,6 +314,9 @@ if [ -e "$stage/ORIGIN" ] || [ -L "$stage/ORIGIN" ]; then
 fi
 [ -z "$problems" ] || die "cannot import commit $commit:"$'\n'"$problems"
 
+# A source path as the summary shows it: with the rules applied
+shown_path() { printf '%s' "$1"; }
+
 # Records a marker for a path of the copy, shown in the review list: mark PATH TEXT
 mark() { printf '%s\t%s\n' "$2" "$1" >> "$tmp/marks"; }
 : > "$tmp/marks"
@@ -458,32 +461,70 @@ fi
 
 # --- Step 6: scan and review ---------------------------------------------------------------------
 
-# The scan: the pinned gitleaks over the staged files. The source's own .gitleaks.toml,
+# The scan: the pinned gitleaks over a directory. The source's own .gitleaks.toml,
 # .gitleaksignore and gitleaks:allow comments are not honoured: they were written for the source,
-# not for what is published here (research.md R2).
+# not for what is published here (research.md R2). Sets scan to gitleaks' exit status.
 printf '# Only gitleaks defaults: a .gitleaks.toml copied from the source is not read.\n[extend]\nuseDefault = true\n' > "$tmp/gitleaks.toml"
 mkdir -p "$tmp/no-ignore"
-echo "$PROG: scanning $(wc -l < "$tmp/files" | tr -d ' ') files with gitleaks $pin" >&2
-set +e
-gitleaks dir --no-banner --log-level error \
-  --config "$tmp/gitleaks.toml" --gitleaks-ignore-path "$tmp/no-ignore" --ignore-gitleaks-allow \
-  --max-archive-depth 8 --redact --report-format json --report-path "$tmp/report.json" \
-  --exit-code 1 "$stage" >&2
-scan=$?
-set -e
-if [ "$scan" -ne 0 ]; then
-  # The report is gitleaks' JSON: one object per finding, one "Key": value per line. Print
-  # file:line rule for each; the secret and the match are never printed.
-  findings=$(awk -v stage="$stage/" '
+run_gitleaks() { # DIR REPORT
+  set +e
+  gitleaks dir --no-banner --log-level error \
+    --config "$tmp/gitleaks.toml" --gitleaks-ignore-path "$tmp/no-ignore" --ignore-gitleaks-allow \
+    --max-archive-depth 8 --redact --report-format json --report-path "$2" \
+    --exit-code 1 "$1" >&2
+  scan=$?
+  set -e
+}
+# The report is gitleaks' JSON: one object per finding, one "Key": value per line. Prints
+# path<TAB>line rule for each, the path relative to DIR; the secret and the match never.
+findings_of() { # REPORT DIR
+  awk -v dir="$2/" '
     /"RuleID":/ { v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v); rule = v }
     /"StartLine":/ { v = $0; sub(/^[^:]*: */, "", v); sub(/,? *$/, "", v); line = v }
     /"File":/ {
       v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v)
-      if (index(v, stage) == 1) v = substr(v, length(stage) + 1)
-      print "  " v ":" line " " rule
-    }' "$tmp/report.json" 2> /dev/null || true)
+      if (index(v, dir) == 1) v = substr(v, length(dir) + 1)
+      print v "\t" line " " rule
+    }' "$1" 2> /dev/null || true
+}
+
+# When the copy differs, the unchanged copy (every regular file of the commit at its source path,
+# left-out files included) is scanned first, only to list the findings the rules removed
+# (specs/007-import-replacement research.md R3 step 4, R7). Its paths are shown as published.
+prescan=""
+if [ "$differs" = 1 ]; then
+  mkdir -p "$tmp/unchanged"
+  while IFS= read -r -d '' entry; do
+    mode=${entry%% *}
+    rest=${entry#* }
+    rest=${rest#* }
+    oid=${rest%%$'\t'*}
+    path=${rest#*$'\t'}
+    case "$mode" in
+      100644 | 100755 | 100664)
+        mkdir -p "$tmp/unchanged/$(dirname "$path")"
+        src_git cat-file blob "$oid" > "$tmp/unchanged/$path"
+        ;;
+    esac
+  done < <(src_git ls-tree -r -z --full-tree "$commit")
+  echo "$PROG: scanning the unchanged copy with gitleaks $pin" >&2
+  run_gitleaks "$tmp/unchanged" "$tmp/unchanged-report.json"
+  if [ "$scan" -ne 0 ]; then
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      prescan="$prescan  $(shown_path "${f%$'\t'*}"):${f##*$'\t'}"$'\n'
+    done <<< "$(findings_of "$tmp/unchanged-report.json" "$tmp/unchanged")"
+  fi
+fi
+
+echo "$PROG: scanning $(wc -l < "$tmp/files" | tr -d ' ') files with gitleaks $pin" >&2
+run_gitleaks "$stage" "$tmp/report.json"
+if [ "$scan" -ne 0 ]; then
+  findings=$(findings_of "$tmp/report.json" "$stage" | while IFS= read -r f; do
+    printf '  %s:%s\n' "${f%$'\t'*}" "${f##*$'\t'}"
+  done)
   [ -n "$findings" ] || die "gitleaks failed (exit $scan) without a report; nothing was imported"
-  die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Remove them in the source, commit there, and import that commit."
+  die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Replace or exclude them with --rules, or remove them in the source and import that commit."
 fi
 
 # The review: every file with its size and the markers of contracts/import-cli.md.
@@ -534,6 +575,11 @@ markers_of() {
   echo
   echo "Files to copy into $dest/ (size in bytes, markers in brackets):"
   sort "$tmp/files" | while IFS= read -r path; do markers_of "$path"; done
+  if [ -n "$prescan" ]; then
+    echo
+    echo "Scan findings in the unchanged copy, removed by the rules:"
+    printf '%s' "$prescan"
+  fi
   echo
   ls "$stage" | grep -qiE '^readme' \
     || echo "warning: no README at the top level (constitution III expects one)"

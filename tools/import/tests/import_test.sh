@@ -661,4 +661,40 @@ IMPORT_STDIN=$'no\n' refuse_case 1 "declined" --source "$SRC" --commit "$SRC_NEW
   --visibility private --rules "$CASE_DIR/rules.tsv"
 assert_no_leak private-text
 
+# --- User Story 2: replace a secret-scan finding in the copy -------------------------------------
+
+begin_case "Secret: a rule replacing it lets the import continue; the removed finding is listed"
+make_source
+add_to_source config/settings.ini "key = FAKE-SECRET-1234"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}FAKE-SECRET-1234${T}replace-me"
+IMPORT_STDIN=$'yes\n' run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private \
+  --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/config/settings.ini)" "key = replace-me" "replaced"
+assert_contains "$ERR" "Scan findings in the unchanged copy, removed by the rules:
+  config/settings.ini:1 fake-rule" "pre-scan listing"
+assert_eq "$(grep -c '^dir ' "$CASE_DIR/gitleaks.log")" 2 "gitleaks runs on the unchanged copy and the result"
+assert_not_contains "$ERR" "rotat" "rotation asked about"
+assert_not_contains "$ERR" "revok" "revocation asked about"
+assert_no_leak FAKE-SECRET
+
+begin_case "Secret: a rule removing only part of it still stops the import"
+make_source
+add_to_source config/settings.ini "key = FAKE-SECRET-1234"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}1234${T}abcd"
+refuse_case 1 "config/settings.ini" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "gitleaks found possible secrets" "the result's scan decides"
+assert_not_contains "$ERR" "FAKE-SECRET" "secret printed"
+
+begin_case "Secret: gitleaks runs once when the copy does not differ"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# nothing to change"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(grep -c '^dir ' "$CASE_DIR/gitleaks.log")" 1 "one scan"
+assert_not_contains "$ERR" "Scan findings in the unchanged copy" "no pre-scan listing"
+
 finish

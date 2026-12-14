@@ -112,7 +112,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Tests first
 
-- [ ] T009 [US2] Add cases to `tools/import/tests/import_test.sh` with the fake gitleaks
+- [X] T009 [US2] Add cases to `tools/import/tests/import_test.sh` with the fake gitleaks
   (`FAKE-SECRET`): without rules the import stops; with a rule replacing the secret it continues, the
   summary lists `file:line rule` under "Scan findings in the unchanged copy, removed by the rules",
   and the result's scan is clean; a rule removing only part of the secret still stops the import;
@@ -121,7 +121,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Implementation
 
-- [ ] T010 [US2] In `tools/import/import.sh`: when the copy differs from the source, stage the
+- [X] T010 [US2] In `tools/import/import.sh`: when the copy differs from the source, stage the
   unchanged copy separately (including entries later excluded that are files), scan it with the same
   hardened flags, and keep only `file:line rule` lines with paths mapped through the rules (research
   R3 step 4, R7); print them in the summary; the decisive scan stays the one on the result. T009
