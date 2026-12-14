@@ -209,7 +209,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
   empty value, a value repeated within its key, `replaced:`/`renamed:` naming `ORIGIN` or a missing
   path, and `excluded:` naming an existing path each fail, naming the project; `source`, `commit`,
   `imported`, `history` still may not repeat. See them fail
-- [ ] T016 [P] [US5] Add a case to `tools/import/tests/import_test.sh`: an import without `--rules`
+- [X] T016 [P] [US5] Add a case to `tools/import/tests/import_test.sh`: an import without `--rules`
   of a source 005 accepted produces the same `ORIGIN` (no new key), message and output as before
   (compare with the expected texts of the 005 contracts); the imported record passes
   `check_projects.sh`

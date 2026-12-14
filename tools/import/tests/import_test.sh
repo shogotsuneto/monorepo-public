@@ -914,4 +914,41 @@ SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
 make_target
 refuse_case 1 'new\nline.txt' $(private_args)
 
+# --- User Story 5: an import without rules is as before ------------------------------------------
+
+begin_case "Without --rules: the record, the message and the output are those of 005"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+imported=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd)
+assert_eq "$(cat projects/demo/ORIGIN)" "# Where this project came from. Written by tools/import/import.sh (specs/005-import-procedure).
+source: not recorded: private source
+commit: $SRC_NEW
+imported: $imported
+history: not readable here" "the whole ORIGIN"
+assert_eq "$(git log -1 --format=%B)" "Import demo from not recorded: private source at ${SRC_NEW:0:12}
+
+Files only: the tracked files of not recorded: private source
+at commit $SRC_NEW,
+copied by tools/import/import.sh (specs/005-import-procedure).
+The project's earlier history is not readable here.
+
+Source: not recorded: private source
+Source-Commit: $SRC_NEW" "the whole message"
+for text in "applying" "Left out" "Differences" "Scan findings in the unchanged" "[replaced" "renamed]"; do
+  assert_not_contains "$ERR" "$text" "new output without rules"
+done
+assert_eq "$(grep -c '^dir ' "$CASE_DIR/gitleaks.log")" 1 "one scan"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+
+begin_case "Rules: a replace string in a public source's URL is refused"
+make_source
+add_to_source x.txt "src"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}src${T}source"
+refuse_case 1 "rule 1" --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public \
+  --reviewed --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "source URL" "reason"
+
 finish
