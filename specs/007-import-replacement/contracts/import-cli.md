@@ -50,7 +50,8 @@ lowest free suffix `~N` before its extension (research R2, "Taken names").
 | a replace rule present and `perl` not found | the tool |
 | string shorter than 3 bytes, or value containing its own string | `rule N` |
 | replace rule matching nothing; exclude path not an entry of the commit, or a directory | `rule N` |
-| rewritten path invalid (empty component, `..`, leading `/`) | `rule N` |
+| rewritten path invalid (empty, `.` or `..` component, leading `/`) | `rule N` |
+| a replace string in the URL of a public source, which the record names | `rule N` |
 | a rule's string remaining in the result | `rule N`, the rewritten path |
 | no file left | — |
 | a path containing a newline | the path, newline shown as `\n` |
@@ -89,7 +90,7 @@ And before the prompt:
 Differences from the source commit: 3 replaced, 1 renamed, 3 excluded; listed in ORIGIN.
 ```
 
-When a rule's string equals the project name:
+When a rule's string occurs in the project name:
 
 ```text
 warning: rule N matches the project name, which appears throughout the copy and the record

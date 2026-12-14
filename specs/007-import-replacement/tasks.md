@@ -169,7 +169,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Tests first
 
-- [ ] T013 [US4] Add cases to `tools/import/tests/import_test.sh`: a path containing a rule's string
+- [X] T013 [US4] Add cases to `tools/import/tests/import_test.sh`: a path containing a rule's string
   is copied under the rewritten path, a reference to it in another text file rewritten too, listed
   `[renamed]` and recorded as `renamed:` by its new path; a file both renamed and replaced appears
   under both keys; two paths colliding after rules get `~2` for the later one in source path order
@@ -185,7 +185,7 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 ### Implementation
 
-- [ ] T014 [US4] In `tools/import/import.sh`, the tree walk: rewrite each path and symlink target with
+- [X] T014 [US4] In `tools/import/import.sh`, the tree walk: rewrite each path and symlink target with
   the replace rules in bash (quoted `${var//"$s"/"$v"}`), refuse an invalid rewritten path, assign
   free names in two passes with the `~N` suffix (research R2, "Taken names"; also for recorded
   excluded names), re-run `link_escapes` on rewritten targets, exclude binary files whose

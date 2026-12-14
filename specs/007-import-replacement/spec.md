@@ -264,8 +264,8 @@ replacements, renames and exclusions, and refuses an inconsistent one.
   target points outside the project MUST be left out. When a rewritten path, or the recorded path of
   an excluded entry, is already taken, it MUST get the lowest free numbered suffix `~N` (N ≥ 2)
   inserted before the extension of its last component (appended when there is none), decided in
-  source path order. Files copied under their unchanged path keep it, and the top-level `ORIGIN`
-  counts as taken. No hash or other value derived from an original string is used.
+  source path order (rewritten copied entries before excluded ones). Files copied under their
+  unchanged path keep it, and the top-level `ORIGIN` counts as taken. No hash or other value derived from an original string is used.
 - **FR-006**: The following MUST be left out instead of stopping the import (changing 005 FR-006):
   submodules, Git LFS pointer files, symlinks pointing outside the project, and a top-level `ORIGIN`
   in the source. Files named by exclude rules MUST be left out.

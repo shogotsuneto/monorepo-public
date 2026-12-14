@@ -49,10 +49,13 @@ out anyway counts as a match.
 - **Taken names** (maintainer's answer): a rewritten path, or the recorded path of an excluded
   entry, that is already taken gets the lowest free suffix `~N` (N ≥ 2) before the extension of its
   last component: `x/example.png` → `x/example~2.png`, `docs/notes` → `docs/notes~2`,
-  `.env` → `.env~2`, `a.tar.gz` → `a.tar~2.gz`. Names are assigned in two passes: first every entry
-  copied under its unchanged path claims it (and `ORIGIN` is claimed), then rewritten and excluded
-  entries claim theirs in source path order (byte order), a path also counting as taken when it is a
-  directory of the copy or has a copied file as a parent. The result is deterministic, and no name
+  `.env` → `.env~2`, `a.tar.gz` → `a.tar~2.gz`. Names are assigned in passes: first every entry
+  copied under its unchanged path claims it (and `ORIGIN` is claimed), then rewritten copied entries,
+  then excluded entries, each in source path order (byte order). A path also counts as taken when it
+  is a directory of the copy; for an excluded entry, when another excluded entry recorded it. When a
+  rewritten path would put a file under a name that is a copied file, that directory component gets
+  the suffix instead (`x` a file, `x/z.txt` → `x~2/z.txt`). Copied entries come before excluded ones
+  so that a record line never takes a name a file needs. The result is deterministic, and no name
   depends on an original string.
 - **Why not a hash**: the only distinguishing input is the original path, which contains the hidden
   string. A hash of it would let a reader confirm a guess (FR-011). A counter reveals nothing but

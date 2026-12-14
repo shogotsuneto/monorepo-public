@@ -266,10 +266,40 @@ fi
 
 lfs_prefix='version https://git-lfs.github.com/spec/'
 
+# A path is a valid relative path: not empty, no empty, "." or ".." component, no leading "/"
+valid_path() {
+  case "/$1/" in //* | *//* | */./* | */../*) return 1 ;; esac
+}
+
+# rewrite TEXT [path]: sets rw to TEXT with the replace rules applied in file order (bash pattern
+# substitution with the string quoted, so it is matched literally: research.md R4), rw_n to the
+# number of rules that changed it, and counts each rule's hits. With "path", rw_bad is set to the
+# number of the first rule after which rw is not a valid relative path.
+rewrite() {
+  local k=0
+  rw=$1
+  rw_n=0
+  rw_bad=""
+  while [ "$k" -lt "$rep_n" ]; do
+    case "$rw" in
+      *"${rep_str[$k]}"*)
+        rw=${rw//"${rep_str[$k]}"/"${rep_val[$k]}"}
+        rep_hits[$k]=$((rep_hits[$k] + 1))
+        rw_n=$((rw_n + 1))
+        if [ "${2:-}" = path ] && [ -z "$rw_bad" ] && ! valid_path "$rw"; then rw_bad=${rep_line[$k]}; fi
+        ;;
+    esac
+    k=$((k + 1))
+  done
+}
+
 # Each entry of the commit is copied or left out (specs/007-import-replacement research.md R2).
 # Per entry i: e_src (path in the commit), e_mode, e_oid, e_new (path with the rules applied),
-# e_tgt (symlink target), e_why (why it is left out; empty when copied), e_name (its name in the
-# copy or, when left out, in the record).
+# e_tgt (symlink target, rules applied), e_rep (replacements in the content or target),
+# e_why (why it is left out; empty when copied), e_name (its name in the copy or, when left out,
+# in the record).
+mkdir -p "$tmp/blobs"
+: > "$tmp/text-list"
 n_e=0
 while IFS= read -r -d '' entry; do
   mode=${entry%% *}
@@ -277,6 +307,13 @@ while IFS= read -r -d '' entry; do
   rest=${rest#* }
   oid=${rest%%$'\t'*}
   path=${rest#*$'\t'}
+  rewrite "$path" path
+  case "$path" in
+    *$'\n'*) die "a path in commit $commit contains a newline, which the record cannot hold: ${rw//$'\n'/\\n}" ;;
+  esac
+  [ -z "$rw_bad" ] || die "rule $rw_bad: a rewritten path is not a valid relative path (empty, '.' or '..' component, or leading '/')"
+  new=$rw
+  e_rep[$n_e]=0
   why=""
   target=""
   j=0
@@ -292,7 +329,16 @@ while IFS= read -r -d '' entry; do
     160000) [ -n "$why" ] || why="submodule" ;;
     120000)
       target=$(src_git cat-file blob "$oid")
-      [ -n "$why" ] || ! link_escapes "$path" "$target" || why="symlink pointing outside the project"
+      if [ -z "$why" ]; then
+        if link_escapes "$path" "$target"; then
+          why="symlink pointing outside the project"
+        else
+          rewrite "$target"
+          e_rep[$n_e]=$rw_n
+          target=$rw
+          ! link_escapes "$new" "$target" || why="symlink pointing outside the project"
+        fi
+      fi
       ;;
     100644 | 100755 | 100664)
       if [ -z "$why" ] && [ "$(src_git cat-file -s "$oid")" -le 1024 ] \
@@ -300,13 +346,17 @@ while IFS= read -r -d '' entry; do
         why="Git LFS pointer"
       fi
       [ -n "$why" ] || [ "$path" != ORIGIN ] || why="top-level ORIGIN, which the origin record would overwrite"
+      if [ -z "$why" ]; then
+        src_git cat-file blob "$oid" > "$tmp/blobs/$n_e"
+        printf '%s\0' "$n_e" >> "$tmp/text-list"
+      fi
       ;;
     *) [ -n "$why" ] || die "unexpected tree entry mode $mode for $path" ;;
   esac
   e_src[$n_e]=$path
   e_mode[$n_e]=$mode
   e_oid[$n_e]=$oid
-  e_new[$n_e]=$path
+  e_new[$n_e]=$new
   e_tgt[$n_e]=$target
   e_why[$n_e]=$why
   e_name[$n_e]=""
@@ -328,6 +378,90 @@ while [ "$j" -lt "$exc_n" ]; do
   fi
   j=$((j + 1))
 done
+
+# Replace rules in file contents (research.md R3, R4): perl, bytes, fixed strings, the rules in
+# file order, over the blobs of the files to copy. The strings are read from files, never from the
+# command line. For each file perl prints one NUL-terminated record "kind<TAB>number<TAB>entry":
+#   C count     the file was rewritten with count replacements
+#   R rule      after all rules, rule number <rule>'s string is still in the file
+#   B rule      a binary file holding rule number <rule>'s string: it is left out
+# and at the end "H<TAB>rule<TAB>count" with the occurrences of each rule, binary files included.
+remains=""
+if [ "$rep_n" -gt 0 ]; then
+  mkdir -p "$tmp/rules"
+  i=0
+  while [ "$i" -lt "$rep_n" ]; do
+    printf '%s' "${rep_str[$i]}" > "$tmp/rules/$((i + 1)).s"
+    printf '%s' "${rep_val[$i]}" > "$tmp/rules/$((i + 1)).v"
+    i=$((i + 1))
+  done
+  cat > "$tmp/replace.pl" <<'PERL'
+use strict;
+use warnings;
+my ($rules, $n, $base, $list) = @ARGV;
+sub slurp {
+  my ($f) = @_;
+  open(my $h, '<:raw', $f) or die "cannot read $f: $!\n";
+  local $/;
+  my $c = <$h>;
+  close $h;
+  return defined $c ? $c : '';
+}
+my (@s, @v, @hits);
+for my $i (1 .. $n) { push @s, slurp("$rules/$i.s"); push @v, slurp("$rules/$i.v"); push @hits, 0; }
+binmode STDOUT, ':raw';
+open(my $l, '<:raw', $list) or die "cannot read $list: $!\n";
+local $/ = "\0";
+FILE: while (my $id = <$l>) {
+  chomp $id;
+  my $c = slurp("$base/$id");
+  if (index(substr($c, 0, 8000), "\0") >= 0) {
+    my $first = 0;
+    for my $i (0 .. $n - 1) {
+      if (index($c, $s[$i]) >= 0) { $hits[$i]++; $first ||= $i + 1; }
+    }
+    print "B\t$first\t$id\0" if $first;
+    next FILE;
+  }
+  my $total = 0;
+  for my $i (0 .. $n - 1) {
+    my $k = () = $c =~ /\Q$s[$i]\E/g;
+    next unless $k;
+    $hits[$i] += $k;
+    $total += $k;
+    $c =~ s/\Q$s[$i]\E/$v[$i]/g;
+  }
+  next FILE unless $total;
+  for my $i (0 .. $n - 1) {
+    if (index($c, $s[$i]) >= 0) { print "R\t" . ($i + 1) . "\t$id\0"; next FILE; }
+  }
+  open(my $o, '>:raw', "$base/$id") or die "cannot write $id: $!\n";
+  print $o $c;
+  close $o or die "cannot write $id: $!\n";
+  print "C\t$total\t$id\0";
+}
+print "H\t" . ($_ + 1) . "\t$hits[$_]\0" for 0 .. $n - 1;
+PERL
+  perl "$tmp/replace.pl" "$tmp/rules" "$rep_n" "$tmp/blobs" "$tmp/text-list" > "$tmp/replaced.out" \
+    || die "replacing the strings failed; nothing was imported"
+  while IFS= read -r -d '' rec; do
+    kind=${rec%%$'\t'*}
+    rec=${rec#*$'\t'}
+    num=${rec%%$'\t'*}
+    id=${rec#*$'\t'}
+    case "$kind" in
+      C) e_rep[$id]=$num ;;
+      R) remains="$remains  rule ${rep_line[$((num - 1))]}: in the content of ${e_new[$id]}"$'\n' ;;
+      B) e_why[$id]="binary, matches rule ${rep_line[$((num - 1))]}" ;;
+      H) rep_hits[$((num - 1))]=$((rep_hits[$((num - 1))] + id)) ;;
+    esac
+  done < "$tmp/replaced.out"
+  i=0
+  while [ "$i" -lt "$rep_n" ]; do
+    [ "${rep_hits[$i]}" -gt 0 ] || die "rule ${rep_line[$i]} matches nothing in commit $commit"
+    i=$((i + 1))
+  done
+fi
 
 # Names (research.md R2, "Taken names"). The copied entries under their unchanged path claim it,
 # and so does ORIGIN; then each rewritten path, then each left-out entry's recorded path, in the
@@ -403,27 +537,60 @@ while [ "$i" -lt "$n_e" ]; do
   if [ -n "${e_why[$i]}" ]; then
     e_name[$i]=$(free_name excluded "${e_new[$i]}")
     printf '%s\n' "${e_name[$i]}" >> "$tmp/claimed-excluded"
-    printf '%s\n' "${e_name[$i]}" >> "$tmp/diff-excluded"
   fi
   i=$((i + 1))
 done
 
-# Staging: the copied entries under their names
+# No rule's string is left in a name or a link target (contents: above)
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  k=0
+  while [ "$k" -lt "$rep_n" ]; do
+    case "${e_name[$i]}" in
+      *"${rep_str[$k]}"*) remains="$remains  rule ${rep_line[$k]}: in a path"$'\n' ;;
+    esac
+    if [ -z "${e_why[$i]}" ]; then
+      case "${e_tgt[$i]}" in
+        *"${rep_str[$k]}"*) remains="$remains  rule ${rep_line[$k]}: in the target of the symlink ${e_name[$i]}"$'\n' ;;
+      esac
+    fi
+    k=$((k + 1))
+  done
+  i=$((i + 1))
+done
+[ -z "$remains" ] || die "a rule's string remains in the copy after all rules; nothing was imported:"$'\n'"$remains"
+
+# Records a marker for a path of the copy, shown in the review list: mark PATH TEXT
+mark() { printf '%s\t%s\n' "$2" "$1" >> "$tmp/marks"; }
+: > "$tmp/marks"
+
+# Staging: the copied entries under their names; the lists of differences
 mkdir -p "$stage"
 : > "$tmp/files"
 i=0
 while [ "$i" -lt "$n_e" ]; do
-  if [ -z "${e_why[$i]}" ]; then
-    path=${e_name[$i]}
-    mkdir -p "$stage/$(dirname "$path")"
-    case "${e_mode[$i]}" in
-      120000) ln -s "${e_tgt[$i]}" "$stage/$path" ;;
-      *)
-        src_git cat-file blob "${e_oid[$i]}" > "$stage/$path"
-        [ "${e_mode[$i]}" != 100755 ] || chmod +x "$stage/$path"
-        ;;
-    esac
-    printf '%s\n' "$path" >> "$tmp/files"
+  path=${e_name[$i]}
+  if [ -n "${e_why[$i]}" ]; then
+    printf '%s\n' "$path" >> "$tmp/diff-excluded"
+    i=$((i + 1))
+    continue
+  fi
+  mkdir -p "$stage/$(dirname "$path")"
+  case "${e_mode[$i]}" in
+    120000) ln -s "${e_tgt[$i]}" "$stage/$path" ;;
+    *)
+      cat "$tmp/blobs/$i" > "$stage/$path"
+      [ "${e_mode[$i]}" != 100755 ] || chmod +x "$stage/$path"
+      ;;
+  esac
+  printf '%s\n' "$path" >> "$tmp/files"
+  if [ "${e_rep[$i]}" -gt 0 ]; then
+    mark "$path" "replaced ${e_rep[$i]}"
+    printf '%s\n' "$path" >> "$tmp/diff-replaced"
+  fi
+  if [ "${e_new[$i]}" != "${e_src[$i]}" ]; then
+    mark "$path" renamed
+    printf '%s\n' "$path" >> "$tmp/diff-renamed"
   fi
   i=$((i + 1))
 done
@@ -438,99 +605,6 @@ shown_path() {
   done
   printf '%s' "$1"
 }
-
-# Records a marker for a path of the copy, shown in the review list: mark PATH TEXT
-mark() { printf '%s\t%s\n' "$2" "$1" >> "$tmp/marks"; }
-: > "$tmp/marks"
-
-# Replace rules in file contents (specs/007-import-replacement research.md R3, R4): perl, bytes,
-# fixed strings, the rules in file order. The strings are read from files, never from the command
-# line. For each file perl prints one NUL-terminated record "kind<TAB>number<TAB>path":
-#   C count     the file was rewritten with count replacements
-#   R rule      after all rules, rule number <rule>'s string is still in the file (not rewritten)
-#   B rule      a binary file holding rule number <rule>'s string (left as it is)
-# and at the end "H<TAB>rule<TAB>count" with the occurrences of each rule, binary files included.
-if [ "$rep_n" -gt 0 ]; then
-  mkdir -p "$tmp/rules"
-  i=0
-  while [ "$i" -lt "$rep_n" ]; do
-    printf '%s' "${rep_str[$i]}" > "$tmp/rules/$((i + 1)).s"
-    printf '%s' "${rep_val[$i]}" > "$tmp/rules/$((i + 1)).v"
-    i=$((i + 1))
-  done
-  cat > "$tmp/replace.pl" <<'PERL'
-use strict;
-use warnings;
-my ($rules, $n, $base, $list) = @ARGV;
-sub slurp {
-  my ($f) = @_;
-  open(my $h, '<:raw', $f) or die "cannot read $f: $!\n";
-  local $/;
-  my $c = <$h>;
-  close $h;
-  return defined $c ? $c : '';
-}
-my (@s, @v, @hits);
-for my $i (1 .. $n) { push @s, slurp("$rules/$i.s"); push @v, slurp("$rules/$i.v"); push @hits, 0; }
-binmode STDOUT, ':raw';
-open(my $l, '<:raw', $list) or die "cannot read $list: $!\n";
-local $/ = "\0";
-FILE: while (my $path = <$l>) {
-  chomp $path;
-  my $c = slurp("$base/$path");
-  if (index(substr($c, 0, 8000), "\0") >= 0) {
-    my $first = 0;
-    for my $i (0 .. $n - 1) {
-      if (index($c, $s[$i]) >= 0) { $hits[$i]++; $first ||= $i + 1; }
-    }
-    print "B\t$first\t$path\0" if $first;
-    next FILE;
-  }
-  my $total = 0;
-  for my $i (0 .. $n - 1) {
-    my $k = () = $c =~ /\Q$s[$i]\E/g;
-    next unless $k;
-    $hits[$i] += $k;
-    $total += $k;
-    $c =~ s/\Q$s[$i]\E/$v[$i]/g;
-  }
-  next FILE unless $total;
-  for my $i (0 .. $n - 1) {
-    if (index($c, $s[$i]) >= 0) { print "R\t" . ($i + 1) . "\t$path\0"; next FILE; }
-  }
-  open(my $o, '>:raw', "$base/$path") or die "cannot write $path: $!\n";
-  print $o $c;
-  close $o or die "cannot write $path: $!\n";
-  print "C\t$total\t$path\0";
-}
-print "H\t" . ($_ + 1) . "\t$hits[$_]\0" for 0 .. $n - 1;
-PERL
-  : > "$tmp/text-list"
-  while IFS= read -r path; do
-    [ -L "$stage/$path" ] || printf '%s\0' "$path" >> "$tmp/text-list"
-  done < "$tmp/files"
-  perl "$tmp/replace.pl" "$tmp/rules" "$rep_n" "$stage" "$tmp/text-list" > "$tmp/replaced.out" \
-    || die "replacing the strings failed; nothing was imported"
-  remains=""
-  while IFS= read -r -d '' rec; do
-    kind=${rec%%$'\t'*}
-    rec=${rec#*$'\t'}
-    num=${rec%%$'\t'*}
-    path=${rec#*$'\t'}
-    case "$kind" in
-      C) mark "$path" "replaced $num"; printf '%s\n' "$path" >> "$tmp/diff-replaced" ;;
-      R) remains="$remains  rule ${rep_line[$((num - 1))]}: $path"$'\n' ;;
-      B) remains="$remains  rule ${rep_line[$((num - 1))]}: $path (binary)"$'\n' ;;
-      H) rep_hits[$((num - 1))]=$((rep_hits[$((num - 1))] + path)) ;;
-    esac
-  done < "$tmp/replaced.out"
-  i=0
-  while [ "$i" -lt "$rep_n" ]; do
-    [ "${rep_hits[$i]}" -gt 0 ] || die "rule ${rep_line[$i]} matches nothing in commit $commit"
-    i=$((i + 1))
-  done
-  [ -z "$remains" ] || die "a rule's string remains in the copy after all rules; nothing was imported:"$'\n'"$remains"
-fi
 
 # The differences from the source commit, for the summary, the record and the message
 n_replaced=$(LC_ALL=C sort -u "$tmp/diff-replaced" | grep -c . || true)

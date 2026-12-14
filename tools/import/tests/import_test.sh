@@ -775,4 +775,143 @@ assert_contains "$ERR" "Scan findings in the unchanged copy, removed by the rule
   secrets/token.txt:1 fake-rule" "pre-scan listing"
 assert_no_leak FAKE-SECRET
 
+# --- User Story 4: strings in names and binary files ---------------------------------------------
+
+# The renamed and replaced lines of ORIGIN, in order
+diff_lines() { grep -E '^(replaced|renamed|excluded): ' "$TARGET/projects/demo/ORIGIN" || true; }
+
+begin_case "Names: a path holding a string is copied under the rewritten path; a reference to it too"
+make_source
+add_to_source deploy/hidden-corp.yaml "kind: x" README.md "see deploy/hidden-corp.yaml" \
+  hidden-corp.txt "about hidden-corp"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/deploy/example.yaml)" "kind: x" "renamed file"
+assert_eq "$(cat projects/demo/README.md)" "see deploy/example.yaml" "reference"
+assert_eq "$(cat projects/demo/example.txt)" "about example" "renamed and replaced"
+assert_contains "$(listed deploy/example.yaml)" "[renamed]" "renamed marker"
+assert_contains "$(listed example.txt)" "[replaced 1 renamed]" "both markers"
+assert_eq "$(diff_lines)" "replaced: README.md
+replaced: example.txt
+renamed: deploy/example.yaml
+renamed: example.txt" "record"
+assert_contains "$(git log -1 --format=%B)" "2 file(s) replaced, 2 renamed, 0 excluded" "message"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+assert_no_leak hidden-corp
+
+begin_case "Names: colliding rewritten paths get ~2 and ~3 in source order, before the extension"
+make_source
+add_to_source x/one-name.png "1" x/two-name.png "2" x/zed-name.png "3"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}one-name${T}example" "replace${T}two-name${T}example" \
+  "replace${T}zed-name${T}example"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/x/example.png) $(cat projects/demo/x/example~2.png) $(cat projects/demo/x/example~3.png)" \
+  "1 2 3" "names"
+assert_eq "$(diff_lines)" "renamed: x/example.png
+renamed: x/example~2.png
+renamed: x/example~3.png" "record"
+assert_no_leak one-name two-name zed-name
+
+begin_case "Names: a rewritten path equal to a copied file, a directory or ORIGIN gets the suffix"
+make_source
+add_to_source x/example.png "kept" x/one-name.png "moved" hidden-dir "file" \
+  "ORIGINhidden-word" "origin-like" .env-secret-name "env"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}one-name${T}example" "replace${T}hidden-dir${T}dir" \
+  "replace${T}hidden-word${T}" "replace${T}-secret-name${T}"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/x/example.png)" "kept" "the unchanged file keeps its name"
+assert_eq "$(cat projects/demo/x/example~2.png)" "moved" "the rewritten file is suffixed"
+assert_eq "$(cat projects/demo/dir~2)" "file" "a directory's name is taken"
+assert_eq "$(cat projects/demo/ORIGIN~2)" "origin-like" "ORIGIN is taken"
+assert_eq "$(cat projects/demo/.env)" "env" "a name with a leading dot"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+assert_no_leak one-name hidden-dir hidden-word secret-name
+
+begin_case "Names: a rewritten directory that is a copied file's name gets the suffix"
+make_source
+add_to_source x "a file" hidden-dir/z.txt "under"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-dir${T}x"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/x)" "a file" "the file keeps its name"
+assert_eq "$(cat projects/demo/x~2/z.txt)" "under" "the directory is suffixed"
+assert_eq "$(diff_lines)" "renamed: x~2/z.txt" "record"
+assert_no_leak hidden-dir
+
+begin_case "Names: a left-out entry recorded under a copied file's name gets ~2"
+make_source
+add_to_source y/example.txt "kept" y/hidden-corp.txt "only-in-the-left-out-file"
+make_target
+# A string only in a left-out file matches nothing in the copy
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "exclude${T}y/hidden-corp.txt" \
+  "replace${T}only-in-the-left-out-file${T}gone"
+refuse_case 1 "rule 3 matches nothing" $(private_args) --rules "$CASE_DIR/rules.tsv"
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "exclude${T}y/hidden-corp.txt"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "  y/example~2.txt  (exclude rule 2)" "Left out entry with the rules applied"
+assert_eq "$(diff_lines)" "excluded: y/example~2.txt" "record"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+assert_no_leak hidden-corp
+
+begin_case "Names: a rewritten path with an empty component, .. or a leading / is refused by number"
+make_source
+add_to_source a/bad-part/b.txt "1" up-dir/x.txt "2" lead-x/y.txt "3"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}bad-part${T}"
+refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "not a valid relative path" "reason"
+write_rules "$CASE_DIR/rules.tsv" "# c" "replace${T}up-dir${T}.."
+refuse_case 1 "rule 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "not a valid relative path" "reason"
+write_rules "$CASE_DIR/rules.tsv" "replace${T}lead-x${T}/abs"
+refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "not a valid relative path" "reason"
+assert_no_leak bad-part up-dir lead-x
+
+begin_case "Names: a symlink target holding a string is rewritten; one that then leaves is left out"
+make_source
+add_to_source docs/hidden-corp.md "doc"
+ln -s docs/hidden-corp.md "$SRC/ln"
+ln -s inside-target "$SRC/up"
+git -C "$SRC" add ln up && git -C "$SRC" commit -q -m links
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "replace${T}inside-target${T}../../out"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(readlink projects/demo/ln)" "docs/example.md" "target rewritten"
+assert_eq "$(cat projects/demo/ln)" "doc" "the link still resolves"
+assert_contains "$ERR" "  up  (symlink pointing outside the project)" "left out"
+assert_eq "$(diff_lines)" "replaced: ln
+renamed: docs/example.md
+excluded: up" "record"
+assert_no_leak hidden-corp inside-target
+
+begin_case "Names: a binary file holding a string is left out, with the rules applied to its path"
+make_source
+printf 'a\000hidden-corp' > "$SRC/blob-hidden-corp.bin"
+git -C "$SRC" add blob-hidden-corp.bin && git -C "$SRC" commit -q -m bin
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_left_out blob-example.bin "binary, matches rule 1"
+assert_no_leak hidden-corp
+
+begin_case "Names: a path with a newline is refused, shown with \\n"
+make_source
+printf 'x' > "$SRC/new"$'\n'"line.txt"
+git -C "$SRC" add -A && git -C "$SRC" commit -q -m newline
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+refuse_case 1 'new\nline.txt' $(private_args)
+
 finish
