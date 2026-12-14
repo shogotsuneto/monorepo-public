@@ -187,7 +187,11 @@ have=${have#v}
 
 # --- Temporary directory and the restore on failure ----------------------------------------------
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/import.XXXXXX")
+# macOS sets TMPDIR with a trailing "/": without it, $tmp has no "//", which gitleaks would clean
+# away in the paths it reports (findings_of below)
+tmp_base=${TMPDIR:-/tmp}
+tmp_base=${tmp_base%/}
+tmp=$(mktemp -d "${tmp_base:-/tmp}/import.XXXXXX")
 stage="$tmp/stage"
 : > "$tmp/diff-replaced"
 : > "$tmp/diff-renamed"
@@ -688,14 +692,17 @@ run_gitleaks() { # DIR REPORT
   set -e
 }
 # The report is gitleaks' JSON: one object per finding, one "Key": value per line. Prints
-# path<TAB>line rule for each, the path relative to DIR; the secret and the match never.
+# path<TAB>line rule for each, the path relative to DIR; the secret and the match never. DIR is
+# under $tmp, whose name is unique: the path is cut after "/<name of $tmp>/<rest of DIR>/", so that
+# it does not matter how gitleaks spells the part before (/private/var on macOS, "//" cleaned).
 findings_of() { # REPORT DIR
-  awk -v dir="$2/" '
+  awk -v dir="/$(basename "$tmp")${2#"$tmp"}/" '
     /"RuleID":/ { v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v); rule = v }
     /"StartLine":/ { v = $0; sub(/^[^:]*: */, "", v); sub(/,? *$/, "", v); line = v }
     /"File":/ {
       v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v)
-      if (index(v, dir) == 1) v = substr(v, length(dir) + 1)
+      i = index(v, dir)
+      if (i > 0) v = substr(v, i + length(dir))
       print v "\t" line " " rule
     }' "$1" 2> /dev/null || true
 }

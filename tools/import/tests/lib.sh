@@ -51,7 +51,8 @@ begin_case() {
 #                               file to gitleaks-config.toml and lists the --gitleaks-ignore-path
 #                               directory in gitleaks-ignore-dir.txt; writes a JSON report
 #                               (--report-path) with one finding per file under PATH that contains
-#                               FAKE-SECRET, laid out as gitleaks does; exits 1 if any
+#                               FAKE-SECRET, laid out as gitleaks does (paths cleaned of "//");
+#                               exits 1 if any
 fake_gitleaks() {
   mkdir -p "$CASE_DIR/gl"
   : > "$CASE_DIR/gitleaks.log"
@@ -76,6 +77,8 @@ found=0
   sep=""
   while IFS= read -r f; do
     line=\$(grep -n FAKE-SECRET "\$f" | head -1 | cut -d: -f1)
+    # Like gitleaks, the path is cleaned: "//" becomes "/"
+    f=\$(printf '%s' "\$f" | sed 's|//*|/|g')
     printf '%s {\n  "RuleID": "fake-rule",\n  "StartLine": %s,\n  "Secret": "REDACTED",\n  "File": "%s"\n }' "\$sep" "\$line" "\$f"
     sep=","
     found=1

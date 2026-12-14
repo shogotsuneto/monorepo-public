@@ -705,6 +705,21 @@ assert_not_contains "$ERR" "rotat" "rotation asked about"
 assert_not_contains "$ERR" "revok" "revocation asked about"
 assert_no_leak FAKE-SECRET
 
+begin_case "Secret: paths are shown as published when TMPDIR ends in / (as on macOS)"
+make_source
+add_to_source config/settings.ini "key = FAKE-SECRET-1234"
+make_target
+mkdir -p "$CASE_DIR/tmpdir"
+write_rules "$CASE_DIR/rules.tsv" "replace${T}FAKE-SECRET-1234${T}replace-me"
+TMPDIR="$CASE_DIR/tmpdir/" run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "Scan findings in the unchanged copy, removed by the rules:
+  config/settings.ini:1 fake-rule" "pre-scan listing"
+write_rules "$CASE_DIR/rules.tsv" "# nothing"
+git reset -q --hard HEAD~1
+TMPDIR="$CASE_DIR/tmpdir/" refuse_case 1 "
+  config/settings.ini:1 fake-rule" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
 begin_case "Secret: a rule removing only part of it still stops the import"
 make_source
 add_to_source config/settings.ini "key = FAKE-SECRET-1234"
