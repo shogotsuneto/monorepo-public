@@ -200,7 +200,7 @@ the US3 cases of `import_test` pass.
 
 ### Tests for User Story 3 (write first, see them fail)
 
-- [ ] T014 [P] [US3] Write `tools/repo/projects_check_test.sh`, with fixture trees built in
+- [X] T014 [P] [US3] Write `tools/repo/projects_check_test.sh`, with fixture trees built in
   `TEST_TMPDIR`, covering every failure in contracts/origin-record.md "`//tools/repo:projects_test`"
   items 1–2:
   - a missing `ORIGIN`;
@@ -212,7 +212,7 @@ the US3 cases of `import_test` pass.
   Also cover the passing cases: an empty `projects/`, a valid imported record (public and
   private), and a valid created-here record. Cite data-model.md `Origin record` (`source`,
   `commit`, `imported`, `history`)
-- [ ] T015 [US3] In `tools/import/tests/import_test.sh`, add the record cases:
+- [X] T015 [US3] In `tools/import/tests/import_test.sh`, add the record cases:
   - **public** (source given as a `file://` URL): `ORIGIN` holds the given URL, the full ID, today's UTC date and
     `in the source repository, archived`;
   - **private**: `ORIGIN` and the commit message say `not recorded: private source` with
@@ -226,19 +226,19 @@ the US3 cases of `import_test` pass.
 
 ### Implementation for User Story 3
 
-- [ ] T016 [P] [US3] Write `tools/repo/check_projects.sh ROOT`, covering items 1–2 of
+- [X] T016 [P] [US3] Write `tools/repo/check_projects.sh ROOT`, covering items 1–2 of
   contracts/origin-record.md (the `ORIGIN` checks): one line per problem naming the project, exit 1
   on any problem. Use bash 3.2-compatible `sed`/`grep` parsing. Cite data-model.md
   `Origin record.source`, `Origin record.commit`, `Origin record.imported` and
   `Origin record.history`
-- [ ] T017 [US3] Add the `sh_test` targets to `tools/repo/BUILD.bazel`:
+- [X] T017 [US3] Add the `sh_test` targets to `tools/repo/BUILD.bazel`:
   - `projects_check_test` (data: `check_projects.sh`);
   - `projects_test`, which runs `tools/repo/projects_test.sh` on the checkout, located through
     `//:MODULE.bazel` as in `repo_spec_refs_test`, tagged `local` and `external`, with a comment
     pointing to plan.md Complexity Tracking.
 
   Then write `tools/repo/projects_test.sh`
-- [ ] T018 [US3] In `tools/import/import.sh`, write `projects/<name>/ORIGIN` in the format of
+- [X] T018 [US3] In `tools/import/import.sh`, write `projects/<name>/ORIGIN` in the format of
   contracts/origin-record.md. The import date is `date -u +%Y-%m-%d`. For a private source:
   - check the record and the message for the location (as given, and its host, owner and
     repository name parts), and refuse to commit on a match (FR-008a);
@@ -246,7 +246,7 @@ the US3 cases of `import_test` pass.
 
   Cite data-model.md `Origin record.source`, `Origin record.commit`, `Origin record.imported`,
   `Origin record.history` and `Source repository.Visibility`
-- [ ] T019 [US3] Add `projects/.gitkeep` handling to `tools/repo/check_projects.sh`: only
+- [X] T019 [US3] Add `projects/.gitkeep` handling to `tools/repo/check_projects.sh`: only
   directories count as projects, so an empty `projects/` passes `projects_test` on the real
   checkout
 

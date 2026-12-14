@@ -241,6 +241,36 @@ else
   history_sentence="The project's earlier history is not readable here."
 fi
 
+# For a private source: the strings that would reveal it (contracts/origin-record.md, FR-008a).
+# They must not reach the record or the commit message, and copied files that contain them are
+# marked names-source for review. The repository name is left out when it equals the project name,
+# which the directory already shows. Strings shorter than 3 characters are left out as noise.
+names_source_files=""
+if [ "$visibility" = private ]; then
+  : > "$tmp/tokens"
+  add_token() {
+    [ "${#1}" -ge 3 ] || return 0
+    [ "$1" != "$name" ] || return 0
+    printf '%s\n' "$1" >> "$tmp/tokens"
+  }
+  add_token "$source_loc"
+  loc=${source_loc%/}
+  repo_name=$(basename "$loc")
+  add_token "${repo_name%.git}"
+  if is_url "$source_loc"; then
+    rest=${loc#*://}
+    rest=${rest#*@}                 # user@
+    host=${rest%%[/:]*}
+    path_part=${rest#"$host"}
+    path_part=${path_part#[/:]}
+    owner=${path_part%%/*}
+    add_token "$host"
+    [ "$owner" = "$path_part" ] || add_token "$owner"
+  fi
+  names_source_files="$tmp/names-source"
+  (cd "$stage" && grep -rIlwF -f "$tmp/tokens" . 2> /dev/null | sed 's|^\./||' | sort) > "$names_source_files" || true
+fi
+
 # --- Step 6: scan and review ---------------------------------------------------------------------
 
 # The scan: the pinned gitleaks over the staged files. The source's own .gitleaks.toml,
@@ -351,6 +381,23 @@ mv "$stage" "$dest"
   echo "Source: $recorded"
   echo "Source-Commit: $commit"
 } > "$tmp/message"
+
+if [ "$history" = reachable ]; then
+  history_value="in the source repository, archived"
+else
+  history_value="not readable here"
+fi
+{
+  echo "# Where this project came from. Written by tools/import/import.sh (specs/005-import-procedure)."
+  echo "source: $recorded"
+  echo "commit: $commit"
+  echo "imported: ${ts%%T*}"
+  echo "history: $history_value"
+} > "$dest/ORIGIN"
+
+if [ -n "$names_source_files" ] && grep -qwF -f "$tmp/tokens" "$dest/ORIGIN" "$tmp/message"; then
+  die "the record or the commit message names the private source; nothing was committed"
+fi
 
 # -f: a file the source tracks is committed even if this repository's .gitignore matches it
 git add -f -- "$dest"

@@ -367,4 +367,72 @@ make_source
 make_target
 IMPORT_STDIN="" refuse_case 1 "no answer" --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private
 
+# ---------------------------------------------------------------------------------------------
+# User Story 3: the origin record
+# ---------------------------------------------------------------------------------------------
+
+begin_case "Public source: ORIGIN holds the URL, the full ID, today's UTC date and 'archived'"
+make_source
+make_target
+run_import --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+rec=$(cat "$TARGET/projects/demo/ORIGIN")
+assert_contains "$rec" "source: file://$SRC" "source"
+assert_contains "$rec" "commit: $SRC_NEW" "commit"
+assert_contains "$rec" "imported: $(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd)" "UTC date of the commit"
+assert_contains "$rec" "history: in the source repository, archived" "history"
+assert_eq "$(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd)" "$(date -u +%Y-%m-%d)" "UTC date"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > /dev/null 2>&1 || fail "check_projects fails on the result"
+
+begin_case "Private source: neither ORIGIN nor the message names the location, host, owner or name"
+make_source
+priv_root="$CASE_DIR/hostname.example/secret-owner"
+mkdir -p "$priv_root"
+mv "$SRC" "$priv_root/hidden-repo"
+SRC="$priv_root/hidden-repo"
+make_target
+run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+rec=$(cat "$TARGET/projects/demo/ORIGIN")
+msg=$(git log -1 --format=%B)
+assert_contains "$rec" "source: not recorded: private source" "source"
+assert_contains "$rec" "history: not readable here" "history"
+assert_contains "$msg" "not recorded: private source" "message"
+assert_contains "$msg" "$SRC_NEW" "message commit"
+for token in "$SRC" hidden-repo; do
+  assert_not_contains "$rec" "$token" "ORIGIN names the source"
+  assert_not_contains "$msg" "$token" "message names the source"
+done
+
+begin_case "Private source given as a URL: host, owner and repository name stay out"
+make_source
+make_target
+url="file://$SRC"
+run_import --source "$url" --commit "$SRC_NEW" --name demo --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_not_contains "$(cat "$TARGET/projects/demo/ORIGIN")" "$url" "ORIGIN names the URL"
+assert_not_contains "$(git log -1 --format=%B)" "$url" "message names the URL"
+
+begin_case "Private source: copied files that name it are marked names-source"
+make_source
+add_to_source docs/links.md "see https://git.example.com/secret-owner/hidden-repo" plain.md "nothing"
+mkdir -p "$CASE_DIR/hostname.example/secret-owner"
+mv "$SRC" "$CASE_DIR/hostname.example/secret-owner/hidden-repo"
+SRC="$CASE_DIR/hostname.example/secret-owner/hidden-repo"
+make_target
+run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+line() { printf '%s\n' "$ERR" | grep -E "[[:space:]]$1([[:space:]]|$)" | head -1; }
+assert_contains "$(line docs/links.md)" "names-source" "marker"
+assert_not_contains "$(line plain.md)" "names-source" "no marker"
+
+begin_case "Public source with --history not-reachable is recorded as not readable here"
+make_source
+make_target
+run_import --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public \
+  --history not-reachable --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$(cat "$TARGET/projects/demo/ORIGIN")" "history: not readable here" "history"
+assert_contains "$(git log -1 --format=%B)" "not readable here" "message"
+
 finish

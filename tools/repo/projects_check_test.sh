@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# Tests check_projects.sh against specs/005-import-procedure/contracts/origin-record.md
+# ("//tools/repo:projects_test"). Each case builds a fixture tree in a temporary directory: a
+# projects/ directory, a README with the list markers and a .bazelignore. It then runs the check
+# and compares the exit code and output.
+set -uo pipefail
+
+check=$1  # path to check_projects.sh
+failures=0
+
+sha1=$(printf '%040d' 0 | tr 0 a)
+sha256=$(printf '%064d' 0 | tr 0 b)
+
+# new_tree: a fixture root with an empty projects/ (only .gitkeep), an empty list and a
+# .bazelignore holding only a comment
+new_tree() {
+  local root
+  root=$(mktemp -d "${TEST_TMPDIR:-/tmp}/tree.XXXXXX")
+  mkdir -p "$root/projects"
+  : > "$root/projects/.gitkeep"
+  printf '# Repo\n\n<!-- not-yet-integrated:start -->\n<!-- not-yet-integrated:end -->\n' > "$root/README.md"
+  printf '# comment\n' > "$root/.bazelignore"
+  echo "$root"
+}
+
+# origin ROOT NAME LINES...: writes projects/NAME/ORIGIN with the given lines
+origin() {
+  local root=$1 name=$2
+  shift 2
+  mkdir -p "$root/projects/$name"
+  printf '%s\n' "$@" > "$root/projects/$name/ORIGIN"
+}
+
+# imported ROOT NAME [DATE]: a valid public imported record
+imported() {
+  origin "$1" "$2" "# comment" "source: https://example.com/o/$2" "commit: $sha1" \
+    "imported: ${3:-2026-12-20}" "history: in the source repository, archived"
+}
+
+# expect NAME WANT_EXIT WANT_OUTPUT ROOT
+expect() {
+  local name=$1 want_exit=$2 want_out=$3 root=$4 out code
+  out=$(bash "$check" "$root" 2>&1)
+  code=$?
+  if [[ $code -ne $want_exit ]]; then
+    echo "FAIL [$name]: exit $code, want $want_exit; output:"$'\n'"$out" >&2
+    failures=$((failures + 1))
+  elif [[ -n "$want_out" && "$out" != *"$want_out"* ]]; then
+    echo "FAIL [$name]: output lacks '$want_out'; output:"$'\n'"$out" >&2
+    failures=$((failures + 1))
+  else
+    echo "ok   [$name]"
+  fi
+}
+
+# --- ORIGIN (items 1 and 2) ---------------------------------------------------------------------
+
+t=$(new_tree)
+expect "empty projects/ passes" 0 "" "$t"
+
+t=$(new_tree); imported "$t" app
+expect "valid public imported record" 0 "" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: not recorded: private source" "commit: $sha256" "imported: 2026-12-20" \
+  "history: not readable here"
+expect "valid private imported record (SHA-256 ID)" 0 "" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: https://example.com/o/app" "commit: $sha1" "imported: 2026-12-20" \
+  "history: not readable here"
+expect "public source whose history is not readable here" 0 "" "$t"
+
+t=$(new_tree); origin "$t" app "source: created in this repository"
+expect "valid created-here record" 0 "" "$t"
+
+t=$(new_tree); mkdir -p "$t/projects/app"
+expect "missing ORIGIN" 1 "projects/app: no ORIGIN" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: https://example.com/o/app" "imported: 2026-12-20" \
+  "history: in the source repository, archived"
+expect "missing key" 1 "projects/app: ORIGIN: missing 'commit'" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: https://example.com/o/app" "commit:" "imported: 2026-12-20" \
+  "history: in the source repository, archived"
+expect "empty value" 1 "projects/app: ORIGIN: empty 'commit'" "$t"
+
+t=$(new_tree); imported "$t" app; echo "owner: me" >> "$t/projects/app/ORIGIN"
+expect "unknown key" 1 "projects/app: ORIGIN: unknown key 'owner'" "$t"
+
+t=$(new_tree); imported "$t" app; echo "imported: 2026-12-21" >> "$t/projects/app/ORIGIN"
+expect "repeated key" 1 "projects/app: ORIGIN: repeated 'imported'" "$t"
+
+t=$(new_tree); imported "$t" app; echo "this is not a key line" >> "$t/projects/app/ORIGIN"
+expect "malformed line" 1 "projects/app: ORIGIN: malformed line" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: https://example.com/o/app" "commit: abc123" "imported: 2026-12-20" \
+  "history: in the source repository, archived"
+expect "short commit ID" 1 "projects/app: ORIGIN: 'commit'" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: https://example.com/o/app" "commit: $(printf '%040d' 0 | tr 0 A)" \
+  "imported: 2026-12-20" "history: in the source repository, archived"
+expect "uppercase commit ID" 1 "projects/app: ORIGIN: 'commit'" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: https://example.com/o/app" "commit: $sha1" "imported: 20.12.2026" \
+  "history: in the source repository, archived"
+expect "malformed date" 1 "projects/app: ORIGIN: 'imported'" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: https://example.com/o/app" "commit: $sha1" "imported: 2026-12-20" \
+  "history: somewhere"
+expect "unknown history value" 1 "projects/app: ORIGIN: 'history'" "$t"
+
+t=$(new_tree)
+origin "$t" app "source: not recorded: private source" "commit: $sha1" "imported: 2026-12-20" \
+  "history: in the source repository, archived"
+expect "private source marked archived" 1 "projects/app: ORIGIN: a private source" "$t"
+
+t=$(new_tree); origin "$t" app "source: created in this repository" "commit: $sha1"
+expect "created-here record with extra keys" 1 "projects/app: ORIGIN: 'created in this repository'" "$t"
+
+t=$(new_tree); imported "$t" app; origin "$t" other "nonsense"
+expect "every problem is reported, naming the project" 1 "projects/other" "$t"
+
+if ((failures > 0)); then
+  echo "$failures failure(s)" >&2
+  exit 1
+fi
+echo "OK"
