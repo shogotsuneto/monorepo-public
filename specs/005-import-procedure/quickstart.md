@@ -23,8 +23,10 @@ The automated tests use a fake gitleaks, so this run checks the real scanner and
    ```sh
    tmp=$(mktemp -d)
    git init -q "$tmp/src"
-   # A string gitleaks' default rules recognise (any made-up AWS-style key):
-   printf 'aws_access_key_id = AKIA%s\n' "$(printf 'X%.0s' $(seq 16))" > "$tmp/src/config.ini"
+   # A random string shaped like a GitHub token, which gitleaks' default rules recognise
+   # (a low-entropy made-up key such as AKIA followed by repeated letters is not reported):
+   printf 'token = ghp_%s\n' "$(head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 36)" \
+     > "$tmp/src/config.ini"
    printf '[allowlist]\npaths = [".*"]\n' > "$tmp/src/.gitleaks.toml"   # must NOT hide the finding
    git -C "$tmp/src" add -A && git -C "$tmp/src" commit -qm init
    git clone -q . "$tmp/target" && cd "$tmp/target"

@@ -43,8 +43,10 @@ This form has no other keys.
 ```text
 Import <name> from <source> at <short ID>
 
-Files only: the tracked files of <source> at commit <full ID>, copied by
-tools/import/import.sh (specs/005-import-procedure). <history sentence>
+Files only: the tracked files of <source>
+at commit <full ID>,
+copied by tools/import/import.sh (specs/005-import-procedure).
+<history sentence>
 
 Source: <source>
 Source-Commit: <full ID>
@@ -56,7 +58,12 @@ The history sentence is one of these:
 
 `<source>` is the `source` value of `ORIGIN`, including the private form. For a private source, the
 script refuses to commit if the message or `ORIGIN` contains the location it was given, or the
-location's host, owner or repository name taken from it (FR-008a).
+location's host, owner or repository name taken from it (FR-008a). Two strings are not checked:
+- the repository name when it equals the project name, which the directory `projects/<name>/`
+  shows anyway;
+- strings shorter than 3 characters, which would match by accident.
+
+The same strings decide the `names-source` marker.
 
 ## The list of projects not yet integrated (README)
 

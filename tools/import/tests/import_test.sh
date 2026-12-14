@@ -435,4 +435,42 @@ assert_eq "$CODE" 0 "exit code ($ERR)"
 assert_contains "$(cat "$TARGET/projects/demo/ORIGIN")" "history: not readable here" "history"
 assert_contains "$(git log -1 --format=%B)" "not readable here" "message"
 
+# ---------------------------------------------------------------------------------------------
+# User Story 4: the not-yet-integrated mark
+# ---------------------------------------------------------------------------------------------
+
+begin_case "The import marks the project in .bazelignore and lists it in the README"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+grep -qxF "projects/demo" .bazelignore || fail ".bazelignore lacks projects/demo"
+imported=$(sed -n 's/^imported: //p' projects/demo/ORIGIN)
+grep -qxF -- "- \`projects/demo/\`: imported $imported" README.md || fail "README entry missing: $(cat README.md)"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+changed=$(git diff --name-only HEAD~1 HEAD | grep -v '^projects/demo/' | sort | tr '\n' ' ')
+assert_eq "$changed" ".bazelignore README.md " "paths changed outside the project"
+
+begin_case "A second import keeps the README list sorted"
+make_source
+make_target zed
+run_import --source "$SRC" --commit "$SRC_NEW" --name zed --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+git switch -q -c "feature/$((SPEC_NUM + 1))-app-import"
+mkdir -p "specs/$((SPEC_NUM + 1))-app-import" && echo spec > "specs/$((SPEC_NUM + 1))-app-import/spec.md"
+git add -A && git commit -q -m spec2
+run_import --source "$SRC" --commit "$SRC_NEW" --name app --visibility private --reviewed
+assert_eq "$CODE" 0 "exit code ($ERR)"
+entries=$(sed -n '/not-yet-integrated:start/,/not-yet-integrated:end/p' README.md | grep '^- ' | cut -d'`' -f2 | tr '\n' ' ')
+assert_eq "$entries" "projects/app/ projects/zed/ " "sorted"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+
+begin_case "A README without the list markers fails the import and restores the target"
+make_source
+make_target
+sed -i.bak '/not-yet-integrated/d' README.md && rm README.md.bak
+git commit -q -am "drop markers"
+refuse_case 1 "README" $(private_args)
+[ ! -e projects/demo ] || fail "projects/demo left behind"
+
 finish

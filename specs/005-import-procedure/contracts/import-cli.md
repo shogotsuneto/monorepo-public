@@ -49,13 +49,15 @@ Nothing in the target changes before step 7.
 4. **Refusals from the tree**:
    - submodules;
    - LFS pointers;
-   - symlinks that leave the project directory.
+   - symlinks that leave the project directory;
+   - a top-level `ORIGIN` file, which the origin record would overwrite.
 5. **Staging**: write every entry into a temporary staging directory (research R1).
 6. **Scan and review**:
    - run `gitleaks dir` over the staging directory with the hardened flags (research R2);
    - on a finding, print `file:line rule` for each and stop;
    - on a clean scan, print the file list and the markers below;
-   - ask for `yes`, unless `--reviewed` was given.
+   - ask for `yes` on stdin, unless `--reviewed` was given. Any other answer declines, and no
+     answer (end of input) refuses.
 7. **Write**:
    - move the staging directory to `projects/<name>/` and add `projects/<name>/ORIGIN`;
    - append `projects/<name>` to `.bazelignore` (creating it if needed);

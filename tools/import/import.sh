@@ -375,8 +375,10 @@ mv "$stage" "$dest"
 {
   echo "Import $name from $recorded at $(printf '%s' "$commit" | cut -c1-12)"
   echo
-  echo "Files only: the tracked files of $recorded at commit $commit, copied by"
-  echo "tools/import/import.sh (specs/005-import-procedure). $history_sentence"
+  echo "Files only: the tracked files of $recorded"
+  echo "at commit $commit,"
+  echo "copied by tools/import/import.sh (specs/005-import-procedure)."
+  echo "$history_sentence"
   echo
   echo "Source: $recorded"
   echo "Source-Commit: $commit"
@@ -395,12 +397,40 @@ fi
   echo "history: $history_value"
 } > "$dest/ORIGIN"
 
+# The not-yet-integrated mark: a .bazelignore line and an entry in the README list
+# (research.md R4). Both are removed by the project's integration pull request.
+[ ! -s .bazelignore ] || [ -z "$(tail -c 1 .bazelignore)" ] || echo >> .bazelignore
+echo "$dest" >> .bazelignore
+
+start='<!-- not-yet-integrated:start -->'
+end='<!-- not-yet-integrated:end -->'
+[ "$(grep -cxF -- "$start" README.md 2> /dev/null || true)" = 1 ] \
+  && [ "$(grep -cxF -- "$end" README.md 2> /dev/null || true)" = 1 ] \
+  || die "README.md needs exactly one '$start' and one '$end' line for the list of projects not yet integrated"
+entry="- \`$dest/\`: imported ${ts%%T*}"
+awk -v start="$start" -v end="$end" -v entry="$entry" '
+  $0 == start { print; inlist = 1; n = 0; next }
+  inlist && $0 == end {
+    list[++n] = entry
+    for (i = 2; i <= n; i++) {          # insertion sort: the list stays sorted by name
+      v = list[i]
+      for (j = i - 1; j >= 1 && list[j] > v; j--) list[j + 1] = list[j]
+      list[j + 1] = v
+    }
+    for (i = 1; i <= n; i++) print list[i]
+    print; inlist = 0; next
+  }
+  inlist { if ($0 ~ /[^[:space:]]/) list[++n] = $0; next }
+  { print }' README.md > "$tmp/README.md"
+cat "$tmp/README.md" > README.md
+
 if [ -n "$names_source_files" ] && grep -qwF -f "$tmp/tokens" "$dest/ORIGIN" "$tmp/message"; then
   die "the record or the commit message names the private source; nothing was committed"
 fi
 
 # -f: a file the source tracks is committed even if this repository's .gitignore matches it
 git add -f -- "$dest"
+git add -- .bazelignore README.md
 git commit -q -F "$tmp/message"
 committed=1
 git rev-parse HEAD

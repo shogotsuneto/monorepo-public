@@ -127,6 +127,46 @@ expect "created-here record with extra keys" 1 "projects/app: ORIGIN: 'created i
 t=$(new_tree); imported "$t" app; origin "$t" other "nonsense"
 expect "every problem is reported, naming the project" 1 "projects/other" "$t"
 
+# --- The not-yet-integrated mark and the README list (items 3 to 5) -----------------------------
+
+# mark ROOT NAME [DATE]: marks NAME as not yet integrated in .bazelignore and the README list
+mark() {
+  echo "projects/$2" >> "$1/.bazelignore"
+  sed -i.bak "s|^<!-- not-yet-integrated:end -->|- \`projects/$2/\`: imported ${3:-2026-12-20}\n&|" "$1/README.md"
+  rm -f "$1/README.md.bak"
+}
+
+t=$(new_tree); imported "$t" app; mkdir -p "$t/projects/app/src"; echo 'broken(' > "$t/projects/app/BUILD"
+mark "$t" app
+expect "a marked project with its own BUILD file passes" 0 "" "$t"
+
+t=$(new_tree); imported "$t" app; imported "$t" zed; mark "$t" app; mark "$t" zed
+expect "two marked projects" 0 "" "$t"
+
+t=$(new_tree); echo "projects/ghost" >> "$t/.bazelignore"
+expect ".bazelignore marks a project that does not exist" 1 "projects/ghost" "$t"
+
+t=$(new_tree); imported "$t" app; mkdir -p "$t/projects/app/sub"; echo "projects/app/sub" >> "$t/.bazelignore"
+expect ".bazelignore names a subdirectory of a project" 1 "projects/app/sub" "$t"
+
+t=$(new_tree); imported "$t" app; echo "projects/app" >> "$t/.bazelignore"
+expect "marked in .bazelignore but not in the README list" 1 "projects/app: marked in .bazelignore but not listed in README.md" "$t"
+
+t=$(new_tree); imported "$t" app; mark "$t" app; sed -i.bak '/^projects\/app$/d' "$t/.bazelignore"
+expect "listed in the README but not marked in .bazelignore" 1 "projects/app: listed in README.md but not marked in .bazelignore" "$t"
+
+t=$(new_tree); sed -i.bak '/not-yet-integrated:end/d' "$t/README.md"
+expect "a missing marker" 1 "README.md: the not-yet-integrated list" "$t"
+
+t=$(new_tree); echo '<!-- not-yet-integrated:start -->' >> "$t/README.md"
+expect "a repeated marker" 1 "README.md: the not-yet-integrated list" "$t"
+
+t=$(new_tree); imported "$t" app 2026-12-20; mark "$t" app 2026-12-21
+expect "a README date that differs from ORIGIN" 1 "projects/app: README.md says imported 2026-12-21, ORIGIN says 2026-12-20" "$t"
+
+t=$(new_tree); imported "$t" app; mark "$t" app; sed -i.bak 's/^- `projects\/app\/`.*/- app, sometime/' "$t/README.md"
+expect "a malformed list entry" 1 "README.md: malformed entry" "$t"
+
 if ((failures > 0)); then
   echo "$failures failure(s)" >&2
   exit 1

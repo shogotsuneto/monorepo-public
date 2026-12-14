@@ -36,7 +36,7 @@ sh_test(
     data = ["find_broken_spec_refs.sh"],
 )
 
-# Runs the tool on every tracked file of the real checkout.
+# Runs the tool on the tracked files of the real checkout that spec_refs_filelist.sh lists.
 sh_test(
     name = "repo_spec_refs_test",
     size = "small",
@@ -45,10 +45,12 @@ sh_test(
     # the checkout (the script follows the symlink Bazel gives it).
     args = [
         "$(rootpath find_broken_spec_refs.sh)",
+        "$(rootpath spec_refs_filelist.sh)",
         "$(rootpath //:MODULE.bazel)",
     ],
     data = [
         "find_broken_spec_refs.sh",
+        "spec_refs_filelist.sh",
         "//:MODULE.bazel",
     ],
     # Its real input is the whole tree, which cannot be declared in `data`
@@ -101,4 +103,14 @@ sh_test(
         "external",
         "local",
     ],
+)
+
+# The file list repo_spec_refs_test checks, tested on a fixture repository
+# (specs/005-import-procedure: projects not yet integrated are left out).
+sh_test(
+    name = "spec_refs_filelist_test",
+    size = "small",
+    srcs = ["spec_refs_filelist_test.sh"],
+    args = ["$(rootpath spec_refs_filelist.sh)"],
+    data = ["spec_refs_filelist.sh"],
 )

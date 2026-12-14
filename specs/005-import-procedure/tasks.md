@@ -32,8 +32,9 @@ check is manual (quickstart.md, "On the host").
 - [X] T002 [P] Create `.bazelignore` at the root, holding only a header comment: it says that lines
   `projects/<name>` mark projects not yet integrated, as in contracts/origin-record.md, and that no
   other `projects/` line belongs there
-- [ ] T003 [P] Export `README.md` and `.bazelignore` from the root `BUILD.bazel` (`exports_files`,
-  visible to `//tools/repo:__pkg__`), for the fixture-free parts of the `tools/repo` checks
+- [X] T003 [P] ~~Export `README.md` and `.bazelignore` from the root `BUILD.bazel`~~ Dropped at
+  implementation: no target reads them through Bazel. `projects_test` and `repo_spec_refs_test` read
+  the checkout directly, and the other tests build their own fixtures (analysis finding U3)
 
 ---
 
@@ -267,7 +268,7 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
 
 ### Tests for User Story 4 (write first, see them fail)
 
-- [ ] T020 [P] [US4] In `tools/repo/projects_check_test.sh`, add the cases for items 3–5 of
+- [X] T020 [P] [US4] In `tools/repo/projects_check_test.sh`, add the cases for items 3–5 of
   contracts/origin-record.md:
   - a `.bazelignore` line for a project that does not exist, or one that names a subdirectory;
   - the README list and `.bazelignore` disagreeing, in either direction;
@@ -276,14 +277,14 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
 
   Also cover the passing case: a marked project with its own `BUILD` file. Cite data-model.md
   `Imported project.State` and `"Not yet integrated" list`
-- [ ] T021 [P] [US4] Write `tools/repo/spec_refs_filelist_test.sh`. On fixture trees,
+- [X] T021 [P] [US4] Write `tools/repo/spec_refs_filelist_test.sh`. On fixture trees,
   `spec_refs_filelist.sh ROOT` must list:
   - the tracked files;
   - minus the Spec Kit-managed ones;
   - minus the files under any `projects/<name>/` named in `.bazelignore`.
 
   An integrated project's files stay in the list. Add the `sh_test` to `tools/repo/BUILD.bazel`
-- [ ] T022 [US4] In `tools/import/tests/import_test.sh`, add the bookkeeping cases:
+- [X] T022 [US4] In `tools/import/tests/import_test.sh`, add the bookkeeping cases:
   - after an import, `.bazelignore` has `projects/<name>` and the README list has the entry with
     the `imported` date;
   - `check_projects.sh` passes on the target;
@@ -291,13 +292,13 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
 
 ### Implementation for User Story 4
 
-- [ ] T023 [US4] Extend `tools/repo/check_projects.sh` with items 3–5 of contracts/origin-record.md
+- [X] T023 [US4] Extend `tools/repo/check_projects.sh` with items 3–5 of contracts/origin-record.md
   (the `.bazelignore` lines, the README markers and list, and the dates). Cite data-model.md
   `Imported project.State` and `"Not yet integrated" list`
-- [ ] T024 [US4] In `tools/import/import.sh`, append `projects/<name>` to `.bazelignore` and insert
+- [X] T024 [US4] In `tools/import/import.sh`, append `projects/<name>` to `.bazelignore` and insert
   the README entry between the markers, sorted by name. Both edits are covered by the restore on
   failure. Cite data-model.md `Imported project.State` and `"Not yet integrated" list`
-- [ ] T025 [US4] Move the file-list logic of `tools/repo/repo_spec_refs_test.sh` into
+- [X] T025 [US4] Move the file-list logic of `tools/repo/repo_spec_refs_test.sh` into
   `tools/repo/spec_refs_filelist.sh`, adding the `.bazelignore` exclusion. Make
   `repo_spec_refs_test.sh` pipe its output to the tool. Update both header comments
 
@@ -307,7 +308,7 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T026 [P] Update `README.md`:
+- [X] T026 [P] Update `README.md`:
   - Layout: `projects/<name>/` is imported as files, with `ORIGIN`; add `tools/import/` and
     `.bazelignore`;
   - Principle 4: the copied files are scanned, not histories;
@@ -318,7 +319,7 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
   - what to do on a scan finding or a review concern (FR-013): remove it in the source, commit
     there, and import that commit. The procedure has no option to drop files;
   - Roadmap Phase 2: the new content, and the status done once merged (FR-023)
-- [ ] T027 [P] Update `AGENTS.md`:
+- [X] T027 [P] Update `AGENTS.md`:
   - "Projects": imports are files only, always their own spec, and run on the host (README
     "Importing a project"). A project not yet integrated gets no changes other than fixes that keep
     it publishable, and its integration is its next work (FR-017a);
@@ -327,14 +328,14 @@ and the spec-reference check skip it, while the secret scan and the `ORIGIN` che
   - "Imported projects": the copied decision records stay as history.
 
   Add the note that the source holds the only copy of the history (FR-010, FR-024)
-- [ ] T028 Run `bazel test //...` and `bazel build --config=lint //...`, and confirm
+- [X] T028 Run `bazel test //...` and `bazel build --config=lint //...`, and confirm
   `MODULE.bazel.lock` is unchanged
-- [ ] T029 Search the current-state documents for leftover history-import wording, for example
+- [X] T029 Search the current-state documents for leftover history-import wording, for example
   `grep -niE 'with its history|bringing its history|imported histor|history rewrite'` over
   `README.md`, `AGENTS.md` and `.specify/memory/constitution.md`. Expect no hits (SC-006)
-- [ ] T030 Run the manual real-gitleaks check in quickstart.md "On the host", or list it in the
+- [X] T030 Run the manual real-gitleaks check in quickstart.md "On the host", or list it in the
   pull request under "not verified" for the maintainer to run before the first real import
-- [ ] T031 Confirm that this `tasks.md` matches what was implemented, and fill in the pull request
+- [X] T031 Confirm that this `tasks.md` matches what was implemented, and fill in the pull request
   description per `.github/pull_request_template.md`
 
 ---

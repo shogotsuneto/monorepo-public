@@ -2,7 +2,10 @@
 # The tool: checks the projects under ROOT/projects/ (specs/005-import-procedure,
 # contracts/origin-record.md):
 #   - every project directory has a complete ORIGIN record;
-#   - (marks and the README list: see below)
+#   - the `projects/<name>` lines in .bazelignore (projects not yet integrated) name whole, existing
+#     project directories;
+#   - the list between the not-yet-integrated markers in README.md names exactly those projects,
+#     with the import dates of their ORIGIN records.
 #
 #   check_projects.sh ROOT
 #
@@ -96,6 +99,68 @@ for dir in "$root"/projects/*/; do
   projects="$projects$name"$'\n'
   check_origin "$name"
 done
+
+# Item 3: the marks in .bazelignore
+marked=""
+if [[ -f "$root/.bazelignore" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%"${line##*[![:space:]]}"}
+    [[ "$line" == projects/* ]] || continue
+    if [[ ! "$line" =~ ^projects/([^/]+)/?$ ]]; then
+      problem "$line: .bazelignore may name only whole project directories under projects/"
+      continue
+    fi
+    name=${BASH_REMATCH[1]}
+    if [[ ! -d "$root/projects/$name" ]]; then
+      problem "projects/$name: marked in .bazelignore but does not exist"
+      continue
+    fi
+    marked="$marked$name"$'\n'
+  done < "$root/.bazelignore"
+fi
+
+# Items 4 and 5: the README list
+start='<!-- not-yet-integrated:start -->'
+end='<!-- not-yet-integrated:end -->'
+listed=""
+readme="$root/README.md"
+n_start=$(grep -cxF -- "$start" "$readme" 2> /dev/null || true)
+n_end=$(grep -cxF -- "$end" "$readme" 2> /dev/null || true)
+if [[ "$n_start" != 1 || "$n_end" != 1 ]]; then
+  problem "README.md: the not-yet-integrated list needs exactly one '$start' and one '$end' line"
+else
+  in_list=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "$start" ]]; then in_list=1; continue; fi
+    if [[ "$line" == "$end" ]]; then
+      [[ $in_list == 1 ]] || problem "README.md: the not-yet-integrated list ends before it starts"
+      break
+    fi
+    [[ $in_list == 1 && -n "${line//[[:space:]]/}" ]] || continue
+    if [[ ! "$line" =~ ^-\ \`projects/([^/\`]+)/\`:\ imported\ ([0-9]{4}-[0-9]{2}-[0-9]{2})$ ]]; then
+      problem "README.md: malformed entry in the not-yet-integrated list: '$line'"
+      continue
+    fi
+    name=${BASH_REMATCH[1]}
+    date=${BASH_REMATCH[2]}
+    listed="$listed$name"$'\n'
+    var="imported_$(printf '%s' "$name" | tr -c 'a-z0-9\n' _)"
+    recorded=${!var:-}
+    if [[ -n "$recorded" && "$recorded" != "$date" ]]; then
+      problem "projects/$name: README.md says imported $date, ORIGIN says $recorded"
+    fi
+  done < "$readme"
+fi
+while IFS= read -r name; do
+  [[ -n "$name" ]] || continue
+  grep -qxF -- "$name" <<< "$listed" \
+    || problem "projects/$name: marked in .bazelignore but not listed in README.md"
+done <<< "$marked"
+while IFS= read -r name; do
+  [[ -n "$name" ]] || continue
+  grep -qxF -- "$name" <<< "$marked" \
+    || problem "projects/$name: listed in README.md but not marked in .bazelignore"
+done <<< "$listed"
 
 if ((problems > 0)); then
   echo "FAIL: $problems problem(s) in projects/" >&2
