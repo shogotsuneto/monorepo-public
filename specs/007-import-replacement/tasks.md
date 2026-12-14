@@ -238,10 +238,10 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
   and fix any bash 4 or GNU-only construct the changes introduced
 - [X] T021 Run `bazel test //...` and `bazel build --config=lint //...`; confirm tasks.md matches
   what was implemented
-- [ ] T022 Manual check on the host with the real gitleaks: write `tools/import/host_check.sh`, which
-  runs the scenario of quickstart.md "Manual" in a temporary directory and prints ok/FAIL per check
-  (added to the portability test); the maintainer runs it on the host and the result is recorded in
-  the pull request
+- [ ] T022 Manual check on the host with the real gitleaks: quickstart.md "Manual" holds one block
+  to paste in a terminal at the root of a checkout, which runs the scenario in a temporary directory
+  and prints ok/FAIL per check; the maintainer runs it and the result is recorded in the pull
+  request
 
 ---
 
