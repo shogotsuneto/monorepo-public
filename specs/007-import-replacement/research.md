@@ -126,9 +126,13 @@ out anyway counts as a match.
 - **Paths with a newline** (git allows them, rarely seen): such a path cannot be one record line, so
   the import refuses, naming the path with the newline shown as `\n`. It is the one case left that
   a rule file cannot resolve.
-- **Check** (`//tools/repo:projects_test`, FR-012): the keys only in an imported record; `replaced`
-  and `renamed` name an existing file or symlink under the project (not `ORIGIN`); `excluded` names
-  a path that does not exist in the project; no path repeated within a key.
+- **Check** (`//tools/repo:projects_test`, FR-012): the keys only in an imported record; values are
+  relative paths inside the project; `replaced` and `renamed` never name `ORIGIN`; no path repeated
+  within a key. The paths are not compared with the project's files. An earlier draft required
+  `replaced`/`renamed` paths to exist and `excluded` paths not to; it was dropped during review,
+  because the record describes the import commit and the files change afterwards (deleting a
+  replaced file, or adding a file at an excluded path such as a submodule's, would have failed the
+  check until the record was edited, which would falsify it).
 - **Alternatives considered**: a separate file next to `ORIGIN` (not chosen); recording reasons.
 
 ## R6. The commit message

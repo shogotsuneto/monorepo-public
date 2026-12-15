@@ -111,7 +111,8 @@ There are no ADRs, and specs do not keep "supersedes" links to each other.
   continues in the source repository, at the source and commit named in the project's `ORIGIN`;
   if `ORIGIN` says `history: not readable here`, the trail ends at the import commit. A file that
   `ORIGIN` lists as `replaced` or `renamed` continues there too, but the source's version may differ
-  by the replaced strings or carry another name; a file listed as `excluded` is not here at all.
+  by the replaced strings or carry another name; a file listed as `excluded` was not copied (a file
+  at that path now was added later).
 - **Pointer comments**: where a reader would ask "why is it like this?", leave a short comment at
   that place naming the spec directory or a file in it (for example `see specs/NNN-<slug>/research.md`,
   with the real number). When a later change edits that code, update the comment in the same diff.

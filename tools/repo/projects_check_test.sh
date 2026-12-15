@@ -170,20 +170,25 @@ expect "'replaced' naming ORIGIN" 1 "projects/app: ORIGIN: 'replaced: ORIGIN'" "
 t=$(new_tree); with_diffs "$t" app "renamed: ORIGIN"
 expect "'renamed' naming ORIGIN" 1 "projects/app: ORIGIN: 'renamed: ORIGIN'" "$t"
 
+# The lines record the import commit; later changes to the files do not touch them
+# (specs/007-import-replacement, contracts/origin-record.md)
 t=$(new_tree); with_diffs "$t" app "replaced: missing.txt"
-expect "'replaced' naming a missing path" 1 "projects/app: ORIGIN: 'replaced: missing.txt'" "$t"
+expect "'replaced' naming a file removed after the import" 0 "" "$t"
 
 t=$(new_tree); with_diffs "$t" app "renamed: d"
-expect "'renamed' naming a directory" 1 "projects/app: ORIGIN: 'renamed: d'" "$t"
+expect "'renamed' naming a path that is now a directory" 0 "" "$t"
 
 t=$(new_tree); with_diffs "$t" app "renamed: ../other/x"
 expect "'renamed' naming a path outside the project" 1 "projects/app: ORIGIN: 'renamed: ../other/x'" "$t"
 
 t=$(new_tree); with_diffs "$t" app "excluded: a.txt"
-expect "'excluded' naming an existing file" 1 "projects/app: ORIGIN: 'excluded: a.txt'" "$t"
+expect "'excluded' naming a file added after the import" 0 "" "$t"
 
 t=$(new_tree); with_diffs "$t" app "excluded: d"
-expect "'excluded' naming an existing directory" 1 "projects/app: ORIGIN: 'excluded: d'" "$t"
+expect "'excluded' naming a directory added after the import" 0 "" "$t"
+
+t=$(new_tree); with_diffs "$t" app "excluded: /etc/x"
+expect "'excluded' naming an absolute path" 1 "projects/app: ORIGIN: 'excluded: /etc/x'" "$t"
 
 t=$(new_tree); with_diffs "$t" app "replaced: a.txt" "commit: $sha1"
 expect "'commit' still may not repeat" 1 "projects/app: ORIGIN: repeated 'commit'" "$t"

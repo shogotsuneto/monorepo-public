@@ -206,8 +206,9 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 
 - [X] T015 [P] [US5] Add cases to `tools/repo/projects_check_test.sh` (contracts/origin-record.md
   "Check"): a valid record with all three keys passes; each key in a created-here record fails; an
-  empty value, a value repeated within its key, `replaced:`/`renamed:` naming `ORIGIN` or a missing
-  path, and `excluded:` naming an existing path each fail, naming the project; `source`, `commit`,
+  empty value, a value repeated within its key, a path outside the project and `replaced:`/`renamed:`
+  naming `ORIGIN` each fail, naming the project; a `replaced:` path removed and an `excluded:` path
+  added after the import pass; `source`, `commit`,
   `imported`, `history` still may not repeat. See them fail
 - [X] T016 [P] [US5] Add a case to `tools/import/tests/import_test.sh`: an import without `--rules`
   of a source 005 accepted produces the same `ORIGIN` (no new key), message and output as before
@@ -217,8 +218,8 @@ the output (SC-002). The real-gitleaks check is manual ([quickstart.md](quicksta
 ### Implementation
 
 - [X] T017 [US5] In `tools/repo/check_projects.sh`: accept repeatable `replaced`, `renamed`,
-  `excluded` keys in an imported record and apply the checks of contracts/origin-record.md. T015
-  and T016 pass
+  `excluded` keys in an imported record and apply the checks of contracts/origin-record.md (format
+  only; the paths are not compared with the project's files). T015 and T016 pass
 
 **Checkpoint**: every story is complete and checked.
 

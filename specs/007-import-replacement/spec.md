@@ -294,10 +294,11 @@ replacements, renames and exclusions, and refuses an inconsistent one.
 - **FR-011**: The record MUST NOT contain the rules' strings, nor anything from which they can be
   recovered (their length, a hash, a count per rule), nor the reasons for exclusion.
 - **FR-012**: The repository's record check (`//tools/repo:projects_test`) MUST accept the new keys
-  and fail when they are inconsistent: a replaced or renamed path that is not an existing file or
-  symlink in the project; an excluded path that exists in the project (FR-005's suffix makes this
-  never happen for a correct import); a path repeated within a key; the keys in a
-  `created in this repository` record.
+  and fail when they are malformed: an empty value; a value that is not a relative path inside the
+  project; `ORIGIN` as a replaced or renamed path; a path repeated within a key; the keys in a
+  `created in this repository` record. It MUST NOT compare the paths with the project's current
+  files: the lines record the copy as imported, and the files change after the import (a replaced
+  file deleted, a file added at an excluded path) without the record being edited.
 
 **Documents and principles**
 

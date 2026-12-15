@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The tool: checks the projects under ROOT/projects/ (specs/005-import-procedure,
 # contracts/origin-record.md):
-#   - every project directory has a complete ORIGIN record, whose replaced/renamed/excluded lines
-#     (specs/007-import-replacement, contracts/origin-record.md) match the project's files;
+#   - every project directory has a complete ORIGIN record, with well-formed replaced/renamed/excluded
+#     lines (specs/007-import-replacement, contracts/origin-record.md); they record the import commit
+#     and are not compared with the project's files, which change after the import;
 #   - the `projects/<name>` lines in .bazelignore (projects not yet integrated) name whole, existing
 #     project directories;
 #   - the list between the not-yet-integrated markers in README.md names exactly those projects,
@@ -101,28 +102,16 @@ check_origin() {
   if [[ "$source" == "$private_source" && "$history" == "$archived" ]]; then
     problem "$p a private source cannot be '$archived'"
   fi
-  # The differences: replaced and renamed paths are files or symlinks of the project, other than
-  # ORIGIN; excluded paths are not in it
+  # The differences: paths inside the project; replaced and renamed never name ORIGIN
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     key=${line%%: *}
     path=${line#*: }
     if [[ "/$path/" == *//* || "/$path/" == */../* || "/$path/" == */./* ]]; then
       problem "$p '$key: $path' is not a path inside the project"
-      continue
+    elif [[ "$key" != excluded && "$path" == ORIGIN ]]; then
+      problem "$p '$key: $path' names the record itself"
     fi
-    case "$key" in
-      replaced | renamed)
-        if [[ "$path" == ORIGIN ]] || { [[ ! -f "$root/projects/$name/$path" ]] && [[ ! -L "$root/projects/$name/$path" ]]; }; then
-          problem "$p '$key: $path' is not a file or symlink of the project"
-        fi
-        ;;
-      excluded)
-        if [[ -e "$root/projects/$name/$path" || -L "$root/projects/$name/$path" ]]; then
-          problem "$p '$key: $path' exists in the project"
-        fi
-        ;;
-    esac
   done <<< "$diffs"
   # Remembered for the README dates (item 5)
   eval "imported_$(printf '%s' "$name" | tr -c 'a-z0-9\n' _)=\$imported"

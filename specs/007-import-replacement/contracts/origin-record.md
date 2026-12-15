@@ -30,8 +30,11 @@ excluded: vendor/lib
   repository`.
 - A file both renamed and replaced appears under both keys, by its new path.
 - Paths are relative to the project directory; they contain no newline. They are the names the
-  import assigned, including any `~N` suffix, so an `excluded` value never names a path that exists
-  in the project.
+  import assigned, including any `~N` suffix, so at import an `excluded` value never names a path
+  that exists in the project.
+- The lines describe the copy as imported. Later changes to the project's files (a replaced file
+  deleted, a file added at an excluded path) do not update them, and the record is not edited after
+  the import.
 - Nothing else about a difference is recorded: no reason, count, rule number, string, length or hash.
 
 ## Check (`//tools/repo:projects_test`), additions
@@ -40,5 +43,8 @@ Fails, naming the project, when:
 
 - any of the three keys appears in a `created in this repository` record;
 - a value is empty, or repeated within its key;
-- a `replaced` or `renamed` value is `ORIGIN` or not an existing file or symlink under the project;
-- an `excluded` value exists under the project.
+- a value is not a relative path inside the project (empty, `.` or `..` component, leading `/`);
+- a `replaced` or `renamed` value is `ORIGIN`.
+
+The values are not compared with the project's files: those change after the import, the record
+does not. That they match at import is the import procedure's own guarantee, tested there.

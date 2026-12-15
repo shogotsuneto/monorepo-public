@@ -315,6 +315,8 @@ The order matters, because a push publishes the files at once and for good:
 - **`ORIGIN`** names the source, the full commit ID, the import date and where the earlier history
   is. When the copy differs from that commit, it also lists every `replaced:`, `renamed:` and
   `excluded:` path (paths only: no strings, reasons or counts), and the commit message says so.
+  These lines describe the copy as imported: later changes to the files do not update them, and
+  `ORIGIN` is not edited after the import.
   A project created here holds only `source: created in this repository`.
   `//tools/repo:projects_test` checks every project's record:
   [contracts/origin-record.md](specs/005-import-procedure/contracts/origin-record.md) and
