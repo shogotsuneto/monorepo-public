@@ -44,13 +44,28 @@ for this spec.
 - Q: Can there be several rule files? → A: Yes. The draft writes the secrets into one file that no
   one opens, and everything else into another that the agent may read and edit. The import takes
   several rule files.
-- Q: Roles? → A: The agent on the host (or the person) runs the draft, reviews and edits the
-  non-secret file, and runs the import. No one opens the secret file. The person reviews the final
-  list and types `yes`.
+- Q: Roles? → A: The agent on the host (or the person) runs the draft and reviews and edits the
+  non-secret file. No one opens the secret file. The person runs the final import (see below),
+  reviews the list and types `yes`.
 - Q: What if a suggested exclusion is accepted for a file that also holds a secret, so that the
   secret's rule no longer matches anything in the copy? → A: Not refused: a rule that matches only
   inside files left out by an exclude rule counts as matching. The secret file need not be edited.
 - Q: What if there are no secret-scan findings? → A: No secret file is written.
+- Q: How are agents kept from reading the secret file: a deny rule committed in the repository's
+  agent settings, instructions for each host's settings, or the agent rules only? → A: A deny rule
+  committed in the repository's agent settings, together with the rule in `AGENTS.md` (a shell can
+  still read the file).
+
+### Session 2026-12-16 (clarify)
+
+- Q: Who runs the final import, which ends with the review list and the `yes` prompt? → A: The
+  person, in their own terminal: the agent hands over the complete command as one line to paste, and
+  the person reads the list and types `yes`. An agent's shell cannot pass the prompt to the person,
+  and the 005 guarantee (a person reads the real list before anything is written) stays.
+- Q: Are the drafted exclusions (files with a credentials or personal-data marker, or a finding that
+  cannot be a rule) in force or commented-out suggestions? → A: In force. Publishing cannot be
+  undone, while a file left out can be added later; keeping one takes deleting its lines, and every
+  left-out file is listed with its reason before `yes`.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -59,16 +74,17 @@ for this spec.
 An agent on the host runs the import in draft mode for a private source with a secret in a config
 file, the source's URL in its README badge and `Cargo.toml`, and a file named like credentials. The
 draft mode stops before writing anything to the target and writes two files into a new directory
-outside the checkout: the secret rule in the secret file, the location rules and a commented-out
-exclusion in the other. Its output says, for each draft rule, which file, line and location it
-covers, without any string. The agent reads the non-secret file, uncomments the exclusion, and runs
-the import with both files. The person reads the list and types `yes`.
+outside the checkout: the secret rule in the secret file, the location rules and an exclusion
+of the credentials-like file in the other. Its output says, for each draft rule, which file, line and location it
+covers, without any string. The agent reads the non-secret file, keeps or deletes the exclusion, and hands
+the person the import command with both files, as one line to paste. The person runs it in their own
+terminal, reads the list and types `yes`.
 
 **Why this priority**: this is the requested change; it removes the hand-written rule file.
 
 **Independent Test**: In a throwaway private source with a fake secret, its own URL in two files
 and a `credentials.json`, a draft run writes the two files with the expected rules; an import with
-both files and the exclusion uncommented succeeds, and its scan is clean; the secret, the location
+both files unchanged succeeds, leaving out `credentials.json`, and its scan is clean; the secret, the location
 and the single names appear nowhere in the output of either run, nor in the target's new commit.
 
 **Acceptance Scenarios**:
@@ -114,13 +130,13 @@ second file names that file and line; the same file given twice is refused.
 Some concerns have no rule a tool can write: a single name (host, owner or repository name) of a
 private source, a finding whose value cannot be a rule (shorter than 3 bytes, or holding a TAB or
 newline), a file whose name suggests personal data. The draft notes them in the non-secret file as
-comments, or as commented-out exclusions, so the agent or person decides.
+comments, or excludes the file, so the agent or person decides.
 
 **Why this priority**: the draft must not hide what still needs a decision.
 
 **Independent Test**: A source where the owner name occurs alone in a licence and a finding of two
-bytes exists: the draft writes a comment for the owner name's locations and a commented-out
-exclusion for the file with the short finding, and the output lists both as needing a decision.
+bytes exists: the draft writes a comment for the owner name's locations and an exclusion of
+the file with the short finding, and the output lists both as needing a decision.
 
 **Acceptance Scenarios**:
 
@@ -128,10 +144,11 @@ exclusion for the file with the short finding, and the output lists both as need
    runs, **Then** the non-secret file holds a comment naming that file, without the name, and no
    rule for it.
 2. **Given** a finding whose value cannot be a rule, **When** the draft mode runs, **Then** the
-   non-secret file holds a commented-out exclusion of its file, and the secret file holds no rule
+   non-secret file holds an exclusion of its file, and the secret file holds no rule
    for it.
 3. **Given** a file with a `credentials?` or `personal-data?` review marker, **When** the draft mode
-   runs, **Then** the non-secret file holds a commented-out exclusion for it.
+   runs, **Then** the non-secret file holds an exclusion of it, after a comment line naming the
+   marker; deleting those two lines keeps the file.
 
 ---
 
@@ -139,6 +156,7 @@ exclusion for the file with the short finding, and the output lists both as need
 
 - **Draft and rules together**: a draft run may take rule files too; the drafts then cover only what
   remains after those rules. The draft never repeats a rule the given files already contain.
+  The drafted files are named so that they never share a name with a given rule file (FR-007).
 - **The same secret found several times**: one rule.
 - **A secret in a binary file**: drafted like any other; the 007 behaviour then leaves the file out.
 - **A public source**: no location rules and no single-name comments; secrets and review markers
@@ -148,8 +166,9 @@ exclusion for the file with the short finding, and the output lists both as need
   for a rule file.
 - **Two rule files with the same name** (in different directories): refused, since messages name a
   rule by file name.
-- **The scan finds something in a file the draft also suggests excluding**: the secret rule is still
-  drafted; if the exclusion is accepted, User Story 2 scenario 3 applies.
+- **The scan finds something in a file the draft also excludes**: the secret rule is still drafted,
+  so that deleting the exclusion is enough to keep the file; while the exclusion stays, User Story 2
+  scenario 3 applies.
 
 ## Requirements *(mandatory)*
 
@@ -170,8 +189,9 @@ exclusion for the file with the short finding, and the output lists both as need
     form of the location that occurs in the copy (with and without scheme, user and `.git`
     suffix), longest first, with this repository's URL as value; comment lines naming the files in
     which a single name of the location (host, owner, repository name, as the private-location check
-    uses them) still occurs; commented-out exclude lines for files with a `credentials?` or
-    `personal-data?` marker and for files with a finding that cannot be a rule. It MUST NOT be
+    uses them) still occurs; exclude rules, each after a comment line naming the reason, for files
+    with a `credentials?` or `personal-data?` marker and for files with a finding that cannot be a
+    rule. These exclusions are in force as drafted: keeping such a file takes deleting its lines. It MUST NOT be
     written when it would hold nothing.
 - **FR-003**: Every drafted replace rule MUST match something in the copy as it stands after the
   given rules and the drafted rules before it, so that the drafts pass the 007 checks unchanged.
@@ -194,11 +214,13 @@ exclusion for the file with the short finding, and the output lists both as need
 **Documents**
 
 - **FR-009**: README "Importing a project" MUST describe the draft, the two files, their roles, and
-  the order draft → correct → import. `AGENTS.md` MUST say that agents never open, print or edit the
+  the order draft → correct → import, with the final import run by the person in their own terminal
+  from one command an agent may prepare. An agent MUST NOT pass `--reviewed` or answer the prompt
+  for the person. `AGENTS.md` MUST say that agents never open, print or edit the
   secret file. The import's refusal on scan findings MUST point to the draft mode.
-  [NEEDS CLARIFICATION: Keeping agents from reading the secret file: a deny rule committed in the
-  repository's agent settings, or instructions in the README for each host's settings? A shell can
-  read it either way, so the agent rules in `AGENTS.md` also forbid it.]
+- **FR-009a**: The repository's committed agent settings (`.claude/settings.json`) MUST deny agents
+  reading a draft secret file, wherever its directory is, so that no host has to configure it. A
+  shell can still read it, so the `AGENTS.md` rule of FR-009 applies as well.
 - **FR-010**: New contracts in this spec MUST define the changed command line, the draft files and
   the draft output. The 007 contracts stay as they are; pointer comments in the procedure MUST name
   this spec for the parts it changes.
@@ -225,7 +247,8 @@ exclusion for the file with the short finding, and the output lists both as need
 
 - **SC-001**: For a source whose only concerns are secret-scan findings and its own location, the
   import succeeds with the drafts unchanged: zero lines written by hand.
-- **SC-002**: Accepting a suggested exclusion takes one edited line, in the non-secret file only.
+- **SC-002**: Keeping a file the draft excludes takes deleting its lines in the non-secret file only;
+  no line of the secret file is ever edited.
 - **SC-003**: In every test, zero drafted strings appear in the output of the draft or the import,
   and zero rule strings in the target's new commit.
 - **SC-004**: The secret file is never opened by an agent in the documented flow: every step the
@@ -235,8 +258,9 @@ exclusion for the file with the short finding, and the output lists both as need
 
 ## Assumptions
 
-- **File names**: the draft files have fixed names (`secrets.tsv`, `rules.tsv`) inside the draft
-  directory; they are rule files in the 007 format.
+- **File names**: the draft files are named `secrets.tsv` and `rules.tsv` inside the draft
+  directory, with a number added when a given rule file already has that name; they are rule files
+  in the 007 format.
 - **Same preconditions as an import**: the draft mode runs on the import spec's branch from the root
   of the checkout, like the import. The import spec is written and pushed before the draft, as
   today.

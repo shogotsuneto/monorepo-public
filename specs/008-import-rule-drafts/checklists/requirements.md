@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,7 +31,7 @@
 
 ## Notes
 
-- One marker remains (FR-009: how agents are kept from reading the secret file); asked of the
-  maintainer.
+- The one marker (how agents are kept from reading the secret file) was answered by the maintainer:
+  a deny rule committed in the repository's agent settings (FR-009a).
 - The spec names the rule file format, file names and file mode: the feature is a command-line tool,
   and these are what its users see (as in specs/007-import-replacement).
