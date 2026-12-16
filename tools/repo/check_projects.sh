@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The tool: checks the projects under ROOT/projects/ (specs/005-import-procedure,
 # contracts/origin-record.md):
-#   - every project directory has a complete ORIGIN record;
+#   - every project directory has a complete ORIGIN record, with well-formed replaced/renamed/excluded
+#     lines (specs/007-import-replacement, contracts/origin-record.md); they record the import commit
+#     and are not compared with the project's files, which change after the import;
 #   - the `projects/<name>` lines in .bazelignore (projects not yet integrated) name whole, existing
 #     project directories;
 #   - the list between the not-yet-integrated markers in README.md names exactly those projects,
@@ -32,7 +34,7 @@ not_readable="not readable here"
 # check_origin NAME: items 1 and 2 of the contract
 check_origin() {
   local name=$1 file="$root/projects/$1/ORIGIN" line key value seen=" "
-  local source="" commit="" imported="" history=""
+  local source="" commit="" imported="" history="" diffs="" path
   local p="projects/$name: ORIGIN:"
   if [[ ! -f "$file" ]]; then
     problem "projects/$name: no ORIGIN (contracts/origin-record.md)"
@@ -50,6 +52,18 @@ check_origin() {
     value=${value%"${value##*[![:space:]]}"} # trailing spaces
     case "$key" in
       source | commit | imported | history) ;;
+      replaced | renamed | excluded)
+        # Repeatable: one line per path (specs/007-import-replacement, contracts/origin-record.md)
+        [[ "$seen" == *" $key "* ]] || seen="$seen$key "
+        if [[ -z "$value" ]]; then
+          problem "$p empty '$key'"
+        elif grep -qxF -- "$key: $value" <<< "$diffs"; then
+          problem "$p repeated '$key: $value'"
+        else
+          diffs="$diffs$key: $value"$'\n'
+        fi
+        continue
+        ;;
       *) problem "$p unknown key '$key'"; continue ;;
     esac
     if [[ "$seen" == *" $key "* ]]; then
@@ -88,6 +102,17 @@ check_origin() {
   if [[ "$source" == "$private_source" && "$history" == "$archived" ]]; then
     problem "$p a private source cannot be '$archived'"
   fi
+  # The differences: paths inside the project; replaced and renamed never name ORIGIN
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    key=${line%%: *}
+    path=${line#*: }
+    if [[ "/$path/" == *//* || "/$path/" == */../* || "/$path/" == */./* ]]; then
+      problem "$p '$key: $path' is not a path inside the project"
+    elif [[ "$key" != excluded && "$path" == ORIGIN ]]; then
+      problem "$p '$key: $path' names the record itself"
+    fi
+  done <<< "$diffs"
   # Remembered for the README dates (item 5)
   eval "imported_$(printf '%s' "$name" | tr -c 'a-z0-9\n' _)=\$imported"
 }

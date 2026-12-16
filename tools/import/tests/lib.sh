@@ -51,7 +51,8 @@ begin_case() {
 #                               file to gitleaks-config.toml and lists the --gitleaks-ignore-path
 #                               directory in gitleaks-ignore-dir.txt; writes a JSON report
 #                               (--report-path) with one finding per file under PATH that contains
-#                               FAKE-SECRET, laid out as gitleaks does; exits 1 if any
+#                               FAKE-SECRET, laid out as gitleaks does (paths cleaned of "//");
+#                               exits 1 if any
 fake_gitleaks() {
   mkdir -p "$CASE_DIR/gl"
   : > "$CASE_DIR/gitleaks.log"
@@ -76,6 +77,8 @@ found=0
   sep=""
   while IFS= read -r f; do
     line=\$(grep -n FAKE-SECRET "\$f" | head -1 | cut -d: -f1)
+    # Like gitleaks, the path is cleaned: "//" becomes "/"
+    f=\$(printf '%s' "\$f" | sed 's|//*|/|g')
     printf '%s {\n  "RuleID": "fake-rule",\n  "StartLine": %s,\n  "Secret": "REDACTED",\n  "File": "%s"\n }' "\$sep" "\$line" "\$f"
     sep=","
     found=1
@@ -164,14 +167,46 @@ make_target() {
   cd "$TARGET"
 }
 
-# Runs import.sh in the target with the given arguments; sets OUT (stdout), ERR (stderr), CODE.
-# Stdin comes from $IMPORT_STDIN (default: empty).
+# Runs import.sh in the target with the given arguments (all passed through, --rules included);
+# sets OUT (stdout), ERR (stderr), CODE. Stdin comes from $IMPORT_STDIN (default: empty).
 run_import() {
   set +e
   OUT=$(printf '%s' "${IMPORT_STDIN:-}" | bash "$IMPORT_SH" "$@" 2> "$CASE_DIR/stderr")
   CODE=$?
   set -e
   ERR=$(cat "$CASE_DIR/stderr")
+}
+
+# Writes a rule file (specs/007-import-replacement/contracts/import-cli.md, "Rule file") outside
+# the target: write_rules FILE LINE... Each LINE is written as given, so fields are separated with
+# $'\t' by the caller; the file ends with a newline.
+write_rules() {
+  local file=$1
+  shift
+  mkdir -p "$(dirname "$file")"
+  : > "$file"
+  local l
+  for l in "$@"; do printf '%s\n' "$l" >> "$file"; done
+}
+
+# Fails if any of the given strings appears in what an import publishes or prints: the target's
+# newest commit (message, paths and contents), the projects' ORIGIN records, the paths under
+# projects/, and the stdout and stderr of the last run_import.
+assert_no_leak() {
+  local s where
+  {
+    git -C "$TARGET" -c core.quotePath=false log -1 -p --format=%B
+    cat "$TARGET"/projects/*/ORIGIN 2> /dev/null || true
+    (cd "$TARGET" && find projects)
+    printf '%s\n%s\n' "$OUT" "$ERR"
+  } > "$CASE_DIR/published" 2>&1
+  for s in "$@"; do
+    if grep -qF -- "$s" "$CASE_DIR/published"; then
+      where=$(grep -nF -- "$s" "$CASE_DIR/published" | head -3)
+      fail "rule string leaked ($s):
+$where"
+    fi
+  done
 }
 
 # Snapshot of the target's state, for assert_target_unchanged

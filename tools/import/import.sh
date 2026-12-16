@@ -4,20 +4,26 @@
 #
 #   tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
 #                          --visibility public|private [--history reachable|not-reachable]
-#                          [--reviewed]
+#                          [--reviewed] [--rules <rule-file>]
 #
 # Runs on the host, from the root of a checkout, after the import spec was approved. It never
 # pushes. Contract: specs/005-import-procedure/contracts/import-cli.md. Why it works this way:
-# specs/005-import-procedure/research.md. Compatible with macOS bash 3.2 and BSD tools.
+# specs/005-import-procedure/research.md. The rule file (replace strings, exclude entries), the
+# exclusions that replaced 005's refusals and the record of differences:
+# specs/007-import-replacement/contracts/import-cli.md and research.md. Compatible with macOS
+# bash 3.2 and BSD tools; perl is needed only for replace rules.
 set -euo pipefail
 
 PROG=import
+# A TAB, for patterns inside double quotes: bash 3.2 does not expand $'\t' there
+tab=$'\t'
 
 usage() {
   cat >&2 <<'EOF'
 usage: tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
                               --visibility public|private
                               [--history reachable|not-reachable] [--reviewed]
+                              [--rules <rule-file>]
 EOF
   [ -z "${1:-}" ] || echo "$PROG: $1" >&2
   exit 2
@@ -38,6 +44,8 @@ visibility=""
 history=""
 reviewed=0
 name_given=0
+rules_file=""
+rules_given=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --source) [ $# -ge 2 ] || usage "--source needs a value"; source_loc=$2; shift 2 ;;
@@ -46,6 +54,7 @@ while [ $# -gt 0 ]; do
     --visibility) [ $# -ge 2 ] || usage "--visibility needs a value"; visibility=$2; shift 2 ;;
     --history) [ $# -ge 2 ] || usage "--history needs a value"; history=$2; shift 2 ;;
     --reviewed) reviewed=1; shift ;;
+    --rules) [ $# -ge 2 ] || usage "--rules needs a value"; rules_file=$2; rules_given=1; shift 2 ;;
     -h | --help) usage ;;
     *) usage "unknown argument: $1" ;;
   esac
@@ -104,6 +113,67 @@ if [ "$visibility" = public ] && ! is_url "$source_loc"; then
   die "a public source must be given as the URL readers should open (https://, ssh://, file:// or host:path), not a bare path"
 fi
 
+# The rule file (specs/007-import-replacement/contracts/import-cli.md, research.md R1): a regular
+# file outside the work tree, so that what it hides cannot be committed by accident. Its lines are
+# named by number only, never by content. Replace rules go to rep_*, exclude rules to exc_*, each
+# with the line that holds it (the rule's number in every message).
+rep_n=0
+exc_n=0
+if [ "$rules_given" = 1 ]; then
+  [ -n "$rules_file" ] || usage "--rules needs a value"
+  [ ! -L "$rules_file" ] || die "the rule file is a symlink; give the file itself"
+  [ -f "$rules_file" ] || die "the rule file does not exist or is not a regular file"
+  rules_dir=$(cd "$(dirname "$rules_file")" && pwd -P) || die "cannot read the rule file's directory"
+  top_real=$(cd "$top" && pwd -P)
+  case "$rules_dir/" in
+    "$top_real/"*) die "the rule file is inside the checkout ($top); keep it outside, where it cannot be committed" ;;
+  esac
+  lineno=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    lineno=$((lineno + 1))
+    case "$line" in
+      '' | '#'*) continue ;;
+    esac
+    stripped=${line#"${line%%[![:space:]]*}"}
+    case "$stripped" in '' | '#'*) continue ;; esac
+    kind=${line%%"$tab"*}
+    rest=${line#*"$tab"}
+    [ "$kind" != "$line" ] || die "rule file line $lineno: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'"
+    case "$kind" in
+      replace)
+        case "$rest" in *"$tab"*) ;; *) die "rule file line $lineno: a replace rule has three fields: replace<TAB>string<TAB>value" ;; esac
+        str=${rest%%"$tab"*}
+        val=${rest#*"$tab"}
+        case "$val" in *"$tab"*) die "rule file line $lineno: a replace rule has three fields: replace<TAB>string<TAB>value" ;; esac
+        [ "$(printf '%s' "$str" | wc -c | tr -d ' ')" -ge 3 ] \
+          || die "rule $lineno: the string must be at least 3 bytes long"
+        case "$val" in *"$str"*) die "rule $lineno: the value contains the string it replaces" ;; esac
+        rep_line[$rep_n]=$lineno
+        rep_str[$rep_n]=$str
+        rep_val[$rep_n]=$val
+        rep_hits[$rep_n]=0
+        rep_n=$((rep_n + 1))
+        ;;
+      exclude)
+        case "$rest" in '' | *"$tab"*) die "rule file line $lineno: an exclude rule has two fields: exclude<TAB>path" ;; esac
+        exc_line[$exc_n]=$lineno
+        exc_path[$exc_n]=$rest
+        exc_hit[$exc_n]=0
+        exc_n=$((exc_n + 1))
+        ;;
+      *) die "rule file line $lineno: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'" ;;
+    esac
+  done < "$rules_file"
+  # A public source is recorded by its URL: a string hidden in the copy must not be in it
+  i=0
+  while [ "$visibility" = public ] && [ "$i" -lt "$rep_n" ]; do
+    case "$source_loc" in
+      *"${rep_str[$i]}"*) die "rule ${rep_line[$i]}: its string is in the source URL, which the record and the commit message name" ;;
+    esac
+    i=$((i + 1))
+  done
+fi
+
 # --- Step 2: tools -------------------------------------------------------------------------------
 
 pin=$(sed -n 's/^gitleaks *= *"\([^"]*\)".*/\1/p' .mise.toml 2> /dev/null || true)
@@ -112,11 +182,20 @@ command -v gitleaks > /dev/null 2>&1 || die "gitleaks not found; run 'mise insta
 have=$(gitleaks version 2> /dev/null | head -1 || true)
 have=${have#v}
 [ "$have" = "$pin" ] || die "gitleaks $have found, but .mise.toml pins $pin; run 'mise install'"
+# perl replaces the strings in file contents, byte for byte (specs/007-import-replacement R4)
+[ "$rep_n" = 0 ] || command -v perl > /dev/null 2>&1 || die "perl not found; it is needed for replace rules"
 
 # --- Temporary directory and the restore on failure ----------------------------------------------
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/import.XXXXXX")
+# macOS sets TMPDIR with a trailing "/": without it, $tmp has no "//", which gitleaks would clean
+# away in the paths it reports (findings_of below)
+tmp_base=${TMPDIR:-/tmp}
+tmp_base=${tmp_base%/}
+tmp=$(mktemp -d "${tmp_base:-/tmp}/import.XXXXXX")
 stage="$tmp/stage"
+: > "$tmp/diff-replaced"
+: > "$tmp/diff-renamed"
+: > "$tmp/diff-excluded"
 writing=0
 committed=0
 
@@ -179,55 +258,380 @@ link_escapes() {
   return "$escapes"
 }
 
+if [ "$rules_given" = 1 ]; then
+  echo "$PROG: applying $((rep_n + exc_n)) rule(s)" >&2
+  i=0
+  while [ "$i" -lt "$rep_n" ]; do
+    case "$name" in
+      *"${rep_str[$i]}"*) echo "warning: rule ${rep_line[$i]} matches the project name, which appears throughout the copy and the record" >&2 ;;
+    esac
+    i=$((i + 1))
+  done
+fi
+
 lfs_prefix='version https://git-lfs.github.com/spec/'
-submodules=""
-lfs=""
-escaping=""
-mkdir -p "$stage"
-: > "$tmp/files"
+
+# A path is a valid relative path: not empty, no empty, "." or ".." component, no leading "/"
+valid_path() {
+  case "/$1/" in //* | *//* | */./* | */../*) return 1 ;; esac
+}
+
+# rewrite TEXT [path]: sets rw to TEXT with the replace rules applied in file order, rw_n to the
+# number of rules that changed it, and counts each rule's hits. With "path", rw_bad is set to the
+# number of the first rule after which rw is not a valid relative path. The string is matched
+# literally (quoted in the pattern: research.md R4) and the text is rebuilt from the parts around
+# each occurrence: the replacement part of ${var//pat/rep} treats quotes, "&" and backslashes
+# differently across bash versions.
+rewrite() {
+  local k=0 s v out
+  rw=$1
+  rw_n=0
+  rw_bad=""
+  while [ "$k" -lt "$rep_n" ]; do
+    case "$rw" in
+      *"${rep_str[$k]}"*)
+        s=${rep_str[$k]}
+        v=${rep_val[$k]}
+        out=""
+        while :; do
+          case "$rw" in *"$s"*) ;; *) break ;; esac
+          out=$out${rw%%"$s"*}$v
+          rw=${rw#*"$s"}
+        done
+        rw=$out$rw
+        rep_hits[$k]=$((rep_hits[$k] + 1))
+        rw_n=$((rw_n + 1))
+        if [ "${2:-}" = path ] && [ -z "$rw_bad" ] && ! valid_path "$rw"; then rw_bad=${rep_line[$k]}; fi
+        ;;
+    esac
+    k=$((k + 1))
+  done
+}
+
+# Each entry of the commit is copied or left out (specs/007-import-replacement research.md R2).
+# Per entry i: e_src (path in the commit), e_mode, e_oid, e_new (path with the rules applied),
+# e_tgt (symlink target, rules applied), e_rep (replacements in the content or target),
+# e_why (why it is left out; empty when copied), e_name (its name in the copy or, when left out,
+# in the record).
+mkdir -p "$tmp/blobs"
+: > "$tmp/text-list"
+n_e=0
 while IFS= read -r -d '' entry; do
   mode=${entry%% *}
   rest=${entry#* }
   rest=${rest#* }
   oid=${rest%%$'\t'*}
   path=${rest#*$'\t'}
-  case "$mode" in
-    160000)
-      submodules="$submodules  $path"$'\n'
-      continue
+  rewrite "$path" path
+  case "$path" in
+    *$'\n'*)
+      # Shown with the rules applied and each newline as \n (awk: portable, unlike a backslash in
+      # bash's pattern substitution); the trailing "." keeps a final newline through $( )
+      shown=$(printf '%s.' "$rw" | awk 'NR > 1 { printf "\\n" } { printf "%s", $0 }')
+      die "a path in commit $commit contains a newline, which the record cannot hold: ${shown%.}"
       ;;
+  esac
+  [ -z "$rw_bad" ] || die "rule $rw_bad: a rewritten path is not a valid relative path (empty, '.' or '..' component, or leading '/')"
+  new=$rw
+  e_rep[$n_e]=0
+  why=""
+  target=""
+  j=0
+  while [ "$j" -lt "$exc_n" ]; do
+    if [ "${exc_path[$j]}" = "$path" ]; then
+      why="exclude rule ${exc_line[$j]}"
+      exc_hit[$j]=1
+      break
+    fi
+    j=$((j + 1))
+  done
+  case "$mode" in
+    160000) [ -n "$why" ] || why="submodule" ;;
     120000)
       target=$(src_git cat-file blob "$oid")
-      if link_escapes "$path" "$target"; then
-        escaping="$escaping  $path -> $target"$'\n'
-        continue
+      if [ -z "$why" ]; then
+        if link_escapes "$path" "$target"; then
+          why="symlink pointing outside the project"
+        else
+          rewrite "$target"
+          e_rep[$n_e]=$rw_n
+          target=$rw
+          ! link_escapes "$new" "$target" || why="symlink pointing outside the project"
+        fi
       fi
-      mkdir -p "$stage/$(dirname "$path")"
-      ln -s "$target" "$stage/$path"
       ;;
     100644 | 100755 | 100664)
-      if [ "$(src_git cat-file -s "$oid")" -le 1024 ] \
+      if [ -z "$why" ] && [ "$(src_git cat-file -s "$oid")" -le 1024 ] \
         && [ "$(src_git cat-file blob "$oid" | head -c ${#lfs_prefix})" = "$lfs_prefix" ]; then
-        lfs="$lfs  $path"$'\n'
-        continue
+        why="Git LFS pointer"
       fi
-      mkdir -p "$stage/$(dirname "$path")"
-      src_git cat-file blob "$oid" > "$stage/$path"
-      [ "$mode" != 100755 ] || chmod +x "$stage/$path"
+      [ -n "$why" ] || [ "$path" != ORIGIN ] || why="top-level ORIGIN, which the origin record would overwrite"
+      if [ -z "$why" ]; then
+        src_git cat-file blob "$oid" > "$tmp/blobs/$n_e"
+        printf '%s\0' "$n_e" >> "$tmp/text-list"
+      fi
       ;;
-    *) die "unexpected tree entry mode $mode for $path" ;;
+    *) [ -n "$why" ] || die "unexpected tree entry mode $mode for $path" ;;
   esac
-  printf '%s\n' "$path" >> "$tmp/files"
+  e_src[$n_e]=$path
+  e_mode[$n_e]=$mode
+  e_oid[$n_e]=$oid
+  e_new[$n_e]=$new
+  e_tgt[$n_e]=$target
+  e_why[$n_e]=$why
+  e_name[$n_e]=""
+  n_e=$((n_e + 1))
 done < <(src_git ls-tree -r -z --full-tree "$commit")
 
-problems=""
-[ -z "$submodules" ] || problems="${problems}submodules (their content is not part of the commit; bring them in through the project's import spec):"$'\n'"$submodules"
-[ -z "$lfs" ] || problems="${problems}Git LFS pointer files (the commit holds pointers, not the content):"$'\n'"$lfs"
-[ -z "$escaping" ] || problems="${problems}symlinks pointing outside $dest/:"$'\n'"$escaping"
-if [ -e "$stage/ORIGIN" ] || [ -L "$stage/ORIGIN" ]; then
-  problems="${problems}a top-level ORIGIN file, which the origin record would overwrite"$'\n'
+# Every exclude rule names an entry of the commit that is not a directory
+j=0
+while [ "$j" -lt "$exc_n" ]; do
+  if [ "${exc_hit[$j]}" = 0 ]; then
+    i=0
+    while [ "$i" -lt "$n_e" ]; do
+      case "${e_src[$i]}" in
+        "${exc_path[$j]}/"*) die "rule ${exc_line[$j]}: the exclude path is a directory of commit $commit; name the entries in it" ;;
+      esac
+      i=$((i + 1))
+    done
+    die "rule ${exc_line[$j]}: the exclude path is not an entry of commit $commit"
+  fi
+  j=$((j + 1))
+done
+
+# Replace rules in file contents (research.md R3, R4): perl, bytes, fixed strings, the rules in
+# file order, over the blobs of the files to copy. The strings are read from files, never from the
+# command line. For each file perl prints one NUL-terminated record "kind<TAB>number<TAB>entry":
+#   C count     the file was rewritten with count replacements
+#   R rule      after all rules, rule number <rule>'s string is still in the file
+#   B rule      a binary file holding rule number <rule>'s string: it is left out
+# and at the end "H<TAB>rule<TAB>count" with the occurrences of each rule, binary files included.
+remains=""
+if [ "$rep_n" -gt 0 ]; then
+  mkdir -p "$tmp/rules"
+  i=0
+  while [ "$i" -lt "$rep_n" ]; do
+    printf '%s' "${rep_str[$i]}" > "$tmp/rules/$((i + 1)).s"
+    printf '%s' "${rep_val[$i]}" > "$tmp/rules/$((i + 1)).v"
+    i=$((i + 1))
+  done
+  cat > "$tmp/replace.pl" <<'PERL'
+use strict;
+use warnings;
+my ($rules, $n, $base, $list) = @ARGV;
+sub slurp {
+  my ($f) = @_;
+  open(my $h, '<:raw', $f) or die "cannot read $f: $!\n";
+  local $/;
+  my $c = <$h>;
+  close $h;
+  return defined $c ? $c : '';
+}
+my (@s, @v, @hits);
+for my $i (1 .. $n) { push @s, slurp("$rules/$i.s"); push @v, slurp("$rules/$i.v"); push @hits, 0; }
+binmode STDOUT, ':raw';
+open(my $l, '<:raw', $list) or die "cannot read $list: $!\n";
+local $/ = "\0";
+FILE: while (my $id = <$l>) {
+  chomp $id;
+  my $c = slurp("$base/$id");
+  if (index(substr($c, 0, 8000), "\0") >= 0) {
+    my $first = 0;
+    for my $i (0 .. $n - 1) {
+      if (index($c, $s[$i]) >= 0) { $hits[$i]++; $first ||= $i + 1; }
+    }
+    print "B\t$first\t$id\0" if $first;
+    next FILE;
+  }
+  my $total = 0;
+  for my $i (0 .. $n - 1) {
+    my $k = () = $c =~ /\Q$s[$i]\E/g;
+    next unless $k;
+    $hits[$i] += $k;
+    $total += $k;
+    $c =~ s/\Q$s[$i]\E/$v[$i]/g;
+  }
+  next FILE unless $total;
+  for my $i (0 .. $n - 1) {
+    if (index($c, $s[$i]) >= 0) { print "R\t" . ($i + 1) . "\t$id\0"; next FILE; }
+  }
+  open(my $o, '>:raw', "$base/$id") or die "cannot write $id: $!\n";
+  print $o $c;
+  close $o or die "cannot write $id: $!\n";
+  print "C\t$total\t$id\0";
+}
+print "H\t" . ($_ + 1) . "\t$hits[$_]\0" for 0 .. $n - 1;
+PERL
+  perl "$tmp/replace.pl" "$tmp/rules" "$rep_n" "$tmp/blobs" "$tmp/text-list" > "$tmp/replaced.out" \
+    || die "replacing the strings failed; nothing was imported"
+  while IFS= read -r -d '' rec; do
+    kind=${rec%%$'\t'*}
+    rec=${rec#*$'\t'}
+    num=${rec%%$'\t'*}
+    id=${rec#*$'\t'}
+    case "$kind" in
+      C) e_rep[$id]=$num ;;
+      R) remains="$remains  rule ${rep_line[$((num - 1))]}: in the content of ${e_new[$id]}"$'\n' ;;
+      B) e_why[$id]="binary, matches rule ${rep_line[$((num - 1))]}" ;;
+      H) rep_hits[$((num - 1))]=$((rep_hits[$((num - 1))] + id)) ;;
+    esac
+  done < "$tmp/replaced.out"
+  i=0
+  while [ "$i" -lt "$rep_n" ]; do
+    [ "${rep_hits[$i]}" -gt 0 ] || die "rule ${rep_line[$i]} matches nothing in commit $commit"
+    i=$((i + 1))
+  done
 fi
-[ -z "$problems" ] || die "cannot import commit $commit:"$'\n'"$problems"
+
+# Names (research.md R2, "Taken names"). The copied entries under their unchanged path claim it,
+# and so does ORIGIN; then each rewritten path, then each left-out entry's recorded path, in the
+# commit's order, takes the lowest free suffix ~N (N >= 2) before the extension when its own is
+# taken. No name is derived from a replaced string.
+add_suffix() { # PATH N: x/example.png 2 -> x/example~2.png; .env -> .env~2; a.tar.gz -> a.tar~2.gz
+  local dir="" base=$1 lead stem ext=""
+  case "$1" in */*) dir=${1%/*}/; base=${1##*/} ;; esac
+  stem=${base#.}
+  lead=${base%"$stem"}
+  case "$stem" in *.*) ext=.${stem##*.}; stem=${stem%.*} ;; esac
+  printf '%s' "$dir$lead$stem~$2$ext"
+}
+# Succeeds if PATH is a claimed file name or a directory of the copy
+claimed_file_or_dir() {
+  P=$1 awk 'BEGIN { p = ENVIRON["P"]; d = p "/"; l = length(d) }
+    $0 == p || substr($0, 1, l) == d { f = 1; exit } END { exit !f }' "$tmp/claimed"
+}
+taken() { # copied|excluded PATH
+  claimed_file_or_dir "$2" && return 0
+  [ "$1" = excluded ] && grep -qxF -- "$2" "$tmp/claimed-excluded"
+}
+free_name() { # copied|excluded PATH: prints the name PATH gets
+  local kind=$1 p=$2 prefix rest conflict n
+  while :; do
+    # A copied file cannot go under a name that is a copied file: suffix that component
+    conflict=""
+    if [ "$kind" = copied ]; then
+      prefix=""
+      rest=$p
+      while :; do
+        case "$rest" in */*) ;; *) break ;; esac
+        prefix=${prefix:+$prefix/}${rest%%/*}
+        rest=${rest#*/}
+        if grep -qxF -- "$prefix" "$tmp/claimed"; then conflict=$prefix; break; fi
+      done
+    fi
+    if [ -n "$conflict" ]; then
+      n=2
+      while grep -qxF -- "$(add_suffix "$conflict" "$n")" "$tmp/claimed"; do n=$((n + 1)); done
+      p=$(add_suffix "$conflict" "$n")${p#"$conflict"}
+      continue
+    fi
+    if taken "$kind" "$p"; then
+      n=2
+      while taken "$kind" "$(add_suffix "$p" "$n")"; do n=$((n + 1)); done
+      p=$(add_suffix "$p" "$n")
+    fi
+    printf '%s' "$p"
+    return
+  done
+}
+echo ORIGIN > "$tmp/claimed"
+: > "$tmp/claimed-excluded"
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  if [ -z "${e_why[$i]}" ] && [ "${e_new[$i]}" = "${e_src[$i]}" ]; then
+    e_name[$i]=${e_src[$i]}
+    printf '%s\n' "${e_src[$i]}" >> "$tmp/claimed"
+  fi
+  i=$((i + 1))
+done
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  if [ -z "${e_why[$i]}" ] && [ "${e_new[$i]}" != "${e_src[$i]}" ]; then
+    e_name[$i]=$(free_name copied "${e_new[$i]}")
+    printf '%s\n' "${e_name[$i]}" >> "$tmp/claimed"
+  fi
+  i=$((i + 1))
+done
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  if [ -n "${e_why[$i]}" ]; then
+    e_name[$i]=$(free_name excluded "${e_new[$i]}")
+    printf '%s\n' "${e_name[$i]}" >> "$tmp/claimed-excluded"
+  fi
+  i=$((i + 1))
+done
+
+# No rule's string is left in a name or a link target (contents: above)
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  k=0
+  while [ "$k" -lt "$rep_n" ]; do
+    case "${e_name[$i]}" in
+      *"${rep_str[$k]}"*) remains="$remains  rule ${rep_line[$k]}: in a path"$'\n' ;;
+    esac
+    if [ -z "${e_why[$i]}" ]; then
+      case "${e_tgt[$i]}" in
+        *"${rep_str[$k]}"*) remains="$remains  rule ${rep_line[$k]}: in the target of the symlink ${e_name[$i]}"$'\n' ;;
+      esac
+    fi
+    k=$((k + 1))
+  done
+  i=$((i + 1))
+done
+[ -z "$remains" ] || die "a rule's string remains in the copy after all rules; nothing was imported:"$'\n'"$remains"
+
+# Records a marker for a path of the copy, shown in the review list: mark PATH TEXT
+mark() { printf '%s\t%s\n' "$2" "$1" >> "$tmp/marks"; }
+: > "$tmp/marks"
+
+# Staging: the copied entries under their names; the lists of differences
+mkdir -p "$stage"
+: > "$tmp/files"
+i=0
+while [ "$i" -lt "$n_e" ]; do
+  path=${e_name[$i]}
+  if [ -n "${e_why[$i]}" ]; then
+    printf '%s\n' "$path" >> "$tmp/diff-excluded"
+    i=$((i + 1))
+    continue
+  fi
+  mkdir -p "$stage/$(dirname "$path")"
+  case "${e_mode[$i]}" in
+    120000) ln -s "${e_tgt[$i]}" "$stage/$path" ;;
+    *)
+      cat "$tmp/blobs/$i" > "$stage/$path"
+      [ "${e_mode[$i]}" != 100755 ] || chmod +x "$stage/$path"
+      ;;
+  esac
+  printf '%s\n' "$path" >> "$tmp/files"
+  if [ "${e_rep[$i]}" -gt 0 ]; then
+    mark "$path" "replaced ${e_rep[$i]}"
+    printf '%s\n' "$path" >> "$tmp/diff-replaced"
+  fi
+  if [ "${e_new[$i]}" != "${e_src[$i]}" ]; then
+    mark "$path" renamed
+    printf '%s\n' "$path" >> "$tmp/diff-renamed"
+  fi
+  i=$((i + 1))
+done
+[ -s "$tmp/files" ] || die "no file is left to copy from commit $commit; nothing was imported"
+
+# A path of the commit as the summary shows it: its name in the copy or the record
+shown_path() {
+  local i=0
+  while [ "$i" -lt "$n_e" ]; do
+    if [ "${e_src[$i]}" = "$1" ]; then printf '%s' "${e_name[$i]}"; return; fi
+    i=$((i + 1))
+  done
+  printf '%s' "$1"
+}
+
+# The differences from the source commit, for the summary, the record and the message
+n_replaced=$(LC_ALL=C sort -u "$tmp/diff-replaced" | grep -c . || true)
+n_renamed=$(LC_ALL=C sort -u "$tmp/diff-renamed" | grep -c . || true)
+n_excluded=$(LC_ALL=C sort -u "$tmp/diff-excluded" | grep -c . || true)
+differs=0
+[ "$n_replaced$n_renamed$n_excluded" = 000 ] || differs=1
 
 # What the record and the commit say (contracts/origin-record.md)
 if [ "$visibility" = private ]; then
@@ -273,37 +677,82 @@ fi
 
 # --- Step 6: scan and review ---------------------------------------------------------------------
 
-# The scan: the pinned gitleaks over the staged files. The source's own .gitleaks.toml,
+# The scan: the pinned gitleaks over a directory. The source's own .gitleaks.toml,
 # .gitleaksignore and gitleaks:allow comments are not honoured: they were written for the source,
-# not for what is published here (research.md R2).
+# not for what is published here (research.md R2). Sets scan to gitleaks' exit status.
 printf '# Only gitleaks defaults: a .gitleaks.toml copied from the source is not read.\n[extend]\nuseDefault = true\n' > "$tmp/gitleaks.toml"
 mkdir -p "$tmp/no-ignore"
-echo "$PROG: scanning $(wc -l < "$tmp/files" | tr -d ' ') files with gitleaks $pin" >&2
-set +e
-gitleaks dir --no-banner --log-level error \
-  --config "$tmp/gitleaks.toml" --gitleaks-ignore-path "$tmp/no-ignore" --ignore-gitleaks-allow \
-  --max-archive-depth 8 --redact --report-format json --report-path "$tmp/report.json" \
-  --exit-code 1 "$stage" >&2
-scan=$?
-set -e
-if [ "$scan" -ne 0 ]; then
-  # The report is gitleaks' JSON: one object per finding, one "Key": value per line. Print
-  # file:line rule for each; the secret and the match are never printed.
-  findings=$(awk -v stage="$stage/" '
+run_gitleaks() { # DIR REPORT
+  set +e
+  gitleaks dir --no-banner --log-level error \
+    --config "$tmp/gitleaks.toml" --gitleaks-ignore-path "$tmp/no-ignore" --ignore-gitleaks-allow \
+    --max-archive-depth 8 --redact --report-format json --report-path "$2" \
+    --exit-code 1 "$1" >&2
+  scan=$?
+  set -e
+}
+# The report is gitleaks' JSON: one object per finding, one "Key": value per line. Prints
+# path<TAB>line rule for each, the path relative to DIR; the secret and the match never. DIR is
+# under $tmp, whose name is unique: the path is cut after "/<name of $tmp>/<rest of DIR>/", so that
+# it does not matter how gitleaks spells the part before (/private/var on macOS, "//" cleaned).
+findings_of() { # REPORT DIR
+  awk -v dir="/$(basename "$tmp")${2#"$tmp"}/" '
     /"RuleID":/ { v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v); rule = v }
     /"StartLine":/ { v = $0; sub(/^[^:]*: */, "", v); sub(/,? *$/, "", v); line = v }
     /"File":/ {
       v = $0; sub(/^[^:]*: *"/, "", v); sub(/",? *$/, "", v)
-      if (index(v, stage) == 1) v = substr(v, length(stage) + 1)
-      print "  " v ":" line " " rule
-    }' "$tmp/report.json" 2> /dev/null || true)
+      i = index(v, dir)
+      if (i > 0) v = substr(v, i + length(dir))
+      print v "\t" line " " rule
+    }' "$1" 2> /dev/null || true
+}
+
+# When the copy differs, the unchanged copy (every regular file of the commit at its source path,
+# left-out files included) is scanned first, only to list the findings the rules removed
+# (specs/007-import-replacement research.md R3 step 4, R7). Its paths are shown as published.
+prescan=""
+if [ "$differs" = 1 ]; then
+  mkdir -p "$tmp/unchanged"
+  while IFS= read -r -d '' entry; do
+    mode=${entry%% *}
+    rest=${entry#* }
+    rest=${rest#* }
+    oid=${rest%%$'\t'*}
+    path=${rest#*$'\t'}
+    case "$mode" in
+      100644 | 100755 | 100664)
+        mkdir -p "$tmp/unchanged/$(dirname "$path")"
+        src_git cat-file blob "$oid" > "$tmp/unchanged/$path"
+        ;;
+    esac
+  done < <(src_git ls-tree -r -z --full-tree "$commit")
+  echo "$PROG: scanning the unchanged copy with gitleaks $pin" >&2
+  run_gitleaks "$tmp/unchanged" "$tmp/unchanged-report.json"
+  if [ "$scan" -ne 0 ]; then
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      prescan="$prescan  $(shown_path "${f%"$tab"*}"):${f##*"$tab"}"$'\n'
+    done <<< "$(findings_of "$tmp/unchanged-report.json" "$tmp/unchanged")"
+  fi
+fi
+
+echo "$PROG: scanning $(wc -l < "$tmp/files" | tr -d ' ') files with gitleaks $pin" >&2
+run_gitleaks "$stage" "$tmp/report.json"
+if [ "$scan" -ne 0 ]; then
+  findings=$(findings_of "$tmp/report.json" "$stage" | while IFS= read -r f; do
+    printf '  %s:%s\n' "${f%"$tab"*}" "${f##*"$tab"}"
+  done)
   [ -n "$findings" ] || die "gitleaks failed (exit $scan) without a report; nothing was imported"
-  die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Remove them in the source, commit there, and import that commit."
+  die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Replace or exclude them with --rules, or remove them in the source and import that commit."
 fi
 
 # The review: every file with its size and the markers of contracts/import-cli.md.
 markers_of() {
   local path=$1 file="$stage/$1" base lower size m=""
+  if [ "$rules_given" = 1 ]; then
+    m=$(P=$path awk 'BEGIN { p = ENVIRON["P"] }
+      { i = index($0, "\t"); if (substr($0, i + 1) == p) printf " %s", substr($0, 1, i - 1) }' "$tmp/marks")
+  fi
   base=$(basename "$path")
   lower=$(printf '%s' "$base" | tr 'A-Z' 'a-z')
   if [ -L "$file" ]; then
@@ -345,6 +794,20 @@ markers_of() {
   echo
   echo "Files to copy into $dest/ (size in bytes, markers in brackets):"
   sort "$tmp/files" | while IFS= read -r path; do markers_of "$path"; done
+  if [ -s "$tmp/diff-excluded" ]; then
+    echo
+    echo "Left out (not copied):"
+    i=0
+    while [ "$i" -lt "$n_e" ]; do
+      [ -z "${e_why[$i]}" ] || printf '  %s  (%s)\n' "${e_name[$i]}" "${e_why[$i]}"
+      i=$((i + 1))
+    done
+  fi
+  if [ -n "$prescan" ]; then
+    echo
+    echo "Scan findings in the unchanged copy, removed by the rules:"
+    printf '%s' "$prescan"
+  fi
   echo
   ls "$stage" | grep -qiE '^readme' \
     || echo "warning: no README at the top level (constitution III expects one)"
@@ -354,6 +817,8 @@ markers_of() {
   echo "Source: $recorded"
   echo "Commit: $commit"
   echo "History: $history_sentence"
+  [ "$differs" = 0 ] \
+    || echo "Differences from the source commit: $n_replaced replaced, $n_renamed renamed, $n_excluded excluded; listed in ORIGIN."
 } >&2
 
 if [ "$reviewed" = 0 ]; then
@@ -379,6 +844,8 @@ mv "$stage" "$dest"
   echo "at commit $commit,"
   echo "copied by tools/import/import.sh (specs/005-import-procedure)."
   echo "$history_sentence"
+  [ "$differs" = 0 ] \
+    || echo "The copy differs from that commit: $n_replaced file(s) replaced, $n_renamed renamed, $n_excluded excluded, listed in ORIGIN."
   echo
   echo "Source: $recorded"
   echo "Source-Commit: $commit"
@@ -395,6 +862,11 @@ fi
   echo "commit: $commit"
   echo "imported: ${ts%%T*}"
   echo "history: $history_value"
+  # The differences from the source commit, by path only (specs/007-import-replacement,
+  # contracts/origin-record.md): no reason, count or rule is recorded.
+  for kind in replaced renamed excluded; do
+    LC_ALL=C sort -u "$tmp/diff-$kind" | while IFS= read -r p; do echo "$kind: $p"; done
+  done
 } > "$dest/ORIGIN"
 
 # The not-yet-integrated mark: a .bazelignore line and an entry in the README list
