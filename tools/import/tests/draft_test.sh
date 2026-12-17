@@ -274,4 +274,62 @@ assert_contains "$(draft_block)" "location (bare form): mirror/$HOME_BARE/notes.
 for s in "${LOC_STRINGS[@]}"; do assert_not_contains "$(draft_block)" "$s" "draft block"; done
 unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 
+# ---------------------------------------------------------------------------------------------
+# User Story 3: what the draft cannot settle
+# ---------------------------------------------------------------------------------------------
+
+begin_case "Draft: a single name left in a file is noted, without the name; no rule for it"
+make_source
+put_in_source LICENSE 'Copyright %s\n' "$PRIV_OWNER"
+put_in_source NOTES.md 'built at %s and on github.com\n' "$PRIV_HOST"
+put_in_source Cargo.toml 'repository = "%s"\n' "$PRIV"
+private_url_source
+make_target
+d=$(draft_dir)
+run_import $(draft_args "$d")
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(tail -1 "$d/rules.tsv")" "# a single name of the source occurs in: LICENSE, NOTES.md" "note"
+assert_eq "$(grep -c '^replace' "$d/rules.tsv")" 1 "only the location rule"
+assert_contains "$(draft_block)" "  rules.tsv line 3     note      a single name of the source occurs in: LICENSE, NOTES.md" "listed"
+assert_no_leak "${LOC_STRINGS[@]}"
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+
+begin_case "Draft: a name this repository's URL holds is not noted"
+make_source
+put_in_source NOTES.md 'see github.com/shogotsuneto\n'
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$SRC.insteadOf" \
+  GIT_CONFIG_VALUE_0="https://github.com/shogotsuneto/private-thing"
+make_target
+d=$(draft_dir)
+run_import --source "https://github.com/shogotsuneto/private-thing" --commit "$SRC_NEW" --name demo \
+  --visibility private --draft-rules "$d"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "Nothing to draft (no file was written)." "nothing noted"
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+
+begin_case "Draft: a finding that cannot be a rule excludes its file; no secret rule for it"
+make_source
+put_in_source short.txt 'k = FAKE-SECRET-SHORT\n'
+put_in_source multi.pem 'FAKE-SECRET-NEWLINE\n'
+put_in_source inredacted.txt 'x = FAKE-SECRET-INREDACTED\n'
+put_in_source fine.txt 'x = FAKE-SECRET-fine99\n'
+make_target
+d=$(draft_dir)
+run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private --draft-rules "$d"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat "$d/secrets.tsv")" "# fine.txt:1 fake-rule
+replace${T}FAKE-SECRET-fine99${T}REDACTED" "secrets.tsv"
+assert_eq "$(cat "$d/rules.tsv")" "# a scan finding that cannot be a rule: inredacted.txt:1 fake-rule
+exclude${T}inredacted.txt
+# credentials?; a scan finding that cannot be a rule: multi.pem:1 fake-rule
+exclude${T}multi.pem
+# a scan finding that cannot be a rule: short.txt:1 fake-rule
+exclude${T}short.txt" "rules.tsv"
+assert_contains "$(draft_block)" "  rules.tsv line 2     exclude   inredacted.txt [a scan finding that cannot be a rule: inredacted.txt:1 fake-rule]" "listed"
+assert_no_leak FAKE-SECRET
+IMPORT_STDIN=$'yes\n' run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private \
+  --rules "$d/secrets.tsv" --rules "$d/rules.tsv"
+assert_eq "$CODE" 0 "import exit code ($ERR)"
+assert_no_leak FAKE-SECRET
+
 finish

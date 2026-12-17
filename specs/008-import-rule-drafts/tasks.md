@@ -160,7 +160,7 @@ Repeatable `--rules` and its messages are in Phase 2.
 
 ### Tests first
 
-- [ ] T013 [US3] Add cases to `tools/import/tests/draft_test.sh`: a private source whose owner name
+- [X] T013 [US3] Add cases to `tools/import/tests/draft_test.sh`: a private source whose owner name
   occurs alone in `LICENSE` gives `# a single name of the source occurs in: LICENSE` and no rule; a
   name contained in this repository's URL is not noted (research R5); a finding of two bytes, one
   holding a newline, and one occurring inside `REDACTED` each give an exclusion of its file after
@@ -170,10 +170,11 @@ Repeatable `--rules` and its messages are in Phase 2.
 
 ### Implementation
 
-- [ ] T014 [US3] In the drafting step of `tools/import/import.sh`: after the simulation, note the
+- [X] T014 [US3] In the drafting step of `tools/import/import.sh`: after the simulation, note the
   files where a single name of the private location still occurs as a whole word, leaving out names
   in this repository's URL (research R5); exclude the files of findings that cannot be rules
-  (research R2, R6). T013 passes
+  (research R2, R6). T013 passes. Done: this code was written with T010; T013 was seen to
+  fail with it disabled
 
 **Checkpoint**: every story is complete and checked.
 
