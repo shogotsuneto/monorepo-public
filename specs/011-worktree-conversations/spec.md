@@ -54,6 +54,9 @@ the person's machine, apart from the name being visible to Claude Code as the co
 - Q: What does `-c` do without a record? → A: It opens nothing, points to `-r`, and exits.
 - Q: What happens to the old form `claude.sh -- -c`? → A: An error that points to `claude.sh -c`.
 - Q: Is `codex.sh` changed too? → A: No.
+- Q: Are the defaults listed under Assumptions right? → A: Yes, all of them as listed.
+- Fixed viewpoints: who operates each step, how much is manual, and what is generated or typed were
+  confirmed above. Where secrets pass does not apply: this change handles none.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -123,7 +126,9 @@ in, and when.
 
 - **Several conversations at once in one worktree**: the one opened last is the one `-c` returns to.
 - **A conversation is cleared (`/clear`) or another is resumed from inside Claude Code**: the one the
-  person was then in counts as the last opened. To be verified during implementation.
+  person was then in counts as the last opened.
+- **A conversation in which nothing was said** (opened and closed, or just cleared): Claude Code does not
+  keep it, so it does not count, and `-c` returns to the one before it.
 - **The recorded conversation no longer exists** (Claude Code deletes old ones by its own retention
   setting): `-c` says so and points to `-r`, as without a record.
 - **The last conversation was opened in another directory of the worktree**: `-c` alone opens it in the
@@ -162,8 +167,9 @@ in, and when.
 
 - **FR-005**: The default name MUST be the host worktree's directory name followed by the start date and
   time on the host, as in `amphipod 12-17 18:20`.
-- **FR-006**: Each conversation opened through `claude.sh`, new or resumed, MUST be recorded as the last
-  one of its worktree and directory, in a place that other worktrees' containers do not share.
+- **FR-006**: Each conversation opened through `claude.sh` MUST be recorded as the last one of its worktree
+  and directory, in a place that other worktrees' containers do not share: a resumed one when it opens, a
+  new one when the first message is sent.
 - **FR-007**: `-c` MUST use that record and nothing else. It MUST NOT open another conversation when the
   record is missing or its conversation is gone; it MUST point to `-r` and exit with a non-zero code.
 - **FR-008**: The change MUST NOT move, rename or delete existing conversations. Removing a worktree
@@ -197,7 +203,7 @@ in, and when.
 
 ## Assumptions
 
-Defaults the agent chose without asking; to be confirmed by the maintainer:
+Defaults the agent chose without asking; confirmed by the maintainer on 2026-12-17:
 
 - `-c` without `-C` looks at the whole worktree, also when run in a subdirectory; with `-C <dir>` it
   looks at that directory only.
