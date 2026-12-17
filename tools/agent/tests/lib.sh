@@ -65,7 +65,7 @@ set_handler() {
 use_path_without() {
   local missing=$1 dir="$CASE_DIR/minbin" cmd path
   mkdir -p "$dir"
-  for cmd in bash sh git dirname basename cat sed grep awk tr sort mktemp rm cut head tail wc env readlink ls mkdir printf; do
+  for cmd in bash sh git dirname basename cat sed grep awk tr sort mktemp rm cut head tail wc env readlink ls mkdir printf date; do
     path=$(command -v "$cmd" 2>/dev/null || true)
     case "$path" in /*) ln -sf "$path" "$dir/$cmd" ;; esac
   done

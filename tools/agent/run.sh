@@ -54,17 +54,82 @@ if [ "$STATE" != running ]; then
   fi
 fi
 
-exec devcontainer exec --workspace-folder "$FOLDER" --remote-env "AGENT_BRANCH=$BRANCH" bash -c '
-  agent=$1
-  shift
-  if [ ! -d "$WORKSPACE_DIR/.git" ] && [ "$1" != . ]; then
-    echo "The container'"'"'s work tree has not been cloned yet. Run tools/agent/$agent.sh at the repository root and ask for setup" >&2
-    exit 1
-  fi
-  cd "$WORKSPACE_DIR/$1" 2>/dev/null || { echo "$1 does not exist in the container'"'"'s work tree (it may be on another branch)" >&2; exit 1; }
-  shift
-  case "$agent" in
-    claude) exec claude --permission-mode auto "$@" ;;
-    codex) exec codex "$@" ;;
-  esac
-' _ "$AGENT" "${DIR:-.}" "$@"
+# What runs inside the container: agent, directory, then the agent's arguments. For claude these are the
+# mode and value from claude.sh (new <name>, list [name], last any|dir), then arguments for claude.
+IFS= read -r -d '' IN_CONTAINER <<'EOF' || true
+agent=$1 dir=$2
+shift 2
+dir=${dir#./} dir=${dir%/}
+[ -n "$dir" ] || dir=.
+if [ ! -d "$WORKSPACE_DIR/.git" ] && [ "$dir" != . ]; then
+  echo "The container's work tree has not been cloned yet. Run tools/agent/$agent.sh at the repository root and ask for setup" >&2
+  exit 1
+fi
+
+open_dir() {
+  cd "$WORKSPACE_DIR/$1" 2>/dev/null || { echo "$1 does not exist in the container's work tree (it may be on another branch)" >&2; exit 1; }
+}
+
+if [ "$agent" = codex ]; then
+  open_dir "$dir"
+  exec codex "$@"
+fi
+
+mode=$1 value=$2
+shift 2
+
+# Conversations opened in this container, the last one at the end: ID, directory, transcript
+# (specs/011-worktree-conversations/data-model.md). ~/.cache belongs to this container, while
+# ~/.claude and the conversations in it are shared by all.
+record=$HOME/.cache/claude-conversations.tsv
+
+case "$mode" in
+  new) set -- --name "$value" "$@" ;;
+  list) set -- --resume ${value:+"$value"} "$@" ;;
+  last)
+    id= where="this worktree"
+    [ "$value" = any ] || where="$dir in this worktree"
+    if [ -f "$record" ]; then
+      while IFS=$'\t' read -r r_id r_dir r_transcript; do
+        [ "$value" = any ] || [ "$r_dir" = "$dir" ] || continue
+        id=$r_id last_dir=$r_dir transcript=$r_transcript
+      done < "$record"
+    fi
+    if [ -z "$id" ]; then
+      echo "No conversation is recorded for $where yet. Choose one with claude.sh -r" >&2
+      exit 1
+    fi
+    if [ ! -f "$transcript" ]; then
+      echo "The conversation last opened in $where no longer exists. Choose another with claude.sh -r" >&2
+      exit 1
+    fi
+    dir=$last_dir
+    set -- --resume "$id" "$@" ;;
+esac
+open_dir "$dir"
+
+# The hook that keeps the record. It gets the directory, the record and when to write: always, or only
+# for an ID not there yet. A new conversation is recorded at its first message: one in which nothing was
+# said is not worth returning to, and Claude Code does not always keep it. Silent and successful whatever happens: output would enter the
+# conversation, and a failure could block the message. (specs/011-worktree-conversations/research.md, R2)
+IFS= read -r -d '' hook <<'HOOK' || true
+{
+  line=$(jq -r --arg dir "$1" '[.session_id, $dir, .transcript_path] | @tsv')
+  [ -n "$line" ] || exit 0
+  if [ "$3" = unseen ] && grep -qF -- "${line%%$'\t'*}" "$2"; then exit 0; fi
+  printf '%s\n' "$line" >> "$2"
+} >/dev/null 2>&1
+exit 0
+HOOK
+settings=$(jq -nc --arg hook "$hook" --arg dir "$dir" --arg record "$record" '
+  def run($when): [{type: "command", command: (["bash", "-c", $hook, "_", $dir, $record, $when] | @sh)}];
+  {hooks: {
+    SessionStart: [{matcher: "resume", hooks: run("always")}],
+    UserPromptSubmit: [{hooks: run("unseen")}]
+  }}')
+
+exec claude --permission-mode auto --settings "$settings" "$@"
+EOF
+
+exec devcontainer exec --workspace-folder "$FOLDER" --remote-env "AGENT_BRANCH=$BRANCH" \
+  bash -c "$IN_CONTAINER" _ "$AGENT" "${DIR:-.}" "$@"
