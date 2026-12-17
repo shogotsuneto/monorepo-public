@@ -17,8 +17,9 @@ In two worktrees that have this change, with their containers as they are (not r
 1. In worktree A: `tools/agent/claude.sh`, send any message, quit. In worktree B: the same.
 2. In worktree A: `tools/agent/claude.sh -c` opens A's conversation, not B's. Quit.
 3. In worktree A: `tools/agent/claude.sh -r` lists both, each named after its worktree and start time, and
-   the older conversations. Press Esc.
-4. Paste this in worktree A. It starts no conversation and changes nothing:
+   the older conversations. Open an older one: it opens as before. Quit.
+4. Paste this in worktree A. It starts no conversation and changes nothing. (The last
+   check assumes that no conversation was opened with `-C specs` there.)
 
    ```sh
    bash <<'EOS'

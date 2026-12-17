@@ -208,7 +208,7 @@ Defaults the agent chose without asking; confirmed by the maintainer on 2026-12-
 - `-c` without `-C` looks at the whole worktree, also when run in a subdirectory; with `-C <dir>` it
   looks at that directory only.
 - "Last opened" goes by when a conversation was started or resumed, not by when it was last written to.
-- After `/clear`, `-c` returns to the new conversation, not the cleared one.
+- After `/clear`, `-c` returns to the new conversation, not the cleared one, once something was said in it.
 - `--resume` and `--continue` (and `-r`) after `--` are refused like `-c`.
 - Conversations started with extra arguments after `--` also get the default name and are recorded.
 - Only the short options listed exist; there are no long forms.
