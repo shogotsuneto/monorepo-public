@@ -124,7 +124,9 @@ about 0.5 GB compressed.
 - **Decision**: no remote cache. Even if CI is several times slower, an ordinary pull request stays
   well under 10 minutes.
 - **Two caches**, both restored everywhere and saved only on `main`:
-  - downloads: keyed by the lockfiles, with no fallback, so that old downloads do not pile up;
+  - downloads: keyed by the lockfiles, with no fallback, so that old downloads do not pile up. Only the
+    files as downloaded (0.5 GB): Bazel's unpacked copies next to them are 2.3 GB, and unpacking again
+    takes a few seconds;
   - build results: one per commit on `main`, falling back to the latest.
 - **Size limit**: after the build on `main`, files the build did not use are deleted, so the cache
   holds one build. Tried: after trimming, the next build still found everything. If the build cache is

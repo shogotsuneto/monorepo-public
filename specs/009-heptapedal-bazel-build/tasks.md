@@ -174,7 +174,7 @@ the root's Rust version (FR-009).
 
 **Independent Test**: spec.md User Story 5.
 
-- [ ] T035 [US5] Write the change to `.github/workflows/ci.yml` per R8 (two caches, saved on `main` only,
+- [X] T035 [US5] Write the change to `.github/workflows/ci.yml` per R8 (two caches, saved on `main` only,
   trimmed, not saved above 3 GB with a warning; FR-020). Try its shell steps in the container. Do not commit
   it: show the diff as one paste-in block
 - [ ] T036 [US5] [maintainer] Push the `.github/workflows/ci.yml` change to this branch. The CI run before
