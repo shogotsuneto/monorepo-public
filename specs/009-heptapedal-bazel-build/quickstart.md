@@ -24,7 +24,8 @@
 ## On the host, once: local web development
 
 Needs the prerequisites in heptapedal's README (`cargo-leptos`, the wasm target, a running Docker, a
-filled-in `.envrc` in `projects/heptapedal/`, for example copied from the source's checkout). Check out the pull request's branch and paste at the repository root:
+filled-in `.envrc` in `projects/heptapedal/`, for example copied from the source's checkout). Check
+out the pull request's branch and paste at the repository root:
 
 ```sh
 (cd projects/heptapedal && . ./.envrc && docker compose up -d && sqlx migrate run) &&
