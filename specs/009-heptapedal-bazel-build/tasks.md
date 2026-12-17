@@ -24,9 +24,9 @@ tests are the tests; those with redacted keys fail until T019 to T021.
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `/speckit-analyze` on `specs/009-heptapedal-bazel-build/`, fix its findings, run
+- [X] T001 Run `/speckit-analyze` on `specs/009-heptapedal-bazel-build/`, fix its findings, run
   `bazel test //...` and `bazel build --config=lint //...`, push, and open the draft pull request
-- [ ] T002 [maintainer] Approve `specs/009-heptapedal-bazel-build/spec.md` and `plan.md` in the pull
+- [X] T002 [maintainer] Approve `specs/009-heptapedal-bazel-build/spec.md` and `plan.md` in the pull
   request. Nothing below starts before this
 
 ---
@@ -35,9 +35,9 @@ tests are the tests; those with redacted keys fail until T019 to T021.
 
 **Purpose**: the repository checks accept the half-integrated state before heptapedal enters it.
 
-- [ ] T003 Add a fixture case for every row and rule of contracts/not-yet-integrated-list.md to
+- [X] T003 Add a fixture case for every row and rule of contracts/not-yet-integrated-list.md to
   `tools/repo/projects_check_test.sh`, and see the new ones fail
-- [ ] T004 Implement the second form in `tools/repo/check_projects.sh`, with a pointer comment to the
+- [X] T004 Implement the second form in `tools/repo/check_projects.sh`, with a pointer comment to the
   contract. The new cases and the import tool's tests (`//tools/import/...`) pass (FR-013)
 
 **Checkpoint**: `bazel test //...` passes with heptapedal still marked as imported.

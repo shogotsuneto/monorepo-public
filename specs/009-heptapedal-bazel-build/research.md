@@ -17,8 +17,9 @@
   `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`, and commit the lockfiles.
 - **Consequence for the update bot**: Renovate updates `Cargo.toml` and `Cargo.lock` but cannot run
   the command above. CI therefore fails on its crate pull requests, including the weekly lockfile
-  refresh when it moves a crate, until a person or an agent runs the command on that branch. This is documented. Running it inside Renovate's workflow needs Bazel
-  there and permission to run commands, so it is left as a follow-up.
+  refresh when it moves a crate, until a person or an agent runs the command on that branch. This is
+  documented. Running it inside Renovate's workflow needs Bazel there and permission to run commands,
+  so it is left as a follow-up.
 - **Platforms**: Linux x86-64 and arm64, and macOS arm64. Part 2 adds wasm.
 - **Alternatives considered**: vendoring crates (several hundred packages in a public repository);
   hand-written targets for external crates (not maintainable).
