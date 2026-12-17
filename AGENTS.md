@@ -33,19 +33,55 @@ two exceptions:
 - Documentation-only changes and minor fixes a human asks to make without a spec: see "Changes
   without a spec" below.
 
-1. `/speckit-specify` writes the spec. It creates a `feature/NNN-<slug>` branch and `specs/NNN-<slug>/`.
-   Push right away with `git push -u origin HEAD` to claim the number against parallel work.
+1. First share a picture of the change in the conversation ("Confirming with the person" below). Then
+   `/speckit-specify` writes the spec, and you list the defaults you chose. It creates a
+   `feature/NNN-<slug>` branch and `specs/NNN-<slug>/`. Push right away with
+   `git push -u origin HEAD` to claim the number against parallel work.
    Put the project name in the slug when the change concerns one project (for example `004-heptapedal-import`).
-2. `/speckit-clarify` asks a human about ambiguities. Never fill them in by guessing; leave
-   undecided points in the spec as open.
+2. `/speckit-clarify` asks a human about ambiguities, and always settles the four viewpoints below. Never fill
+   ambiguities in by guessing; leave undecided points in the spec as open.
 3. `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze`. Fix the inconsistencies analyze finds
    before moving on.
-4. Open a draft pull request and ask a human to review the spec and plan. Do not implement before approval.
+4. Open a draft pull request and ask a human to review the spec and plan, listing the decisions you made
+   without asking. Do not implement before approval.
 5. `/speckit-implement`. Afterwards run the checks under "Build and test", and confirm `tasks.md`
    matches what was implemented.
-6. Mark the pull request ready for review. Its description follows `.github/pull_request_template.md`.
+6. Mark the pull request ready for review, with the list of decisions brought up to date. Its description
+   follows `.github/pull_request_template.md`, including what changed from the plan.
 
 - When `AGENTS.md` and the constitution disagree, ask a human.
+
+### Confirming with the person
+
+The documents are formal, and what was never said in plain words goes unnoticed. At these moments,
+speak in the conversation, in the person's language, short and without jargon:
+
+- **Before the spec (wait for the answer)**: the first time a change goes to `/speckit-specify`, before
+  creating a branch or any file, share a picture of it: who does each step, by hand or automatically;
+  a worked example of what goes in and comes out; what the person sees. The person confirms it,
+  discusses it, or says to go straight to the spec (which skips only the picture). A picture already
+  shared while discussing the change counts. Do not save it as a file; record what was confirmed in
+  the spec, in English, without private details.
+- **After `/speckit-specify` (wait for the answer)**: list every default you chose instead of asking
+  (the spec's Assumptions). What changes what a person does or sees comes first. Correct the spec
+  before going on.
+- **In `/speckit-clarify`**: settle these four viewpoints whenever they apply, on top of the skill's
+  limit of five questions (this rule wins over the limit). Do not ask again what a person has
+  confirmed; say in one line which do not apply.
+  - who operates each step (a person, an agent in the container, an agent on the host);
+  - how much of it is manual;
+  - which inputs are generated and which are typed;
+  - where secrets or private strings pass.
+- **After `/speckit-plan`**: in the message that asks for the draft pull request review, list the
+  decisions you made without asking, including questions clarify left out and the default used.
+  Approval of the review confirms them.
+- **When marking the pull request ready (do not wait)**: give that list again, with the decisions made
+  during implementation. Those that differ from the plan also go in the pull request, under "Changed
+  from the plan": what the plan said, what was done instead, and why. For a change made after that,
+  update the section and add a comment as well.
+
+Silence is not a yes. If there is nothing to list, say so in one line. Never ask for a secret in the
+conversation. (Why these moments: `specs/010-shared-picture/`.)
 
 ### Changes without a spec (when a human asks)
 

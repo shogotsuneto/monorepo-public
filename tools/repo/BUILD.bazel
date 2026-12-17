@@ -114,3 +114,19 @@ sh_test(
     args = ["$(rootpath spec_refs_filelist.sh)"],
     data = ["spec_refs_filelist.sh"],
 )
+
+# The project's spec template is the bundled one plus "Who Does What"
+# (specs/010-shared-picture/research.md, R5).
+sh_test(
+    name = "spec_template_test",
+    size = "small",
+    srcs = ["spec_template_test.sh"],
+    args = [
+        "$(rootpath //:.specify/templates/spec-template.md)",
+        "$(rootpath //:.specify/templates/overrides/spec-template.md)",
+    ],
+    data = [
+        "//:.specify/templates/overrides/spec-template.md",
+        "//:.specify/templates/spec-template.md",
+    ],
+)

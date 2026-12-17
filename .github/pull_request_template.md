@@ -24,6 +24,14 @@ Dependency updates opened by the update bot have no spec; they do not use this t
 
 ## What changed
 
+## Changed from the plan
+
+<!--
+Decisions made during implementation that differ from the plan: what the plan said,
+what was done instead, and why. Write "None" if there are none. Remove this section
+for a change without a spec.
+-->
+
 ## Verified
 
 ## Not verified
