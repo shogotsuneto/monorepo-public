@@ -93,8 +93,10 @@
 
 ## R7. Local web development until part 2
 
-- **What changes**: the settings are at the root, so `cargo leptos` runs from there.
-  `scripts/preview.sh` changes directory accordingly. Migrations still run in the project.
+- **What changes**: the settings are at the root, so `cargo leptos` gets `--manifest-path`. Changing to
+  the root instead would make direnv unload the project's `.envrc`; `scripts/preview.sh` can, because
+  direnv does not act inside a script. The wasm target must be added for this repository's Rust version
+  (both found in the first host check). Migrations still run in the project.
 - **Needed once or repeatedly** (FR-019a): once. This change moves the settings, and part 2 replaces
   them. The maintainer pastes one block on the host ([quickstart](quickstart.md)).
 - **The repeated part runs in the container today**: until part 2, a change to `app`, `frontend` or

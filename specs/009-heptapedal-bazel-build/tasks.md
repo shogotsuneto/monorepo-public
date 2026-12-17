@@ -177,9 +177,9 @@ the root's Rust version (FR-009).
 - [X] T035 [US5] Write the change to `.github/workflows/ci.yml` per R8 (two caches, saved on `main` only,
   trimmed, not saved above 3 GB with a warning; FR-020). Try its shell steps in the container. Do not commit
   it: show the diff as one paste-in block
-- [ ] T036 [US5] [maintainer] Push the `.github/workflows/ci.yml` change to this branch. The CI run before
+- [X] T036 [US5] [maintainer] Push the `.github/workflows/ci.yml` change to this branch. The CI run before
   it has passed with the old workflow (FR-022)
-- [ ] T037 [US5] Check that CI passed from its fresh checkout with nothing new installed (FR-004, SC-001).
+- [X] T037 [US5] Check that CI passed from its fresh checkout with nothing new installed (FR-004, SC-001).
   Read the test and lint times from the pull request's CI and put them in its description
   (FR-021). If they suggest an ordinary pull request above 10 minutes, propose a remote cache instead
   of adding one

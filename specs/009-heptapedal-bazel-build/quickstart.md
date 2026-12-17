@@ -28,8 +28,9 @@ filled-in `.envrc` in `projects/heptapedal/`, for example copied from the source
 out the pull request's branch and paste at the repository root:
 
 ```sh
-(cd projects/heptapedal && . ./.envrc && docker compose up -d && sqlx migrate run) &&
-(cd projects/heptapedal && . ./.envrc && cd ../.. && cargo leptos watch)
+rustup target add wasm32-unknown-unknown &&
+(cd projects/heptapedal && . ./.envrc && docker compose up -d && sqlx migrate run &&
+  cargo leptos --manifest-path ../../Cargo.toml watch)
 ```
 
 When it is serving, paste in a second terminal. It fetches the login page and every bundle file the

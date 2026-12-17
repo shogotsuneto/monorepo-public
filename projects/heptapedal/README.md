@@ -179,7 +179,7 @@ repository it was imported from (`ORIGIN`).
 
 ## Local development
 
-Run the commands below in `projects/heptapedal/`, except where they change directory. Cargo finds the
+Run the commands below in `projects/heptapedal/`, so that direnv keeps `.envrc` loaded. Cargo finds the
 workspace in the repository's root and writes to `target/` there.
 
 ### Start Postgres and the embeddings server
@@ -247,11 +247,15 @@ The web surface is a Leptos full-stack app, built with
 [`cargo-leptos`](https://github.com/leptos-rs/cargo-leptos):
 
 ```bash
-rustup target add wasm32-unknown-unknown          # one-time
+rustup target add wasm32-unknown-unknown          # once per Rust version
 cargo install cargo-leptos --locked               # one-time
 
-(cd ../.. && cargo leptos watch)                   # http://127.0.0.1:3000
+cargo leptos --manifest-path ../../Cargo.toml watch   # http://127.0.0.1:3000
 ```
+
+Run `rustup target add` inside this repository: it applies to the Rust version active there, which is
+the one in the root `.mise.toml`. If the build says `can't find crate for core`, the target is missing
+for that version. (`--manifest-path` rather than `cd ../..`, because direnv would unload `.envrc`.)
 
 For a one-command preview (stack + migrations + server) and how to browser-check
 the UI against a dedicated dev account, see

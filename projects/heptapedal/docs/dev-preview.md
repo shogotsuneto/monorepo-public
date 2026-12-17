@@ -11,7 +11,8 @@ Commands run in `projects/heptapedal/`.
 - Docker (Desktop), with Rosetta amd64 emulation on for the TEI image (Apple
   Silicon — see `docker-compose.yaml`).
 - `cargo install sqlx-cli --no-default-features --features postgres`
-- `cargo install cargo-leptos --locked` and `rustup target add wasm32-unknown-unknown`
+- `cargo install cargo-leptos --locked` and, inside this repository,
+  `rustup target add wasm32-unknown-unknown` (once per Rust version)
 - `cp .envrc.example .envrc`, fill it in, then `direnv allow` (or `source .envrc`).
 - The dev/test account (below) filled into `.envrc`.
 

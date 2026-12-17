@@ -18,7 +18,7 @@ bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt
 
 # The browser half is not under Bazel yet. Run this after any change to `crates/app`,
 # `crates/frontend` or their dependencies; nothing else checks it.
-rustup target add wasm32-unknown-unknown               # one-time
+rustup target add wasm32-unknown-unknown               # once per Rust version, inside this repository
 cargo clippy --locked -p hepta-frontend --target wasm32-unknown-unknown -- -D warnings
 ```
 
@@ -39,9 +39,9 @@ cargo build -p hepta-cli
 ../../target/debug/hepta-cli --help
 
 # Web server (Leptos full-stack; needs cargo-leptos + the wasm32 target)
-rustup target add wasm32-unknown-unknown          # one-time
+rustup target add wasm32-unknown-unknown          # once per Rust version, inside this repository
 cargo install cargo-leptos --locked               # one-time
-(cd ../.. && cargo leptos watch)                   # serves http://127.0.0.1:3000
+cargo leptos --manifest-path ../../Cargo.toml watch   # serves http://127.0.0.1:3000 (not `cd ../..`: direnv would unload .envrc)
 
 # Per-crate builds (cargo-leptos drives the two web halves with the right
 # features; a plain `cargo build --workspace` builds only the native one).
