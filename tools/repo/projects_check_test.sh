@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests check_projects.sh against specs/005-import-procedure/contracts/origin-record.md and
-# specs/007-import-replacement/contracts/origin-record.md ("//tools/repo:projects_test"). Each case builds a fixture tree in a temporary directory: a
+# Tests check_projects.sh against specs/005-import-procedure/contracts/origin-record.md,
+# specs/007-import-replacement/contracts/origin-record.md ("//tools/repo:projects_test") and
+# specs/009-heptapedal-bazel-build/contracts/not-yet-integrated-list.md. Each case builds a fixture tree in a temporary directory: a
 # projects/ directory, a README with the list markers and a .bazelignore. It then runs the check
 # and compares the exit code and output.
 set -uo pipefail
@@ -219,7 +220,43 @@ t=$(new_tree); imported "$t" app; echo "projects/app" >> "$t/.bazelignore"
 expect "marked in .bazelignore but not in the README list" 1 "projects/app: marked in .bazelignore but not listed in README.md" "$t"
 
 t=$(new_tree); imported "$t" app; mark "$t" app; sed -i.bak '/^projects\/app$/d' "$t/.bazelignore"
-expect "listed in the README but not marked in .bazelignore" 1 "projects/app: listed in README.md but not marked in .bazelignore" "$t"
+expect "listed as only imported, but Bazel loads it" 1 "projects/app: Bazel loads it, so its README.md entry must say what is missing" "$t"
+
+# The second form, for a project that is half integrated
+# (specs/009-heptapedal-bazel-build/contracts/not-yet-integrated-list.md)
+
+# half ROOT NAME TEXT [DATE]: lists NAME with "; missing: TEXT", without a .bazelignore mark
+half() {
+  sed -i.bak "s|^<!-- not-yet-integrated:end -->|- \`projects/$2/\`: imported ${4:-2026-12-20}; missing: $3\n&|" "$1/README.md"
+  rm -f "$1/README.md.bak"
+}
+
+t=$(new_tree); imported "$t" app; half "$t" app "the browser bundle; images, releases"
+expect "half integrated: listed with what is missing, not marked" 0 "" "$t"
+
+t=$(new_tree); imported "$t" app; imported "$t" zed; half "$t" app "images"; mark "$t" zed
+expect "a half-integrated and an imported project" 0 "" "$t"
+
+t=$(new_tree); imported "$t" app; half "$t" app "images"; echo "projects/app" >> "$t/.bazelignore"
+expect "listed with what is missing, but Bazel does not load it" 1 "projects/app: marked in .bazelignore, so its README.md entry must not say what is missing" "$t"
+
+t=$(new_tree); imported "$t" app
+expect "integrated: neither marked nor listed" 0 "" "$t"
+
+t=$(new_tree); imported "$t" app; half "$t" app ""
+expect "an empty missing text" 1 "README.md: malformed entry" "$t"
+
+t=$(new_tree); imported "$t" app; half "$t" app "   "
+expect "a blank missing text" 1 "README.md: malformed entry" "$t"
+
+t=$(new_tree); imported "$t" app 2026-12-20; half "$t" app "images" 2026-12-21
+expect "a half-integrated project's date that differs from ORIGIN" 1 "projects/app: README.md says imported 2026-12-21, ORIGIN says 2026-12-20" "$t"
+
+t=$(new_tree); half "$t" ghost "images"
+expect "a listed project that does not exist" 1 "projects/ghost: listed in README.md but does not exist" "$t"
+
+t=$(new_tree); imported "$t" app; mark "$t" app; half "$t" app "images"
+expect "a project listed twice" 1 "projects/app: listed more than once in README.md" "$t"
 
 t=$(new_tree); sed -i.bak '/not-yet-integrated:end/d' "$t/README.md"
 expect "a missing marker" 1 "README.md: the not-yet-integrated list" "$t"

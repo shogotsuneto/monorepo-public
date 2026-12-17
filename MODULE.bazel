@@ -17,5 +17,30 @@ use_repo(rust, "rust_toolchains")
 
 register_toolchains("@rust_toolchains//:all")
 
-# External crates are added with the first Rust project: one
-# `crate.from_cargo(name = "crates", ...)` over the root Cargo workspace.
+# --- External crates, from the root Cargo workspace. After changing a version, or a crate's
+# dependencies: `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`, and commit the lockfiles
+# (specs/009-heptapedal-bazel-build/research.md, R1) ---
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.from_cargo(
+    name = "crates",
+    cargo_lockfile = "//:Cargo.lock",
+    lockfile = "//:cargo-bazel-lock.json",
+    # The root manifest and every member of the workspace.
+    manifests = [
+        "//:Cargo.toml",
+        "//projects/heptapedal/crates/agent-auth:Cargo.toml",
+        "//projects/heptapedal/crates/app:Cargo.toml",
+        "//projects/heptapedal/crates/cli:Cargo.toml",
+        "//projects/heptapedal/crates/core:Cargo.toml",
+        "//projects/heptapedal/crates/frontend:Cargo.toml",
+        "//projects/heptapedal/crates/jwks:Cargo.toml",
+        "//projects/heptapedal/crates/server:Cargo.toml",
+        "//projects/heptapedal/crates/smoke:Cargo.toml",
+    ],
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "crates")

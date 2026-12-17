@@ -6,8 +6,10 @@
 #     and are not compared with the project's files, which change after the import;
 #   - the `projects/<name>` lines in .bazelignore (projects not yet integrated) name whole, existing
 #     project directories;
-#   - the list between the not-yet-integrated markers in README.md names exactly those projects,
-#     with the import dates of their ORIGIN records.
+#   - the list between the not-yet-integrated markers in README.md names those projects, and the
+#     projects Bazel loads but that are only half integrated, whose entries say what is missing
+#     (specs/009-heptapedal-bazel-build, contracts/not-yet-integrated-list.md); both with the import
+#     dates of their ORIGIN records.
 #
 #   check_projects.sh ROOT
 #
@@ -147,7 +149,8 @@ fi
 # Items 4 and 5: the README list
 start='<!-- not-yet-integrated:start -->'
 end='<!-- not-yet-integrated:end -->'
-listed=""
+listed=""   # every listed project
+half=""     # those whose entry says what is missing
 readme="$root/README.md"
 n_start=$(grep -cxF -- "$start" "$readme" 2> /dev/null || true)
 n_end=$(grep -cxF -- "$end" "$readme" 2> /dev/null || true)
@@ -162,13 +165,22 @@ else
       break
     fi
     [[ $in_list == 1 && -n "${line//[[:space:]]/}" ]] || continue
-    if [[ ! "$line" =~ ^-\ \`projects/([^/\`]+)/\`:\ imported\ ([0-9]{4}-[0-9]{2}-[0-9]{2})$ ]]; then
+    if [[ ! "$line" =~ ^-\ \`projects/([^/\`]+)/\`:\ imported\ ([0-9]{4}-[0-9]{2}-[0-9]{2})(\;\ missing:\ .*[^[:space:]].*)?$ ]]; then
       problem "README.md: malformed entry in the not-yet-integrated list: '$line'"
       continue
     fi
     name=${BASH_REMATCH[1]}
     date=${BASH_REMATCH[2]}
+    if grep -qxF -- "$name" <<< "$listed"; then
+      problem "projects/$name: listed more than once in README.md"
+      continue
+    fi
     listed="$listed$name"$'\n'
+    [[ -z "${BASH_REMATCH[3]:-}" ]] || half="$half$name"$'\n'
+    if [[ ! -d "$root/projects/$name" ]]; then
+      problem "projects/$name: listed in README.md but does not exist"
+      continue
+    fi
     var="imported_$(printf '%s' "$name" | tr -c 'a-z0-9\n' _)"
     recorded=${!var:-}
     if [[ -n "$recorded" && "$recorded" != "$date" ]]; then
@@ -183,8 +195,14 @@ while IFS= read -r name; do
 done <<< "$marked"
 while IFS= read -r name; do
   [[ -n "$name" ]] || continue
-  grep -qxF -- "$name" <<< "$marked" \
-    || problem "projects/$name: listed in README.md but not marked in .bazelignore"
+  [[ -d "$root/projects/$name" ]] || continue # reported above
+  if grep -qxF -- "$name" <<< "$marked"; then
+    if grep -qxF -- "$name" <<< "$half"; then
+      problem "projects/$name: marked in .bazelignore, so its README.md entry must not say what is missing"
+    fi
+  elif ! grep -qxF -- "$name" <<< "$half"; then
+    problem "projects/$name: Bazel loads it, so its README.md entry must say what is missing"
+  fi
 done <<< "$listed"
 
 if ((problems > 0)); then

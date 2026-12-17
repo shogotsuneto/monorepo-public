@@ -34,22 +34,64 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/bazel"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - uses: actions/cache@v4
+      # Two caches, restored everywhere and saved only on main, so that pull requests do not push
+      # main's out of GitHub's limit (specs/009-heptapedal-bazel-build/research.md, R8).
+      # Downloads: the same lockfiles need the same files. No fallback, so old ones do not pile up.
+      # Only the files as downloaded: the unpacked copies next to them are five times as large.
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/.cache/bazel-disk
-            ~/.cache/bazel-repo
-          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock') }}-${{ github.sha }}
-          restore-keys: |
-            bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock') }}-
-            bazel-${{ runner.os }}-
+          path: ~/.cache/bazel-repo/content_addressable
+          key: bazel-repo-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock', 'cargo-bazel-lock.json') }}
 
-      # --config=ci includes --lockfile_mode=error, which fails on a stale MODULE.bazel.lock.
+      # Build results: the latest from main.
+      - name: Restore build results
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/bazel-disk
+          key: bazel-disk-${{ runner.os }}-${{ github.sha }}
+          restore-keys: bazel-disk-${{ runner.os }}-
+
+      # Bazel touches each build result it uses; what stays older than this file was not used.
+      - name: Mark the start
+        run: touch "$RUNNER_TEMP/start"
+
+      # --config=ci includes --lockfile_mode=error, which fails on a stale Bazel or crate lockfile.
       - name: Test
         run: bazel test --config=ci //...
 
       - name: Lint
         run: bazel build --config=ci --config=lint //...
+
+      # Keep only what this build used, so that the cache holds one build instead of growing.
+      - name: Trim build results
+        id: trim
+        if: github.ref == 'refs/heads/main'
+        run: |
+          bazel shutdown
+          find ~/.cache/bazel-disk -type f ! -newer "$RUNNER_TEMP/start" -delete
+          size=$(du -sm ~/.cache/bazel-disk | cut -f1)
+          echo "build results: ${size} MB"
+          if [ "$size" -le 3072 ]; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The build cache is ${size} MB, over the limit of 3072 MB, and was not saved."
+          fi
+
+      - name: Save build results
+        if: steps.trim.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/bazel-disk
+          key: bazel-disk-${{ runner.os }}-${{ github.sha }}
+
+      - name: Save downloads
+        if: github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/bazel-repo/content_addressable
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
 
   gitleaks:
     name: secret scan

@@ -189,8 +189,9 @@ Run at least both before calling a change done (CI runs the same).
   secret file (`secrets*.tsv`) by any means: reading it is denied in `.claude/settings.json`, and a
   shell command could still read it. The final import is the person's: they run it in their own
   terminal and type `yes`; an agent never passes `--reviewed` or answers the prompt for them.
-- A project not yet integrated (marked in `.bazelignore`, listed in the README) gets no changes other
-  than fixes that keep it publishable; its integration, in its own spec, is its next work.
+- A project not yet integrated (listed in the README; also marked in `.bazelignore` until Bazel loads
+  it) gets no changes other than its integration and fixes that keep it publishable; its integration,
+  in one or more specs of its own, is its next work. An entry without a mark says what is still missing.
 - Every directory under `projects/` has an `ORIGIN` record; a project created here holds only
   `source: created in this repository`.
 
@@ -198,7 +199,11 @@ Run at least both before calling a change done (CI runs the same).
 
 One version of each external dependency for the whole repository (constitution II).
 
-- Rust: add to the root `Cargo.toml` `[workspace.dependencies]`; in crates write `foo.workspace = true`; then `cargo update -w`.
+- Rust: add to the root `Cargo.toml` `[workspace.dependencies]`; in crates write `foo.workspace = true`;
+  then `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`, which refreshes `Cargo.lock` and
+  `cargo-bazel-lock.json`. A new crate of ours also goes into `MODULE.bazel` (`manifests`). On an
+  update bot's crate pull request, CI fails until this command is run on its branch and the lockfile
+  committed.
 - Tools: pin in `.mise.toml`; tools only the agent container needs, in `.mise.agent.toml`. Bazel modules and toolchains: `MODULE.bazel`.
 - The Rust version is written twice, in `.mise.toml` (IDE/cargo) and `MODULE.bazel` (Bazel); a test keeps them equal.
 - Finish with `bazel build //...` to refresh `MODULE.bazel.lock`, and commit every lockfile.

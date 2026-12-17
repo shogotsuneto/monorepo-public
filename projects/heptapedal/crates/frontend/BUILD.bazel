@@ -1,0 +1,3 @@
+# The browser entry. Bazel does not build it until part 2 of the integration
+# (specs/009-heptapedal-bazel-build). crate_universe reads the manifest (root MODULE.bazel).
+exports_files(["Cargo.toml"])

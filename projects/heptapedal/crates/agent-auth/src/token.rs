@@ -351,7 +351,7 @@ mod tests {
     fn app(pool: PgPool) -> Router {
         router(Arc::new(TokenState {
             pool,
-            key: SigningKey::from_pem(TEST_KEY_PEM).unwrap(),
+            key: SigningKey::from_pem(&TEST_KEY_PEM).unwrap(),
             issuer: ISSUER.to_string(),
             resource: RESOURCE.to_string(),
         }))
@@ -455,7 +455,7 @@ mod tests {
 
     /// Verify an access token with the published key, as hepta will.
     fn verify(token: &str) -> serde_json::Value {
-        let key = SigningKey::from_pem(TEST_KEY_PEM).unwrap();
+        let key = SigningKey::from_pem(&TEST_KEY_PEM).unwrap();
         let jwk: jsonwebtoken::jwk::Jwk =
             serde_json::from_value(serde_json::to_value(key.public_jwk()).unwrap()).unwrap();
         let header = jsonwebtoken::decode_header(token).unwrap();

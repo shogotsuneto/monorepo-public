@@ -1,0 +1,45 @@
+load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# crate_universe reads the manifest (root MODULE.bazel).
+exports_files(["Cargo.toml"])
+
+rust_library(
+    name = "jwks",
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(),
+    crate_name = "hepta_jwks",
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    version = "0.1.0",
+    visibility = ["//projects/heptapedal:__subpackages__"],
+    deps = all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "jwks_test",
+    size = "small",
+    aliases = aliases(
+        normal_dev = True,
+        proc_macro_dev = True,
+    ),
+    crate = ":jwks",
+    proc_macro_deps = all_crate_deps(proc_macro_dev = True),
+    deps = all_crate_deps(normal_dev = True),
+)
+
+# The same crate with the helper that the tests of agent-auth and server use. A target of its own, so
+# that the helper never reaches a binary (specs/009-heptapedal-bazel-build/research.md, R5).
+rust_library(
+    name = "jwks_test_util",
+    testonly = True,
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(),
+    crate_features = ["test-util"],
+    crate_name = "hepta_jwks",
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    version = "0.1.0",
+    visibility = ["//projects/heptapedal:__subpackages__"],
+    deps = all_crate_deps(normal = True),
+)
