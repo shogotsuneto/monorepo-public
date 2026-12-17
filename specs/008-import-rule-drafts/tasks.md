@@ -198,7 +198,7 @@ Repeatable `--rules` and its messages are in Phase 2.
   in the agent container with the pinned gitleaks; fix until `All checks passed.`
 - [X] T020 Run `bazel test //...` and `bazel build --config=lint //...`; confirm tasks.md matches what
   was implemented
-- [ ] T021 Manual checks on the host by the maintainer: the T019 block, and the deny-rule check
+- [X] T021 Manual checks on the host by the maintainer: the T019 block, and the deny-rule check
   (quickstart.md "Manual: the deny rule"); record the results in the pull request
 
 ---
