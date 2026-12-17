@@ -39,6 +39,8 @@ Who operates a step, and how much of it is manual, rarely ranks high enough to b
 | Ask the fixed viewpoints in clarify | Agent | Automatic |
 | Answer them | Person | By hand: pick an option or a short reply |
 | Check the summary after plan | Person | By hand: part of the draft pull request review they already do |
+| Write decisions that differ from the plan in the pull request | Agent | Automatic |
+| Check them | Person | By hand: part of the merge review they already do |
 | Fill in this section in each new spec | Agent | Automatic; the person corrects it |
 
 **Worked example**, replaying spec 007. Input: "let the import replace strings". The picture says
@@ -50,7 +52,7 @@ that records what was confirmed is public, so private details are left out of it
 
 ## Clarifications
 
-### Session 2026-12-17 (in the conversation, before the spec; translated)
+### Session 2026-12-17 (in the conversation; translated)
 
 - Q: What happens to the 5-question limit of clarify? → A: It stays. The four fixed viewpoints are
   asked outside it, whenever they apply.
@@ -61,6 +63,9 @@ that records what was confirmed is public, so private details are left out of it
 - Q: Where do the rules go? → A: The steps in `AGENTS.md`, the principle about human work in the
   constitution, the section in a project override of the spec template. No self-made preset and no
   edits to the generated skill files.
+- Q: After implementation, does the agent wait for an answer before marking the pull request ready?
+  → A: No. But decisions made during implementation that differ from the plan are also written in the
+  pull request, in its description or a comment.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -106,8 +111,10 @@ conversation, and each entry can be found in the spec or the plan's records.
    first.
 3. **Given** a finished plan, **When** the agent asks for the draft pull request review, **Then** the
    same message has the plain summary of decisions made without asking.
-4. **Given** a finished implementation, **When** the pull request is about to be marked ready, **Then**
-   the agent gives the summary again, including decisions made during implementation.
+4. **Given** a finished implementation, **When** the agent marks the pull request ready, **Then** it
+   gives the summary again, including decisions made during implementation, without waiting for an answer.
+5. **Given** a decision made during implementation that differs from the plan, **When** the pull request
+   is marked ready, **Then** the pull request itself says what changed from the plan and why.
 
 ---
 
@@ -192,9 +199,11 @@ by hand is either a review or short reply, or is marked as confirmed manual work
   asking, and wait for the person to confirm or correct them before clarify or plan.
 - **FR-005**: After plan, the agent MUST give a plain summary of the decisions made without asking, in
   the same message that asks for the draft pull request review. Approval of that review confirms them.
-- **FR-006**: Before marking the pull request ready, the agent MUST give the summary again, including
-  decisions made during implementation, [NEEDS CLARIFICATION: does the agent wait for an answer before
-  marking the pull request ready, or mark it ready and leave the check to the merge review?]
+- **FR-006**: After implementation, when marking the pull request ready, the agent MUST give the summary
+  again, including decisions made during implementation. It does not wait for an answer; the person
+  checks the summary at the merge review.
+- **FR-006a**: Decisions made during implementation that differ from the plan MUST also be written in
+  the pull request (its description or a comment): what the plan said, what was done instead, and why.
 
 **Clarify**
 
@@ -244,8 +253,8 @@ by hand is either a review or short reply, or is marked as confirmed manual work
 - **SC-004**: Replaying the request of spec 007 under the new rules, the hand-written rule file comes up
   before the spec is written.
 - **SC-005**: Every spec created after this change has a filled-in "Who Does What" section.
-- **SC-006**: The new stops are two short replies per feature (the picture and the defaults), apart from
-  the answer to FR-006.
+- **SC-006**: The new stops are two short replies per feature (the picture and the defaults).
+- **SC-007**: A reviewer who reads only the pull request learns every decision that differs from the plan.
 
 ## Assumptions
 

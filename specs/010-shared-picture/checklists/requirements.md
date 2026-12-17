@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,6 +31,7 @@
 
 ## Notes
 
-- One marker is open, in FR-006: whether the agent waits for an answer before marking the pull request
-  ready. Asked in the conversation.
+- The one marker (whether the agent waits before marking the pull request ready) was answered by the
+  maintainer: it does not wait, and decisions that differ from the plan go in the pull request
+  (FR-006, FR-006a).
 - The spec names the files that hold the rules: in this change, those documents are the product.
