@@ -137,7 +137,10 @@ Decisions for [spec.md](spec.md). Each: decision, rationale, alternatives.
   Import with: --rules <dir>/secrets.tsv --rules <dir>/rules.tsv
   ```
 
-  Paths shown are the published paths. No string of any rule appears.
+  Paths shown are the published paths, with the given and the drafted rules applied (from the
+  simulation, R3). No string of any rule appears. The review list printed before the block is the
+  import's own and is not changed: a path holding the location shows there as it would in an import
+  without the drafted rules (found by analysis; spec FR-005).
 
 ## R12. Tests
 

@@ -166,6 +166,8 @@ the file with the short finding, and the output lists both as needing a decision
   for a rule file.
 - **Two rule files with the same name** (in different directories): refused, since messages name a
   rule by file name.
+- **A path holding the location**: the drafted lines show it rewritten by the drafted rules; the
+  review list before them shows it as an import without those rules would.
 - **The scan finds something in a file the draft also excludes**: the secret rule is still drafted,
   so that deleting the exclusion is enough to keep the file; while the exclusion stays, User Story 2
   scenario 3 applies.
@@ -199,7 +201,9 @@ the file with the short finding, and the output lists both as needing a decision
   symlink, or one that already holds a draft file.
 - **FR-005**: The draft mode's output MUST name each drafted line by file name and line number, with
   what it covers (file and line of a finding, files of a location form, marker), and MUST NOT
-  contain any drafted string: no secret, location or single name.
+  contain any drafted string: no secret, location or single name. Paths in these lines are shown as
+  they will be published, with the drafted rules applied. The review list printed before them is the
+  import's, unchanged.
 
 **Several rule files**
 
