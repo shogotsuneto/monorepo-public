@@ -1,7 +1,9 @@
 {
   "permissions": {
     "deny": [
-      "Read(./.devcontainer/.env)"
+      "Read(./.devcontainer/.env)",
+      "Read(//**/secrets*.tsv)",
+      "Edit(//**/secrets*.tsv)"
     ],
     "disableBypassPermissionsMode": "disable"
   }

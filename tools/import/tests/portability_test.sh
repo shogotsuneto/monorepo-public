@@ -17,6 +17,13 @@ hits=$(grep -nE "sed -i( |$)|sed -i '|readlink -f|date -d|stat -c|\bgrep -P\b" "
 [ -z "$hits" ] || fail "import.sh uses GNU-only options:
 $hits"
 
+begin_case "No \$'...' inside a double-quoted \${...}"
+# bash 3.2 does not expand $'\t' in "${var%$'\t'*}" (bash 4.3 and later do), so the pattern
+# silently fails to match on macOS. Assign the character to a variable instead: "${var%"$tab"*}".
+hits=$(grep -n "\"[^\"]*\\\${[^}\"]*\\$'" "$IMPORT_SH" | grep -v '^[0-9]*:[[:space:]]*#' || true)
+[ -z "$hits" ] || fail "import.sh uses \$'...' inside a double-quoted \${...}:
+$hits"
+
 begin_case "No non-ASCII character right after an unbraced variable"
 for f in "$IMPORT_SH" "$SRC_ROOT"/tools/import/tests/*.sh; do
   # In the C locale, non-ASCII bytes are neither [:print:] nor [:space:]

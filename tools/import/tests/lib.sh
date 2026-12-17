@@ -51,7 +51,13 @@ begin_case() {
 #                               file to gitleaks-config.toml and lists the --gitleaks-ignore-path
 #                               directory in gitleaks-ignore-dir.txt; writes a JSON report
 #                               (--report-path) with one finding per file under PATH that contains
-#                               FAKE-SECRET, laid out as gitleaks does; exits 1 if any
+#                               FAKE-SECRET, laid out as gitleaks does (paths cleaned of "//");
+#                               exits 1 if any. Like gitleaks, "Secret" is the found value
+#                               (the first FAKE-SECRET... word of the file), or REDACTED with
+#                               --redact. Three words stand for values that cannot be rules
+#                               (specs/008-import-rule-drafts research.md R2): FAKE-SECRET-SHORT
+#                               reports "ab", FAKE-SECRET-NEWLINE a value holding a newline,
+#                               FAKE-SECRET-INREDACTED "DACT"
 fake_gitleaks() {
   mkdir -p "$CASE_DIR/gl"
   : > "$CASE_DIR/gitleaks.log"
@@ -63,7 +69,9 @@ esac
 printf '%s\n' "\$*" >> "$CASE_DIR/gitleaks.log"
 report=""
 prev=""
+redact=0
 for a in "\$@"; do
+  [ "\$a" = "--redact" ] && redact=1
   [ "\$prev" = "--report-path" ] && report=\$a
   [ "\$prev" = "--config" ] && cp "\$a" "$CASE_DIR/gitleaks-config.toml"
   [ "\$prev" = "--gitleaks-ignore-path" ] && ls -A "\$a" > "$CASE_DIR/gitleaks-ignore-dir.txt"
@@ -75,8 +83,17 @@ found=0
   echo "["
   sep=""
   while IFS= read -r f; do
-    line=\$(grep -n FAKE-SECRET "\$f" | head -1 | cut -d: -f1)
-    printf '%s {\n  "RuleID": "fake-rule",\n  "StartLine": %s,\n  "Secret": "REDACTED",\n  "File": "%s"\n }' "\$sep" "\$line" "\$f"
+    line=\$(grep -an FAKE-SECRET "\$f" | head -1 | cut -d: -f1)
+    secret=\$(grep -ao 'FAKE-SECRET[A-Za-z0-9_-]*' "\$f" | head -1)
+    case "\$secret" in
+      FAKE-SECRET-SHORT) secret=ab ;;
+      FAKE-SECRET-NEWLINE) secret='FAKE-SECRET-NEWLINE\\nnext' ;;
+      FAKE-SECRET-INREDACTED) secret=DACT ;;
+    esac
+    [ "\$redact" = 0 ] || secret=REDACTED
+    # Like gitleaks, the path is cleaned: "//" becomes "/"
+    f=\$(printf '%s' "\$f" | sed 's|//*|/|g')
+    printf '%s {\n  "RuleID": "fake-rule",\n  "StartLine": %s,\n  "Secret": "%s",\n  "File": "%s"\n }' "\$sep" "\$line" "\$secret" "\$f"
     sep=","
     found=1
   done < <(grep -rl FAKE-SECRET "\$target" 2>/dev/null | sort)
@@ -164,14 +181,72 @@ make_target() {
   cd "$TARGET"
 }
 
-# Runs import.sh in the target with the given arguments; sets OUT (stdout), ERR (stderr), CODE.
-# Stdin comes from $IMPORT_STDIN (default: empty).
+# Runs import.sh in the target with the given arguments (all passed through, --rules included);
+# sets OUT (stdout), ERR (stderr), CODE. Stdin comes from $IMPORT_STDIN (default: empty).
 run_import() {
   set +e
   OUT=$(printf '%s' "${IMPORT_STDIN:-}" | bash "$IMPORT_SH" "$@" 2> "$CASE_DIR/stderr")
   CODE=$?
   set -e
   ERR=$(cat "$CASE_DIR/stderr")
+}
+
+# Writes a rule file (specs/007-import-replacement/contracts/import-cli.md, "Rule file") outside
+# the target: write_rules FILE LINE... Each LINE is written as given, so fields are separated with
+# $'\t' by the caller; the file ends with a newline.
+write_rules() {
+  local file=$1
+  shift
+  mkdir -p "$(dirname "$file")"
+  : > "$file"
+  local l
+  for l in "$@"; do printf '%s\n' "$l" >> "$file"; done
+}
+
+# A PATH holding the commands import.sh and git need, the fake gitleaks, and not perl
+path_without_perl() {
+  local dir="$CASE_DIR/noperl" cmd p
+  mkdir -p "$dir"
+  for cmd in bash sh git dirname basename cat sed grep awk tr sort mktemp rm cut head tail wc env \
+    readlink ls mkdir printf mv cp chmod ln od date tar find rmdir; do
+    p=$(command -v "$cmd" 2> /dev/null || true)
+    case "$p" in /*) ln -sf "$p" "$dir/$cmd" ;; esac
+  done
+  # git runs helpers from its exec path, which stays reachable without PATH
+  ln -sf "$CASE_DIR/gl/gitleaks" "$dir/gitleaks"
+  echo "$dir"
+}
+
+# A fresh directory for draft rule files, outside the target; it does not exist yet: draft_dir
+draft_dir() {
+  printf '%s' "$(mktemp -d "$CASE_DIR/drafts.XXXXXX")/drafts"
+}
+
+# Fails unless FILE has the permission bits MODE (for example 600); GNU stat, as in CI
+assert_mode() {
+  local got
+  got=$(stat -c %a "$1" 2> /dev/null || stat -f %Lp "$1" 2> /dev/null || echo missing)
+  assert_eq "$got" "$2" "mode of $(basename "$1")"
+}
+
+# Fails if any of the given strings appears in what an import publishes or prints: the target's
+# newest commit (message, paths and contents), the projects' ORIGIN records, the paths under
+# projects/, and the stdout and stderr of the last run_import.
+assert_no_leak() {
+  local s where
+  {
+    git -C "$TARGET" -c core.quotePath=false log -1 -p --format=%B
+    cat "$TARGET"/projects/*/ORIGIN 2> /dev/null || true
+    (cd "$TARGET" && find projects)
+    printf '%s\n%s\n' "$OUT" "$ERR"
+  } > "$CASE_DIR/published" 2>&1
+  for s in "$@"; do
+    if grep -qF -- "$s" "$CASE_DIR/published"; then
+      where=$(grep -nF -- "$s" "$CASE_DIR/published" | head -3)
+      fail "rule string leaked ($s):
+$where"
+    fi
+  done
 }
 
 # Snapshot of the target's state, for assert_target_unchanged

@@ -109,7 +109,10 @@ There are no ADRs, and specs do not keep "supersedes" links to each other.
   description of a change without a spec says why there is none, and a minor fix names the spec it
   restores, where the trail continues. A line whose last change is a project's import commit
   continues in the source repository, at the source and commit named in the project's `ORIGIN`;
-  if `ORIGIN` says `history: not readable here`, the trail ends at the import commit.
+  if `ORIGIN` says `history: not readable here`, the trail ends at the import commit. A file that
+  `ORIGIN` lists as `replaced` or `renamed` continues there too, but the source's version may differ
+  by the replaced strings or carry another name; a file listed as `excluded` was not copied (a file
+  at that path now was added later).
 - **Pointer comments**: where a reader would ask "why is it like this?", leave a short comment at
   that place naming the spec directory or a file in it (for example `see specs/NNN-<slug>/research.md`,
   with the real number). When a later change edits that code, update the comment in the same diff.
@@ -145,6 +148,11 @@ Run at least both before calling a change done (CI runs the same).
   project"). Each import is its own spec, approved before the files are pushed, and the import itself
   runs on the host (`tools/import/import.sh`): it reads another repository, which the agent
   container's token and rules do not allow. Work on the pushed branch then continues in the container.
+- An agent on the host may run the import's draft mode (`--draft-rules`), read and edit the drafted
+  `rules.tsv`, and prepare the import command. It never opens, prints, copies or edits a drafted
+  secret file (`secrets*.tsv`) by any means: reading it is denied in `.claude/settings.json`, and a
+  shell command could still read it. The final import is the person's: they run it in their own
+  terminal and type `yes`; an agent never passes `--reviewed` or answers the prompt for them.
 - A project not yet integrated (marked in `.bazelignore`, listed in the README) gets no changes other
   than fixes that keep it publishable; its integration, in its own spec, is its next work.
 - Every directory under `projects/` has an `ORIGIN` record; a project created here holds only

@@ -273,29 +273,63 @@ The order matters, because a push publishes the files at once and for good:
 1. **Spec first.** Each import is its own spec, on `feature/NNN-<name>-import`. It is written and
    pushed in a draft pull request without the files, and a person approves it. The approval is the
    decision to publish the project.
-2. **Import on the host**, from the root of a checkout of that branch, with gitleaks installed
-   (`mise install`):
+2. **Draft the rules on the host**, from the root of a checkout of that branch, with gitleaks and
+   perl installed (`mise install`). An agent on the host (in a mode that asks before each action)
+   or the person runs:
 
    ```sh
    tools/import/import.sh --source https://github.com/<owner>/<repo> --commit <rev> \
-     --name <name> --visibility public
+     --name <name> --visibility private --draft-rules <dir outside the checkout>
+   ```
+
+   It runs the import's steps up to the review list and writes no project. Instead it writes two
+   rule files into the directory, and prints which file, line and location each drafted line covers,
+   never a drafted string:
+   - `secrets.tsv`: each secret-scan finding replaced by `REDACTED`. **No one opens it**: agents
+     are denied reading it (`.claude/settings.json`, `AGENTS.md`);
+   - `rules.tsv`: for a private source, its URL forms replaced by this repository's URL;
+     exclusions, in force, of files named like credentials or personal data and of findings that
+     cannot be a rule; notes on files where a single name of the source (host, owner, repository)
+     is left. The agent or person reads it and corrects it: delete an exclusion's two lines to keep
+     the file, add a rule for a concern the draft could not settle.
+3. **Import on the host**: the person runs the import in their own terminal, with the rule files in
+   the order the draft printed (the secret file first). An agent may prepare the command as one line
+   to paste, but never passes `--reviewed` or answers the prompt:
+
+   ```sh
+   tools/import/import.sh --source https://github.com/<owner>/<repo> --commit <rev> \
+     --name <name> --visibility private --rules <dir>/secrets.tsv --rules <dir>/rules.tsv
    ```
 
    The script makes no change until you confirm. It copies the files byte for byte from a bare
-   clone and scans them with the pinned gitleaks, ignoring any scanner configuration the source
-   brings. It then lists every file with its size and review markers (binary, large, names that
-   suggest credentials or personal data, inert CI files, agent instructions) and asks you to
-   confirm. Only then does it write `projects/<name>/`, its `ORIGIN` record, the mark below, and
-   one commit. Options and output:
-   [contracts/import-cli.md](specs/005-import-procedure/contracts/import-cli.md).
-3. **Push** the branch from the host. Work on it continues in the agent container.
-4. **Integrate** as the project's next work, in its own spec: move it onto the root dependency
+   clone, applies the rules, if any (below), and scans the result with the pinned gitleaks,
+   ignoring any scanner configuration the source brings. It then lists every file with its size
+   and review markers (binary, large, names that suggest credentials or personal data, inert CI
+   files, agent instructions, replaced, renamed), every entry left out with the reason, and asks
+   you to confirm. Only then does it write `projects/<name>/`, its `ORIGIN` record, the mark below,
+   and one commit. Options and output:
+   [contracts/import-cli.md](specs/005-import-procedure/contracts/import-cli.md), with the rules in
+   [specs/007-import-replacement/contracts/import-cli.md](specs/007-import-replacement/contracts/import-cli.md),
+   and the draft mode and several rule files in
+   [specs/008-import-rule-drafts/contracts/import-cli.md](specs/008-import-rule-drafts/contracts/import-cli.md).
+4. **Push** the branch from the host. Work on it continues in the agent container.
+5. **Integrate** as the project's next work, in its own spec: move it onto the root dependency
    versions and build it with Bazel. Import and integration are separate pull requests, so the
    copied files can be reviewed apart from the changes that adapt them.
 
-- **A scan finding or a review concern**: remove the material in the source, commit there, and
-  import that commit. The procedure has no option to drop files, so the copy always matches one
-  source commit.
+- **A scan finding or a review concern** is fixed in the copy, not in the source, with rule files
+  kept outside the checkout and passed with `--rules` (several may be given, applied in the order
+  given; the draft mode writes them). One rule per line, fields separated by a TAB:
+  `replace<TAB><string><TAB><value>` replaces every occurrence of a fixed string in file contents,
+  paths and symlink targets; `exclude<TAB><path>` leaves out one entry of the commit. Rules are named
+  `<file name> line <N>` in the output, never by their strings; two rule files may not share a name.
+  A rule whose string occurs only in entries an exclude rule leaves out is accepted. The scan and
+  the review see the result.
+  A binary file holding a string is left out; a rewritten path that is already taken gets a `~2`
+  suffix. Fixing the source and importing a new commit remains possible.
+- **Left out without a rule**: submodules, Git LFS pointer files (the commit holds pointers, not
+  content), symlinks pointing outside the project and a top-level `ORIGIN`. Each is listed before
+  you confirm and recorded in `ORIGIN`.
 - **The source is frozen at import.** From the import commit on, the project is developed here only.
   Finish work planned in the source before importing. Afterwards, archive the source rather than
   delete it: it holds the only copy of the history. A re-import of later source changes is not
@@ -304,9 +338,14 @@ The order matters, because a push publishes the files at once and for good:
   here: `ORIGIN` and the commit say `not recorded: private source`, and the history is
   `not readable here`. Use `--history not-reachable` for a public source that will not be kept.
 - **`ORIGIN`** names the source, the full commit ID, the import date and where the earlier history
-  is. A project created here holds only `source: created in this repository`.
+  is. When the copy differs from that commit, it also lists every `replaced:`, `renamed:` and
+  `excluded:` path (paths only: no strings, reasons or counts), and the commit message says so.
+  These lines describe the copy as imported: later changes to the files do not update them, and
+  `ORIGIN` is not edited after the import.
+  A project created here holds only `source: created in this repository`.
   `//tools/repo:projects_test` checks every project's record:
-  [contracts/origin-record.md](specs/005-import-procedure/contracts/origin-record.md).
+  [contracts/origin-record.md](specs/005-import-procedure/contracts/origin-record.md) and
+  [its additions](specs/007-import-replacement/contracts/origin-record.md).
 - **Releases** made here are tagged `<name>/vX.Y.Z`. The source's old tags stay in the source.
 
 ### Projects not yet integrated

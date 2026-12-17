@@ -153,43 +153,63 @@ make_source
 make_target
 refuse_case 1 "commit" --source "$SRC" --commit no-such-rev --name demo --visibility private --reviewed
 
-begin_case "A submodule at the commit is refused, listed"
-make_source
-sub="$CASE_DIR/sub"
-git init -q --object-format=sha1 "$sub"
-git -C "$sub" commit -q --allow-empty -m sub
-git -C "$SRC" -c protocol.file.allow=always submodule --quiet add "$sub" vendored
-git -C "$SRC" commit -q -m "add submodule"
-SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
-make_target
-refuse_case 1 "vendored" $(private_args)
-assert_contains "$ERR" "submodule"
+# Left-out entries (specs/007-import-replacement: these were refusals in 005). Checks that the
+# import succeeded without PATH in the copy, that the summary lists it with REASON under
+# "Left out", and that ORIGIN records it: assert_left_out PATH REASON
+assert_left_out() {
+  assert_eq "$CODE" 0 "exit code ($ERR)"
+  { [ ! -e "$TARGET/projects/demo/$1" ] && [ ! -L "$TARGET/projects/demo/$1" ]; } || fail "$1 copied"
+  assert_contains "$ERR" "Left out (not copied):" "Left out block"
+  assert_contains "$ERR" "  $1  ($2)" "Left out entry"
+  grep -qxF -- "excluded: $1" "$TARGET/projects/demo/ORIGIN" || fail "ORIGIN lacks 'excluded: $1': $(cat "$TARGET/projects/demo/ORIGIN")"
+  bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+}
 
-begin_case "A Git LFS pointer at the commit is refused, listed"
+# Adds a submodule at PATH to the source and commits it
+add_submodule() {
+  local sub="$CASE_DIR/sub"
+  git init -q --object-format=sha1 "$sub"
+  git -C "$sub" commit -q --allow-empty -m sub
+  git -C "$SRC" -c protocol.file.allow=always submodule --quiet add "$sub" "$1"
+  git -C "$SRC" commit -q -m "add submodule"
+  SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+}
+
+begin_case "A submodule at the commit is left out, listed and recorded"
+make_source
+add_submodule vendored
+make_target
+run_import $(private_args)
+assert_left_out vendored "submodule"
+assert_contains "$(git log -1 --format=%B)" "0 file(s) replaced, 0 renamed, 1 excluded" "message"
+
+begin_case "A Git LFS pointer at the commit is left out, listed and recorded"
 make_source
 add_to_source assets/big.bin "version https://git-lfs.github.com/spec/v1
 oid sha256:0000000000000000000000000000000000000000000000000000000000000000
 size 12345"
 make_target
-refuse_case 1 "assets/big.bin" $(private_args)
-assert_contains "$ERR" "LFS"
+run_import $(private_args)
+assert_left_out assets/big.bin "Git LFS pointer"
 
-begin_case "A symlink to an absolute path is refused"
+begin_case "A symlink to an absolute path is left out"
 make_source
 ln -s /etc/passwd "$SRC/abs"
 git -C "$SRC" add abs && git -C "$SRC" commit -q -m abs
 SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
 make_target
-refuse_case 1 "abs" $(private_args)
+run_import $(private_args)
+assert_left_out abs "symlink pointing outside the project"
 
-begin_case "A symlink that leaves the project with .. is refused"
+begin_case "A symlink that leaves the project with .. is left out"
 make_source
 mkdir -p "$SRC/d"
 ln -s ../../outside "$SRC/d/up"
 git -C "$SRC" add d/up && git -C "$SRC" commit -q -m up
 SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
 make_target
-refuse_case 1 "d/up" $(private_args)
+run_import $(private_args)
+assert_left_out d/up "symlink pointing outside the project"
 
 begin_case "A symlink with .. that stays inside the project is copied"
 make_source
@@ -202,11 +222,17 @@ run_import $(private_args)
 assert_eq "$CODE" 0 "exit code ($ERR)"
 [ -L "$TARGET/projects/demo/d/ok" ] || fail "symlink not copied"
 
-begin_case "A top-level ORIGIN in the source is refused (it would be overwritten)"
+begin_case "A top-level ORIGIN in the source is left out and recorded under a free name"
 make_source
-add_to_source ORIGIN "something"
+add_to_source ORIGIN "something" sub/ORIGIN "kept"
 make_target
-refuse_case 1 "ORIGIN" $(private_args)
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "  ORIGIN~2  (top-level ORIGIN, which the origin record would overwrite)" "Left out entry"
+grep -qxF "excluded: ORIGIN~2" projects/demo/ORIGIN || fail "ORIGIN record: $(cat projects/demo/ORIGIN)"
+assert_eq "$(cat projects/demo/sub/ORIGIN)" "kept" "a nested ORIGIN is copied"
+assert_not_contains "$(cat projects/demo/ORIGIN)" "something" "the source's ORIGIN"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
 
 begin_case "A public source given as a bare path is refused"
 make_source
@@ -275,6 +301,7 @@ add_to_source config/settings.ini "key = FAKE-SECRET-1234"
 make_target
 refuse_case 1 "config/settings.ini" $(private_args)
 assert_contains "$ERR" "fake-rule" "rule"
+assert_contains "$ERR" "Draft rules with --draft-rules <dir>, or replace or exclude them with --rules." "points to the draft mode"
 assert_not_contains "$ERR" "FAKE-SECRET" "secret printed"
 assert_not_contains "$OUT" "FAKE-SECRET" "secret printed on stdout"
 
@@ -472,5 +499,536 @@ sed -i.bak '/not-yet-integrated/d' README.md && rm README.md.bak
 git commit -q -am "drop markers"
 refuse_case 1 "README" $(private_args)
 [ ! -e projects/demo ] || fail "projects/demo left behind"
+
+# =============================================================================================
+# Import-side rules (specs/007-import-replacement/contracts/import-cli.md)
+# =============================================================================================
+
+T=$'\t'
+RULES="$CASE_DIR/rules.tsv" # reset per case below
+
+
+# --- Phase 2: the rule file --------------------------------------------------------------------
+
+begin_case "Rules: a missing rule file is refused"
+make_source
+make_target
+refuse_case 1 "rule file" $(private_args) --rules "$CASE_DIR/no-such-rules.tsv"
+
+begin_case "Rules: a symlinked rule file is refused"
+make_source
+make_target
+write_rules "$CASE_DIR/real-rules.tsv" "exclude${T}a.txt"
+ln -s "$CASE_DIR/real-rules.tsv" "$CASE_DIR/rules.tsv"
+refuse_case 1 "symlink" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+begin_case "Rules: a rule file inside the target's work tree is refused"
+make_source
+make_target
+mkdir -p "$TARGET/local"
+write_rules "$TARGET/local/rules.tsv" "exclude${T}a.txt"
+refuse_case 1 "inside" $(private_args) --rules "$TARGET/local/rules.tsv"
+
+begin_case "Rules: a line with a wrong keyword or field count is refused by line number"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# fine" "substitute${T}hidden-text${T}x"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_not_contains "$ERR" "hidden-text" "the line's content printed"
+write_rules "$CASE_DIR/rules.tsv" "" "# fine" "replace${T}only-two-fields"
+refuse_case 1 "rules.tsv line 3" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_not_contains "$ERR" "only-two-fields" "the line's content printed"
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}a.txt${T}extra-field"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+begin_case "Rules: comments and empty lines are ignored; a file without rules changes nothing"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# only a comment" "" "   # indented comment"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_not_contains "$(cat "$TARGET/projects/demo/ORIGIN")" "replaced:" "record"
+assert_not_contains "$(git log -1 --format=%B)" "differs" "message"
+
+begin_case "Rules: a replace rule without perl on PATH is refused"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}new${T}NEW"
+noperl=$(path_without_perl)
+PATH="$noperl" refuse_case 1 "perl" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+# --- specs/008-import-rule-drafts: several rule files, rules named "<file> line N" --------------
+
+begin_case "Several rule files: applied in the order given, a later file acting on an earlier result"
+make_source
+add_to_source order.txt "alpha-one" other.txt "delta-four"
+make_target
+write_rules "$CASE_DIR/first/secrets.tsv" "replace${T}alpha-one${T}beta-two"
+write_rules "$CASE_DIR/second/rules.tsv" "# c" "replace${T}beta-two${T}gamma-3" "replace${T}delta-four${T}epsilon-5"
+run_import $(private_args) --rules "$CASE_DIR/first/secrets.tsv" --rules "$CASE_DIR/second/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/order.txt)" "gamma-3" "order across files"
+assert_eq "$(cat projects/demo/other.txt)" "epsilon-5" "second file applied"
+assert_contains "$ERR" "import: applying 3 rule(s)" "rules announced"
+assert_no_leak alpha-one beta-two delta-four
+
+begin_case "Several rule files: a rule or a line in the second file is named by its file name"
+make_source
+add_to_source x.txt "present-text"
+make_target
+write_rules "$CASE_DIR/a/secrets.tsv" "replace${T}present-text${T}p-text"
+write_rules "$CASE_DIR/b/rules.tsv" "# c" "replace${T}absent-text${T}a-text"
+refuse_case 1 "rules.tsv line 2 matches nothing" $(private_args) \
+  --rules "$CASE_DIR/a/secrets.tsv" --rules "$CASE_DIR/b/rules.tsv"
+write_rules "$CASE_DIR/b/rules.tsv" "# c" "" "substitute${T}hidden-text${T}x"
+refuse_case 1 "rules.tsv line 3: expected" $(private_args) \
+  --rules "$CASE_DIR/a/secrets.tsv" --rules "$CASE_DIR/b/rules.tsv"
+assert_no_leak present-text absent-text hidden-text
+
+begin_case "Several rule files: the same file twice, or two files with the same name, are refused"
+make_source
+add_to_source x.txt "present-text"
+make_target
+write_rules "$CASE_DIR/a/rules.tsv" "replace${T}present-text${T}p-text"
+write_rules "$CASE_DIR/b/rules.tsv" "exclude${T}a.txt"
+refuse_case 1 "two rule files are named rules.tsv" $(private_args) \
+  --rules "$CASE_DIR/a/rules.tsv" --rules "$CASE_DIR/a/rules.tsv"
+refuse_case 1 "two rule files are named rules.tsv" $(private_args) \
+  --rules "$CASE_DIR/a/rules.tsv" --rules "$CASE_DIR/b/rules.tsv"
+assert_no_leak present-text
+
+begin_case "Several rule files: a string a later file reintroduces is refused"
+make_source
+add_to_source re.txt "foo-bar baz"
+make_target
+write_rules "$CASE_DIR/a/one.tsv" "replace${T}foo-bar${T}baz-qux"
+write_rules "$CASE_DIR/b/two.tsv" "replace${T}baz${T}foo-bar"
+refuse_case 1 "one.tsv line 1" $(private_args) --rules "$CASE_DIR/a/one.tsv" --rules "$CASE_DIR/b/two.tsv"
+assert_no_leak foo-bar
+
+begin_case "Several rule files: a rule matching only inside a file an exclude rule leaves out is accepted"
+make_source
+add_to_source keep.txt "kept" creds/credentials.json "token FAKE-SECRET-xyz789" "hidden-dir/x.txt" "plain"
+make_target
+write_rules "$CASE_DIR/a/secrets.tsv" "replace${T}FAKE-SECRET-xyz789${T}REDACTED" "replace${T}hidden-dir${T}public-dir"
+write_rules "$CASE_DIR/b/rules.tsv" "exclude${T}creds/credentials.json" "exclude${T}hidden-dir/x.txt"
+run_import $(private_args) --rules "$CASE_DIR/a/secrets.tsv" --rules "$CASE_DIR/b/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(grep -E '^(replaced|renamed|excluded): ' projects/demo/ORIGIN)" "excluded: creds/credentials.json
+excluded: public-dir/x.txt" "recorded as excluded only"
+assert_no_leak FAKE-SECRET-xyz789 hidden-dir
+
+begin_case "Several rule files: a rule matching nowhere, left-out files included, is still refused"
+make_source
+add_to_source creds/credentials.json "token FAKE-SECRET-xyz789"
+make_target
+write_rules "$CASE_DIR/a/secrets.tsv" "replace${T}absent-text${T}REDACTED"
+write_rules "$CASE_DIR/b/rules.tsv" "exclude${T}creds/credentials.json"
+refuse_case 1 "secrets.tsv line 1 matches nothing" $(private_args) \
+  --rules "$CASE_DIR/a/secrets.tsv" --rules "$CASE_DIR/b/rules.tsv"
+assert_no_leak absent-text FAKE-SECRET-xyz789
+
+# --- User Story 1: replace a review concern in the copy -----------------------------------------
+
+# Commits exact bytes into the source: put_in_source PATH PRINTF-FORMAT [ARGS...]
+put_in_source() {
+  local path=$1
+  shift
+  mkdir -p "$SRC/$(dirname "$path")"
+  # shellcheck disable=SC2059
+  printf "$@" > "$SRC/$path"
+  git -C "$SRC" add -f -- "$path"
+  git -C "$SRC" commit -q -m "put $path"
+  SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+}
+
+# The line of the review list for a path
+listed() { printf '%s\n' "$ERR" | grep -E "^ *[0-9]+  $1( |$)" | head -1; }
+
+LOC="git.example.com/secret-owner/hidden-repo"
+
+begin_case "Replace: every occurrence in two text files, bytes kept; listed, recorded, in the message"
+make_source
+put_in_source README.md 'badge https://%s/badge.svg\r\nclone https://%s\r\n' "$LOC" "$LOC"
+put_in_source Cargo.toml 'repository = "https://%s"' "$LOC"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# the private location" "replace${T}${LOC}${T}example.invalid/project"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(od -c < projects/demo/README.md)" \
+  "$(printf 'badge https://example.invalid/project/badge.svg\r\nclone https://example.invalid/project\r\n' | od -c)" "README bytes"
+assert_eq "$(od -c < projects/demo/Cargo.toml)" \
+  "$(printf 'repository = "https://example.invalid/project"' | od -c)" "Cargo.toml bytes (no final newline)"
+assert_contains "$(listed README.md)" "[replaced 2]" "README marker"
+assert_contains "$(listed Cargo.toml)" "[replaced 1]" "Cargo.toml marker"
+assert_contains "$ERR" "import: applying 1 rule(s)" "rules announced"
+assert_contains "$ERR" "Differences from the source commit: 2 replaced, 0 renamed, 0 excluded; listed in ORIGIN." "summary"
+imported=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd)
+assert_eq "$(cat projects/demo/ORIGIN)" "# Where this project came from. Written by tools/import/import.sh (specs/005-import-procedure).
+source: not recorded: private source
+commit: $SRC_NEW
+imported: $imported
+history: not readable here
+replaced: Cargo.toml
+replaced: README.md" "the whole ORIGIN"
+assert_contains "$(git log -1 --format=%B)" \
+  "The copy differs from that commit: 2 file(s) replaced, 0 renamed, 0 excluded, listed in ORIGIN." "message"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+assert_no_leak "$LOC" "hidden-repo"
+
+begin_case "Replace: a string in the project name is warned about"
+make_source
+add_to_source notes.txt "the demo project"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}demo${T}sample"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "warning: rules.tsv line 1 matches the project name" "warning"
+assert_eq "$(cat projects/demo/notes.txt)" "the sample project" "replaced"
+
+begin_case "Replace: rules apply in file order"
+make_source
+add_to_source order.txt "alpha-one"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}alpha-one${T}beta-two" "replace${T}beta-two${T}gamma-3"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/order.txt)" "gamma-3" "order"
+assert_no_leak alpha-one beta-two
+
+begin_case "Replace: a rule that matches nothing is refused by number"
+make_source
+add_to_source x.txt "present-text"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}present-text${T}p" "replace${T}absent-text${T}a"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_no_leak present-text absent-text
+
+begin_case "Replace: a string shorter than 3 bytes, or a value containing its string, is refused"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}ne${T}x"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+write_rules "$CASE_DIR/rules.tsv" "# c" "replace${T}new${T}renew"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_not_contains "$ERR" "renew" "the value printed"
+
+begin_case "Replace: a string reintroduced by a later rule is refused"
+make_source
+add_to_source re.txt "foo-bar baz"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}foo-bar${T}baz-qux" "replace${T}baz${T}foo-bar"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_no_leak foo-bar
+
+begin_case "Replace: a private source's location replaced in a README is not marked names-source"
+make_source
+add_to_source docs/links.md "see https://git.example.com/secret-owner/hidden-repo" plain.md "nothing"
+mkdir -p "$CASE_DIR/hostname.example/secret-owner"
+mv "$SRC" "$CASE_DIR/hostname.example/secret-owner/hidden-repo"
+SRC="$CASE_DIR/hostname.example/secret-owner/hidden-repo"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}git.example.com/secret-owner/hidden-repo${T}example.invalid/demo"
+run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private --reviewed --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_not_contains "$(listed docs/links.md)" "names-source" "marker"
+assert_contains "$(listed docs/links.md)" "replaced 1" "replaced marker"
+assert_no_leak hidden-repo secret-owner
+
+begin_case "Replace: declining at the prompt leaves the target unchanged"
+make_source
+add_to_source x.txt "private-text"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}private-text${T}public-text"
+IMPORT_STDIN=$'no\n' refuse_case 1 "declined" --source "$SRC" --commit "$SRC_NEW" --name demo \
+  --visibility private --rules "$CASE_DIR/rules.tsv"
+assert_no_leak private-text
+
+# --- User Story 2: replace a secret-scan finding in the copy -------------------------------------
+
+begin_case "Secret: a rule replacing it lets the import continue; the removed finding is listed"
+make_source
+add_to_source config/settings.ini "key = FAKE-SECRET-1234"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}FAKE-SECRET-1234${T}replace-me"
+IMPORT_STDIN=$'yes\n' run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private \
+  --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/config/settings.ini)" "key = replace-me" "replaced"
+assert_contains "$ERR" "Scan findings in the unchanged copy, removed by the rules:
+  config/settings.ini:1 fake-rule" "pre-scan listing"
+assert_eq "$(grep -c '^dir ' "$CASE_DIR/gitleaks.log")" 2 "gitleaks runs on the unchanged copy and the result"
+assert_not_contains "$ERR" "rotat" "rotation asked about"
+assert_not_contains "$ERR" "revok" "revocation asked about"
+assert_no_leak FAKE-SECRET
+
+begin_case "Secret: paths are shown as published when TMPDIR ends in / (as on macOS)"
+make_source
+add_to_source config/settings.ini "key = FAKE-SECRET-1234"
+make_target
+mkdir -p "$CASE_DIR/tmpdir"
+write_rules "$CASE_DIR/rules.tsv" "replace${T}FAKE-SECRET-1234${T}replace-me"
+TMPDIR="$CASE_DIR/tmpdir/" run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "Scan findings in the unchanged copy, removed by the rules:
+  config/settings.ini:1 fake-rule" "pre-scan listing"
+write_rules "$CASE_DIR/rules.tsv" "# nothing"
+git reset -q --hard HEAD~1
+TMPDIR="$CASE_DIR/tmpdir/" refuse_case 1 "
+  config/settings.ini:1 fake-rule" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+begin_case "Secret: a rule removing only part of it still stops the import"
+make_source
+add_to_source config/settings.ini "key = FAKE-SECRET-1234"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}1234${T}abcd"
+refuse_case 1 "config/settings.ini" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "gitleaks found possible secrets" "the result's scan decides"
+assert_not_contains "$ERR" "FAKE-SECRET" "secret printed"
+
+begin_case "Secret: gitleaks runs once when the copy does not differ"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# nothing to change"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(grep -c '^dir ' "$CASE_DIR/gitleaks.log")" 1 "one scan"
+assert_not_contains "$ERR" "Scan findings in the unchanged copy" "no pre-scan listing"
+
+# --- User Story 3: leave out what cannot be published -------------------------------------------
+
+begin_case "Exclude: a rule leaves a file out; listed with its rule, recorded, in the message"
+make_source
+add_to_source assets/team-photo.jpg "a face"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "# people" "exclude${T}assets/team-photo.jpg"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_left_out assets/team-photo.jpg "excluded by rules.tsv line 2"
+assert_contains "$(git log -1 --format=%B)" "0 file(s) replaced, 0 renamed, 1 excluded, listed in ORIGIN." "message"
+assert_contains "$ERR" "Differences from the source commit: 0 replaced, 0 renamed, 1 excluded; listed in ORIGIN." "summary"
+
+begin_case "Exclude: a symlink and a submodule can be named"
+make_source
+add_submodule vendored
+make_target
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}link" "exclude${T}vendored"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_left_out link "excluded by rules.tsv line 1"
+assert_left_out vendored "excluded by rules.tsv line 2"
+
+begin_case "Exclude: a path that is not in the commit, or is a directory, is refused by number"
+make_source
+make_target
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}a.txt" "exclude${T}no/such-file"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_not_contains "$ERR" "such-file" "the path printed"
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}dir/nested"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "directory" "reason"
+
+begin_case "Exclude: leaving out every file is refused"
+SRC="$CASE_DIR/src"
+git init -q --object-format=sha1 "$SRC"
+echo only > "$SRC/only.txt"
+git -C "$SRC" add -A && git -C "$SRC" commit -q -m only
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}only.txt"
+refuse_case 1 "no file" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+begin_case "Exclude: a scan finding in a left-out file is listed as removed"
+make_source
+add_to_source secrets/token.txt "FAKE-SECRET-abc"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "exclude${T}secrets/token.txt"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_left_out secrets/token.txt "excluded by rules.tsv line 1"
+assert_contains "$ERR" "Scan findings in the unchanged copy, removed by the rules:
+  secrets/token.txt:1 fake-rule" "pre-scan listing"
+assert_no_leak FAKE-SECRET
+
+# --- User Story 4: strings in names and binary files ---------------------------------------------
+
+# The renamed and replaced lines of ORIGIN, in order
+diff_lines() { grep -E '^(replaced|renamed|excluded): ' "$TARGET/projects/demo/ORIGIN" || true; }
+
+begin_case "Names: a path holding a string is copied under the rewritten path; a reference to it too"
+make_source
+add_to_source deploy/hidden-corp.yaml "kind: x" README.md "see deploy/hidden-corp.yaml" \
+  hidden-corp.txt "about hidden-corp"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/deploy/example.yaml)" "kind: x" "renamed file"
+assert_eq "$(cat projects/demo/README.md)" "see deploy/example.yaml" "reference"
+assert_eq "$(cat projects/demo/example.txt)" "about example" "renamed and replaced"
+assert_contains "$(listed deploy/example.yaml)" "[renamed]" "renamed marker"
+assert_contains "$(listed example.txt)" "[replaced 1 renamed]" "both markers"
+assert_eq "$(diff_lines)" "replaced: README.md
+replaced: example.txt
+renamed: deploy/example.yaml
+renamed: example.txt" "record"
+assert_contains "$(git log -1 --format=%B)" "2 file(s) replaced, 2 renamed, 0 excluded" "message"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+assert_no_leak hidden-corp
+
+begin_case "Names: a value with & and a backslash is written literally, in paths and contents"
+make_source
+add_to_source "docs/odd-name.txt" "odd-name here"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}odd-name${T}a&b\\c"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat 'projects/demo/docs/a&b\c.txt')" 'a&b\c here' "literal value"
+assert_no_leak odd-name
+
+begin_case "Names: colliding rewritten paths get ~2 and ~3 in source order, before the extension"
+make_source
+add_to_source x/one-name.png "1" x/two-name.png "2" x/zed-name.png "3"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}one-name${T}example" "replace${T}two-name${T}example" \
+  "replace${T}zed-name${T}example"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/x/example.png) $(cat projects/demo/x/example~2.png) $(cat projects/demo/x/example~3.png)" \
+  "1 2 3" "names"
+assert_eq "$(diff_lines)" "renamed: x/example.png
+renamed: x/example~2.png
+renamed: x/example~3.png" "record"
+assert_no_leak one-name two-name zed-name
+
+begin_case "Names: a rewritten path equal to a copied file, a directory or ORIGIN gets the suffix"
+make_source
+add_to_source x/example.png "kept" x/one-name.png "moved" hidden-dir "file" \
+  "ORIGINhidden-word" "origin-like" .env-secret-name "env"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}one-name${T}example" "replace${T}hidden-dir${T}dir" \
+  "replace${T}hidden-word${T}" "replace${T}-secret-name${T}"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/x/example.png)" "kept" "the unchanged file keeps its name"
+assert_eq "$(cat projects/demo/x/example~2.png)" "moved" "the rewritten file is suffixed"
+assert_eq "$(cat projects/demo/dir~2)" "file" "a directory's name is taken"
+assert_eq "$(cat projects/demo/ORIGIN~2)" "origin-like" "ORIGIN is taken"
+assert_eq "$(cat projects/demo/.env)" "env" "a name with a leading dot"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+assert_no_leak one-name hidden-dir hidden-word secret-name
+
+begin_case "Names: a rewritten directory that is a copied file's name gets the suffix"
+make_source
+add_to_source x "a file" hidden-dir/z.txt "under"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-dir${T}x"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/x)" "a file" "the file keeps its name"
+assert_eq "$(cat projects/demo/x~2/z.txt)" "under" "the directory is suffixed"
+assert_eq "$(diff_lines)" "renamed: x~2/z.txt" "record"
+assert_no_leak hidden-dir
+
+begin_case "Names: a left-out entry recorded under a copied file's name gets ~2"
+make_source
+add_to_source y/example.txt "kept" y/hidden-corp.txt "only-in-the-left-out-file"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "exclude${T}y/hidden-corp.txt"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$ERR" "  y/example~2.txt  (excluded by rules.tsv line 2)" "Left out entry with the rules applied"
+assert_eq "$(diff_lines)" "excluded: y/example~2.txt" "record"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+assert_no_leak hidden-corp
+
+begin_case "Names: a rewritten path with an empty component, .. or a leading / is refused by number"
+make_source
+add_to_source a/bad-part/b.txt "1" up-dir/x.txt "2" lead-x/y.txt "3"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}bad-part${T}"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "not a valid relative path" "reason"
+write_rules "$CASE_DIR/rules.tsv" "# c" "replace${T}up-dir${T}.."
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "not a valid relative path" "reason"
+write_rules "$CASE_DIR/rules.tsv" "replace${T}lead-x${T}/abs"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "not a valid relative path" "reason"
+assert_no_leak bad-part up-dir lead-x
+
+begin_case "Names: a symlink target holding a string is rewritten; one that then leaves is left out"
+make_source
+add_to_source docs/hidden-corp.md "doc"
+ln -s docs/hidden-corp.md "$SRC/ln"
+ln -s inside-target "$SRC/up"
+git -C "$SRC" add ln up && git -C "$SRC" commit -q -m links
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "replace${T}inside-target${T}../../out"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(readlink projects/demo/ln)" "docs/example.md" "target rewritten"
+assert_eq "$(cat projects/demo/ln)" "doc" "the link still resolves"
+assert_contains "$ERR" "  up  (symlink pointing outside the project)" "left out"
+assert_eq "$(diff_lines)" "replaced: ln
+renamed: docs/example.md
+excluded: up" "record"
+assert_no_leak hidden-corp inside-target
+
+begin_case "Names: a binary file holding a string is left out, with the rules applied to its path"
+make_source
+printf 'a\000hidden-corp' > "$SRC/blob-hidden-corp.bin"
+git -C "$SRC" add blob-hidden-corp.bin && git -C "$SRC" commit -q -m bin
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example"
+run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
+assert_left_out blob-example.bin "binary, matches rules.tsv line 1"
+assert_no_leak hidden-corp
+
+begin_case "Names: a path with a newline is refused, shown with \\n"
+make_source
+printf 'x' > "$SRC/new"$'\n'"line.txt"
+git -C "$SRC" add -A && git -C "$SRC" commit -q -m newline
+SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
+make_target
+refuse_case 1 'new\nline.txt' $(private_args)
+
+# --- User Story 5: an import without rules is as before ------------------------------------------
+
+begin_case "Without --rules: the record, the message and the output are those of 005"
+make_source
+make_target
+run_import $(private_args)
+assert_eq "$CODE" 0 "exit code ($ERR)"
+imported=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd)
+assert_eq "$(cat projects/demo/ORIGIN)" "# Where this project came from. Written by tools/import/import.sh (specs/005-import-procedure).
+source: not recorded: private source
+commit: $SRC_NEW
+imported: $imported
+history: not readable here" "the whole ORIGIN"
+assert_eq "$(git log -1 --format=%B)" "Import demo from not recorded: private source at ${SRC_NEW:0:12}
+
+Files only: the tracked files of not recorded: private source
+at commit $SRC_NEW,
+copied by tools/import/import.sh (specs/005-import-procedure).
+The project's earlier history is not readable here.
+
+Source: not recorded: private source
+Source-Commit: $SRC_NEW" "the whole message"
+for text in "applying" "Left out" "Differences" "Scan findings in the unchanged" "[replaced" "renamed]"; do
+  assert_not_contains "$ERR" "$text" "new output without rules"
+done
+assert_eq "$(grep -c '^dir ' "$CASE_DIR/gitleaks.log")" 1 "one scan"
+bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
+
+begin_case "Rules: a replace string in a public source's URL is refused"
+make_source
+add_to_source x.txt "src"
+make_target
+write_rules "$CASE_DIR/rules.tsv" "replace${T}src${T}source"
+refuse_case 1 "rules.tsv line 1" --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public \
+  --reviewed --rules "$CASE_DIR/rules.tsv"
+assert_contains "$ERR" "source URL" "reason"
 
 finish

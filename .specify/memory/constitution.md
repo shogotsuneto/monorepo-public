@@ -1,13 +1,12 @@
 <!--
 Sync Impact Report
-- Version: 1.2.0 → 2.0.0 (MAJOR: principles III and IV redefined)
-- Redefined: III (a project is imported as the files of one commit, with its origin recorded, not
-  with its history); IV (the files to be copied are scanned and reviewed, not the whole history)
-- Added: I and II each name the temporary "not yet integrated" exception for a freshly imported
-  project, whose way out is its integration
+- Version: 2.0.0 → 2.1.0 (MINOR: principle IV expanded)
+- Expanded: IV (what cannot be published may also be replaced or left out in the copy by the import
+  procedure; the scan and review cover the files as published; the import record names every file
+  that differs from the source)
 - Templates: no changes needed (plan/spec/tasks templates unaffected)
 - Follow-up: README.md, AGENTS.md, tools/import/ and tools/repo/ updated in the same change
-  (specs/005-import-procedure)
+  (specs/007-import-replacement)
 -->
 # monorepo-public Constitution
 
@@ -95,8 +94,9 @@ This repository is public. Anything committed, including history, is published t
 
 - Before a project is imported, the files to be copied are scanned for secrets (gitleaks) and
   reviewed for personal data and material that may not be published. What cannot be published is
-  removed in the source first, or the project is not imported. Only the copied files are published,
-  so only they are scanned.
+  removed in the source, replaced or left out in the copy by the import procedure, or the project
+  is not imported. The scan and review cover the files as they will be published, and the import
+  record names every file that differs from the source.
 - No design may depend on any part of the repository staying private.
 - Workflows that a pull request can trigger hold no secrets and no deployment environment.
   Credentials live only in workflows that run on `main` or on release tags, behind environments
@@ -187,4 +187,4 @@ letting mistakes reach `main`.
 - The plan's Constitution Check and the pull request review confirm a change follows these
   principles. A plan that must deviate states why, and why a simpler compliant alternative was rejected.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-14
+**Version**: 2.1.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-14
