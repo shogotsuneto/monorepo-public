@@ -3,5 +3,7 @@
 # A line `projects/<name>` marks a project that is imported but not yet integrated: its own BUILD,
 # MODULE.bazel and WORKSPACE files are not loaded, and the repository's convention checks skip it,
 # until its integration pull request removes the line (specs/005-import-procedure, research.md R4).
-# //tools/repo:projects_test keeps these lines equal to the list in README.md. No other line may
-# start with `projects/`.
+# Such a project is also in README.md's list of projects not yet integrated. That list can hold
+# projects without a line here too: those Bazel loads but that still miss parts
+# (specs/009-heptapedal-bazel-build). //tools/repo:projects_test checks both. No other line may start
+# with `projects/`.

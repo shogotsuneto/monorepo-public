@@ -4,6 +4,8 @@ How to run the web UI locally and visually verify it in a browser — the loop f
 reviewing UI changes (nav, dashboard, pages) before they ship. Also what Claude
 Code uses to check its own UI work.
 
+Commands run in `projects/heptapedal/`.
+
 ## One-time setup
 
 - Docker (Desktop), with Rosetta amd64 emulation on for the TEI image (Apple

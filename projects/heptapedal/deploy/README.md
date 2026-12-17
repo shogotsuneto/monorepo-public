@@ -6,6 +6,13 @@ A production-like local environment on [Kind](https://kind.sigs.k8s.io)
 input is a config file — everything in-cluster is a set of Helm releases applied
 with [helmfile](https://helmfile.readthedocs.io).
 
+> **Not available from this repository yet.** The app's image build copies a Cargo
+> workspace from this directory, and that is now in the repository's root. Until
+> images are built here, `make images`, and so the default `make cluster-up`, fails
+> on the app. `APP=remote` still works: it uses an image published earlier by the
+> repository this project was imported from
+> ([below](#trying-the-ghcr-published-dev-artifacts-appremote--embeddingsremote)).
+
 Production packages the app as a Helm chart and deploys it with **Argo CD**;
 locally we apply the *same* charts + values with helmfile (the lightweight
 applier), so there's one chart set shared across local and prod rather than two
@@ -56,7 +63,7 @@ The embeddings image is shared with docker-compose.
   helm plugin install https://github.com/databus23/helm-diff --verify=false
   ```
 - **Supabase config in your environment** — `SUPABASE_URL` and
-  `SUPABASE_PUBLISHABLE_KEY` (the same ones the local server uses; see the root
+  `SUPABASE_PUBLISHABLE_KEY` (the same ones the local server uses; see the project's
   README and `.envrc.example`). The `app-secret` release reads them from the
   environment at apply time and never stores them in git, so `direnv allow` (or
   `source .envrc`) before `make cluster-up`; without them it fails fast.
@@ -209,19 +216,22 @@ docs/agent-oauth.md.
 
 ### Trying the GHCR-published dev artifacts (`APP=remote` / `EMBEDDINGS=remote`)
 
+The workflows named here and under "Cutting a release" ran in the repository this
+project was imported from. The links show them as imported; they do not run here.
+
 The default flow above builds everything locally. To instead smoke-test what the
 publish workflows pushed to GHCR, flip either component to `remote` — they're
 independent, so you can do one or both:
 
 - **`APP=remote`** — the app comes from the OCI chart
   `oci://ghcr.io/shogotsuneto/charts/heptapedal-app` (published by
-  [`App dev publish`](../.github/workflows/app-publish.yml)), which already pins
+  [`App dev publish`](https://github.com/shogotsuneto/monorepo-public/blob/20ff3980575db4aad8343727a9c3474898dfa65bc7c661bfa09bef8cf908bb01/projects/heptapedal/.github/workflows/app-publish.yml)), which already pins
   its matching `heptapedal-app` dev image and keeps the local-oriented defaults
   (`embeddings:80`, `app-secrets`, `cookieSecure:false`), so no value overrides
   are needed.
 - **`EMBEDDINGS=remote`** — the embeddings pod comes from the OCI chart
   `oci://ghcr.io/shogotsuneto/charts/heptapedal-embeddings` (published by
-  [`Embeddings image + chart`](../.github/workflows/embeddings-image.yml)), which
+  [`Embeddings image + chart`](https://github.com/shogotsuneto/monorepo-public/blob/20ff3980575db4aad8343727a9c3474898dfa65bc7c661bfa09bef8cf908bb01/projects/heptapedal/.github/workflows/embeddings-image.yml)), which
   likewise pins its matching `heptapedal-embeddings` image and keeps its
   local-oriented defaults — same shape as `APP=remote`.
 
@@ -269,6 +279,9 @@ or the registry with `GHCR_REGISTRY`.
 
 ### Cutting a release (immutable SemVer)
 
+> No release is made from this repository yet. This describes how the source
+> repository did it. Tags here will be `heptapedal/vX.Y.Z`.
+
 The `*-dev` artifacts above move with `main`. A **release** is an immutable
 SemVer version, cut from a git tag — the app and embeddings release on their own
 tag namespaces (independent lifecycles):
@@ -282,8 +295,8 @@ git tag embeddings-v1.0.0 && git push origin embeddings-v1.0.0
 ```
 
 The tag is the source of truth for the version
-([`App release`](../.github/workflows/app-release.yml) /
-[`Embeddings release`](../.github/workflows/embeddings-release.yml)). The tag's
+([`App release`](https://github.com/shogotsuneto/monorepo-public/blob/20ff3980575db4aad8343727a9c3474898dfa65bc7c661bfa09bef8cf908bb01/projects/heptapedal/.github/workflows/app-release.yml) /
+[`Embeddings release`](https://github.com/shogotsuneto/monorepo-public/blob/20ff3980575db4aad8343727a9c3474898dfa65bc7c661bfa09bef8cf908bb01/projects/heptapedal/.github/workflows/embeddings-release.yml)). The tag's
 `X.Y.Z` must equal the chart's committed `version:` — a mismatch fails the run,
 so the tag can never drift from the repo. The scheme ties together:
 

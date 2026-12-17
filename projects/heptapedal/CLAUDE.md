@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this project. The repository's rules are in the root `AGENTS.md`. Issue numbers here and in the code are those of the repository this project was imported from.
 
 ## Project
 
@@ -9,6 +9,20 @@ Heptapedal is a personal store of speaking-test / job-interview prep material, b
 A `story` row represents one telling, not the underlying anecdote: variants (short / long, formal / casual) are stored as separate `story` rows that can both link to the same prompts. The schema imposes no canonical "anecdote = row" identity.
 
 ## Common commands
+
+Bazel decides whether a change works; CI runs the same for the whole repository:
+
+```bash
+bazel test //projects/heptapedal/...
+bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt
+
+# The browser half is not under Bazel yet. Run this after any change to `crates/app`,
+# `crates/frontend` or their dependencies; nothing else checks it.
+rustup target add wasm32-unknown-unknown               # one-time
+cargo clippy --locked -p hepta-frontend --target wasm32-unknown-unknown -- -D warnings
+```
+
+For local runs, in `projects/heptapedal/` (cargo finds the workspace in the repository's root and writes to `target/` there):
 
 ```bash
 # Bring up Postgres (pgvector/pgvector:pg17) and the embeddings server
@@ -22,27 +36,28 @@ sqlx migrate run
 
 # CLI (the schema exerciser)
 cargo build -p hepta-cli
-./target/debug/hepta-cli --help
+../../target/debug/hepta-cli --help
 
 # Web server (Leptos full-stack; needs cargo-leptos + the wasm32 target)
 rustup target add wasm32-unknown-unknown          # one-time
 cargo install cargo-leptos --locked               # one-time
-cargo leptos watch                                 # serves http://127.0.0.1:3000
+(cd ../.. && cargo leptos watch)                   # serves http://127.0.0.1:3000
 
 # Per-crate builds (cargo-leptos drives the two web halves with the right
-# features; a plain `cargo build --workspace` will NOT, since the dual-target
-# `hepta-app` needs exactly one of `ssr` / `hydrate`).
+# features; a plain `cargo build --workspace` builds only the native one).
 cargo build -p hepta-server                         # SSR half (native)
 cargo build -p hepta-frontend --target wasm32-unknown-unknown   # hydrate half (wasm)
 ```
 
 Pre-release schema work edits migration files in place; resetting the local DB after an edit is `docker compose down -v && docker compose up -d && sqlx migrate run`.
 
+The application's container image (`docker/app/Dockerfile`) and the local Kubernetes setup that builds it (`deploy/`) do not work from this repository yet, and no release is made from here.
+
 ## Architecture
 
 ### Workspace layout: one service process, layered by crate
 
-A Cargo workspace producing three binaries (`hepta` server, `hepta-cli`, `hepta-agent-auth`). The three server-side surfaces (web SSR / api / mcp) share one process — the `hepta` binary — and the crate split follows the surface seams so each can grow (or later deploy) independently. Deployment concerns like static-asset serving are expected to move to a dedicated front (nginx pod / CDN) without changing the app:
+Members of the repository's Cargo workspace, producing three binaries (`hepta` server, `hepta-cli`, `hepta-agent-auth`). The three server-side surfaces (web SSR / api / mcp) share one process — the `hepta` binary — and the crate split follows the surface seams so each can grow (or later deploy) independently. Deployment concerns like static-asset serving are expected to move to a dedicated front (nginx pod / CDN) without changing the app:
 
 - `crates/core` (`hepta-core`) — the shared data layer: Postgres access, embeddings, prompt / story / link / search domain logic. Server-only by construction; its `sqlx` / `tokio` / `reqwest` deps don't compile to wasm.
 - `crates/app` (`hepta-app`) — the Leptos `web` surface UI. **Dual-target**: compiled to wasm for the browser (`hydrate` feature) and to native for SSR (`ssr` feature). Because the wasm build can't link server code, `hepta-core` is an `ssr`-only optional dependency, reached from `#[server]` functions under `cfg(feature = "ssr")`.
@@ -53,9 +68,9 @@ A Cargo workspace producing three binaries (`hepta` server, `hepta-cli`, `hepta-
 - `crates/smoke` (`hepta-smoke`) — **smoke tests**: black-box checks of a running deployment (`HEPTA_TEST_URL`; local, Kind, or production), all `#[ignore]`d. An HTTP client checking what the *server* promises (`/auth/*`, the cookie gate, headers, `/mcp`, OAuth discovery); depends on no other crate, reads no page markup and calls none of the UI's `/api` server fns, so a frontend rewrite leaves it alone. The name **e2e** is reserved for the browser suite that will live with the web frontend (anything needing a DOM or JavaScript: forms, the bot check, issuing a PAT, the consent page); both read the same `HEPTA_TEST_*` variables. The dividing rule is in `crates/smoke/tests/smoke.rs`.
 - `crates/jwks` (`hepta-jwks`) — a domain-free JWKS cache (refetch on unknown `kid`), the only code `hepta-server` and `agent-auth` share.
 
-cargo-leptos config lives in `[[workspace.metadata.leptos]]` in the root `Cargo.toml` (`name = "hepta"`). Shared dep versions are pinned once in `[workspace.dependencies]`.
+cargo-leptos config lives in `[[workspace.metadata.leptos]]` in the repository's root `Cargo.toml` (`name = "hepta"`), temporarily: it goes when Bazel builds the browser bundle. Every external crate's version is in `[workspace.dependencies]` there; how to change one is in the root `README.md` ("Updating a crate"). Each crate also has a `BUILD.bazel`; it takes external crates from `Cargo.toml`, while dependencies between these crates are written in both.
 
-**Styling is Tailwind CSS v4** (`tailwind-input-file = "style/input.css"`; no `style-file`). cargo-leptos auto-downloads the Tailwind standalone CLI (like dart-sass — **no Node dependency**) and runs it over `style/input.css`, bundling the output as the site css. v4 is CSS-first: there is **no `tailwind.config.js`** — dark mode, content sources, and the theme all live in `style/input.css` (`@import "tailwindcss"`, `@custom-variant dark (&:where(.dark, .dark *))` for class-based dark mode, `@source "../crates"` so Tailwind scans class names inside Leptos `view!` macros — including the class-name string literals in `crates/app/src/ui.rs`, see below). The palette is zinc neutrals + a sky accent. **Reuse of repeated utility runs is done in Rust, not via `@apply` "semantic classes"** (Tailwind's own guidance): `style/input.css` holds only `@import`, the dark variant, `@source`, and a few classless `@layer base` element defaults (`body`/`h1`/`h2`/`a`). The repeated runs live in `crates/app/src/ui.rs` as either **Leptos components** (`Page`/`Field`/`Notice`/`Button` — for a fixed element with structure / a variant / behavior; `Button` forwards caller `attr:` / `on:` onto its root `<button>`, the same forwarding `<ActionForm attr:class>` uses, so e.g. `<Button attr:r#type="submit"/>` — note `type` is a keyword, hence `r#type`) or **`pub const` class strings** (`CARD`/`INPUT`/`MUTED` — utility runs that decorate *whichever* element reads best: a card is a `<div>`/`<li>`/`<form>`/`<a>`, `MUTED` lands on `<p>`/`<span>`/`<div>`; a component would fix the element and fight that, so these stay strings applied in-markup as `class=CARD` / `class=format!("{CARD} mt-4")`). Both are still utilities-in-markup — just DRY'd in Rust — so they're scanned by `@source "../crates"` like any other class name. New pages compose from `ui`, not new `@apply` classes. **Dark mode** is class-based: an inline `THEME_JS` script in `shell()`'s `<head>` applies the persisted (or OS-preferred) scheme before first paint (no flash) and a document-level click delegate flips/persists it for any `[data-theme-toggle]` button — plain JS so it works pre-hydration and survives it. Because Tailwind runs *inside* cargo-leptos, a plain `cargo build` won't produce the css — use `cargo leptos`.
+**Styling is Tailwind CSS v4** (`tailwind-input-file` is this project's `style/input.css`; no `style-file`). cargo-leptos auto-downloads the Tailwind standalone CLI (like dart-sass — **no Node dependency**) and runs it over `style/input.css`, bundling the output as the site css. v4 is CSS-first: there is **no `tailwind.config.js`** — dark mode, content sources, and the theme all live in `style/input.css` (`@import "tailwindcss"`, `@custom-variant dark (&:where(.dark, .dark *))` for class-based dark mode, `@source "../crates"` so Tailwind scans class names inside Leptos `view!` macros — including the class-name string literals in `crates/app/src/ui.rs`, see below). The palette is zinc neutrals + a sky accent. **Reuse of repeated utility runs is done in Rust, not via `@apply` "semantic classes"** (Tailwind's own guidance): `style/input.css` holds only `@import`, the dark variant, `@source`, and a few classless `@layer base` element defaults (`body`/`h1`/`h2`/`a`). The repeated runs live in `crates/app/src/ui.rs` as either **Leptos components** (`Page`/`Field`/`Notice`/`Button` — for a fixed element with structure / a variant / behavior; `Button` forwards caller `attr:` / `on:` onto its root `<button>`, the same forwarding `<ActionForm attr:class>` uses, so e.g. `<Button attr:r#type="submit"/>` — note `type` is a keyword, hence `r#type`) or **`pub const` class strings** (`CARD`/`INPUT`/`MUTED` — utility runs that decorate *whichever* element reads best: a card is a `<div>`/`<li>`/`<form>`/`<a>`, `MUTED` lands on `<p>`/`<span>`/`<div>`; a component would fix the element and fight that, so these stay strings applied in-markup as `class=CARD` / `class=format!("{CARD} mt-4")`). Both are still utilities-in-markup — just DRY'd in Rust — so they're scanned by `@source "../crates"` like any other class name. New pages compose from `ui`, not new `@apply` classes. **Dark mode** is class-based: an inline `THEME_JS` script in `shell()`'s `<head>` applies the persisted (or OS-preferred) scheme before first paint (no flash) and a document-level click delegate flips/persists it for any `[data-theme-toggle]` button — plain JS so it works pre-hydration and survives it. Because Tailwind runs *inside* cargo-leptos, a plain `cargo build` won't produce the css — use `cargo leptos`.
 
 `hash-files = true` is on: cargo-leptos content-hashes the bundle (`hepta.<hash>.{js,wasm,css}`) and writes the per-type hashes to a `hash.txt` next to the binary. `HydrationScripts` emits the hashed js/wasm URLs automatically; the stylesheet **must** therefore use `leptos_meta::HashedStylesheet` in `shell()` (plain `Stylesheet` hardcodes `/pkg/hepta.css` and 404s under hashing). Any future asset referenced by a fixed `/pkg/<name>` path needs the same hash-aware treatment.
 

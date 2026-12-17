@@ -1,3 +1,6 @@
+# Does not build from this repository yet: it copies the project directory, and the Cargo workspace is
+# now in the repository's root (specs/009-heptapedal-bazel-build, FR-019).
+#
 # The Heptapedal app (the `hepta` server: Leptos SSR + /api + /mcp), built with
 # cargo-leptos. Multi-stage: a Rust builder compiles the native binary, the wasm
 # hydrate bundle, and the Tailwind CSS (cargo-leptos drives all three), then a

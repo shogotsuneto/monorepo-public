@@ -48,6 +48,48 @@
       dependencyDashboardApproval: true,
       groupName: "github actions",
     },
+
+    // Crates. Renovate cannot refresh cargo-bazel-lock.json, so CI fails on these pull requests until
+    // someone does (README "Updating a crate").
+    {
+      // Stable crates within their caret range: one lockfile-only pull request.
+      matchManagers: ["cargo"],
+      matchUpdateTypes: ["minor", "patch"],
+      matchCurrentVersion: "!/^=?0\\./",
+      groupName: "rust crates (non-major)",
+    },
+    {
+      // Leptos moves as a set, and cargo-leptos builds the browser bundle with the wasm-bindgen the
+      // lockfile names (pinned exactly in Cargo.toml).
+      matchManagers: ["cargo"],
+      matchPackageNames: ["leptos", "leptos_*", "server_fn", "wasm-bindgen"],
+      groupName: "leptos",
+    },
+    {
+      // The MCP SDK tracks the MCP specification, so a major here can mean clients have moved to a
+      // protocol revision heptapedal does not speak yet. On its own, so that its changelog gets read.
+      matchManagers: ["cargo"],
+      matchPackageNames: ["rmcp", "rmcp-*"],
+      groupName: "rmcp",
+      prBodyNotes: [
+        "rmcp tracks the MCP specification. Check the changelog for a new protocol revision: ChatGPT and other clients adopt one quickly, and heptapedal's `/mcp` has to keep serving both the new revision and older clients.",
+      ],
+    },
+
+    // heptapedal's images.
+    {
+      // What the project builds and publishes itself: versions move with its releases.
+      matchFileNames: ["projects/heptapedal/**"],
+      matchPackageNames: ["heptapedal/app", "heptapedal/embeddings", "ghcr.io/shogotsuneto/**"],
+      enabled: false,
+    },
+    {
+      // `pg17` already floats on patches. The next tag is a major Postgres version, which is a data
+      // migration and the production database's decision, not a bump.
+      matchFileNames: ["projects/heptapedal/**"],
+      matchPackageNames: ["pgvector/pgvector"],
+      enabled: false,
+    },
   ],
 
   commitMessagePrefix: "chore(deps):",

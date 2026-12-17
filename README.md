@@ -34,7 +34,9 @@ tools/agent/              launch and cleanup of the agent containers, and their 
 .devcontainer/            the agent container: image, firewall, managed settings, setup document
 orca.yaml                 Orca's archive hook (cleans up a removed worktree's container)
 MODULE.bazel              Bazel modules and toolchains (one version each)
-.bazelignore              directories Bazel skips: projects imported but not yet integrated
+Cargo.toml                the Cargo workspace: every Rust crate, and every external crate's version
+Cargo.lock, cargo-bazel-lock.json   its lockfiles, for Cargo and for Bazel
+.bazelignore              directories Bazel skips: projects imported whose integration has not started
 .mise.toml                developer tool versions
 .mise.agent.toml          agent tool versions (Node, gh, Claude Code, Codex), read by the agent image only
 .specify/                 Spec Kit: constitution, templates, scripts
@@ -46,8 +48,8 @@ renovate.json5            dependency update policy
 AGENTS.md                 working rules for coding agents (CLAUDE.md points here)
 ```
 
-Language-level dependency roots (`Cargo.toml`, `pnpm-workspace.yaml`, `go.mod`, ...) are added at
-the root with the first project that needs them.
+Other language-level dependency roots (`pnpm-workspace.yaml`, `go.mod`, ...) are added at the root with
+the first project that needs them.
 
 ## Setup
 
@@ -64,6 +66,23 @@ bazel test //...                   # all tests
 bazel build --config=lint //...    # clippy + rustfmt
 gitleaks git . --log-opts="--all"  # the secret scan CI runs
 ```
+
+### Updating a crate
+
+Every external crate's version is in the root `Cargo.toml`, and nowhere else. After changing a
+version there, or a crate's dependencies in its own `Cargo.toml`:
+
+```sh
+CARGO_BAZEL_REPIN=1 bazel build --nobuild //...   # refreshes Cargo.lock and cargo-bazel-lock.json
+```
+
+Commit the lockfiles with the change; CI fails on a stale one. `CARGO_BAZEL_REPIN=<crate>` also moves
+that crate to its newest allowed version.
+
+**Renovate's crate pull requests need this too.** Renovate updates `Cargo.toml` and `Cargo.lock` but
+cannot run Bazel, so CI fails until a person or an agent runs the command on the pull request's
+branch and pushes `cargo-bazel-lock.json`. Why:
+[research.md](specs/009-heptapedal-bazel-build/research.md) (R1).
 
 ## Coding agents in containers
 
@@ -350,11 +369,14 @@ The order matters, because a push publishes the files at once and for good:
 
 ### Projects not yet integrated
 
-A freshly imported project is listed here and marked by a `projects/<name>` line in `.bazelignore`,
-until its integration pull request removes both. Bazel does not load it, and the spec-reference
-check skips it. The secret scan and the `ORIGIN` check still cover it. Until then, it gets no
-changes other than fixes that keep it publishable. `//tools/repo:projects_test` keeps this list
-equal to `.bazelignore`.
+A freshly imported project is listed here and marked by a `projects/<name>` line in `.bazelignore`.
+Bazel does not load it, and the checks on file contents skip it. The secret scan and the `ORIGIN`
+check still cover it.
+
+Integration may take several pull requests. The first removes the `.bazelignore` line, so that Bazel
+loads the project, and its entry here then says what is still missing (`; missing: ...`). The last
+removes the entry. Until then, the project gets no changes other than its integration and fixes that
+keep it publishable. `//tools/repo:projects_test` checks this list against `.bazelignore`.
 
 <!-- not-yet-integrated:start -->
 - `projects/heptapedal/`: imported 2026-12-17; missing: the browser bundle (wasm and styles: not built, tested or linted by Bazel), container images, releases
@@ -390,7 +412,7 @@ readable here. Details are in [`AGENTS.md`](AGENTS.md) ("Decisions and how to fi
 | — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
 | 1 | Agent environment: isolated Dev Container per worktree, Orca integration ([specs/003-agent-environment](specs/003-agent-environment/)) | done |
 | 2 | Import procedure: files only into `projects/<name>/`, pre-import scan, `ORIGIN` record, tag prefixes ([specs/005-import-procedure](specs/005-import-procedure/)) | done |
-| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; integration next |
+| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; native crates build with Bazel ([specs/009-heptapedal-bazel-build](specs/009-heptapedal-bazel-build/)); next: browser bundle, then images and release |
 | … | Further projects, each through its own import spec | — |
 
 ## License

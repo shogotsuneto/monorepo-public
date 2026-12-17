@@ -27,4 +27,7 @@ echo "› applying migrations…"
 sqlx migrate run
 
 echo "› starting the web server on http://127.0.0.1:3000 (Ctrl-C to stop)…"
+# From the repository root, where its settings are until Bazel builds the browser bundle
+# (specs/009-heptapedal-bazel-build).
+cd ../..
 exec cargo leptos watch

@@ -151,7 +151,36 @@ tracking) that don't fit a single-user-session model. It also sidesteps the
 need to run a JWT issuer of our own — the web side delegates that to Supabase,
 and the MCP side doesn't need one.
 
+## In this repository
+
+Heptapedal is one project of a monorepo. Issue numbers in its documents and code are those of the
+repository it was imported from (`ORIGIN`).
+
+- **Checks**: Bazel builds, tests and lints the native crates. CI runs the same two commands for the
+  whole repository. The Rust toolchain and every crate come with the build.
+
+  ```bash
+  bazel test //projects/heptapedal/...
+  bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt
+  ```
+
+- **Not under Bazel yet**: the browser bundle (`crates/frontend`, the `hydrate` half of `crates/app`,
+  and the styles). `cargo leptos` builds it, as described below. After a change to those crates or
+  their dependencies, check it by hand; CI does not:
+
+  ```bash
+  cargo clippy --locked -p hepta-frontend --target wasm32-unknown-unknown -- -D warnings
+  ```
+
+- **Not available yet**: the application's container image (`docker/app/Dockerfile`) cannot be built
+  from this repository, and neither can the local Kubernetes setup that builds it
+  ([`deploy/README.md`](deploy/README.md)). No release is made from here.
+- **Versions**: crate versions, `Cargo.lock` and the cargo-leptos settings are in the repository's root.
+
 ## Local development
+
+Run the commands below in `projects/heptapedal/`, except where they change directory. Cargo finds the
+workspace in the repository's root and writes to `target/` there.
 
 ### Start Postgres and the embeddings server
 
@@ -221,7 +250,7 @@ The web surface is a Leptos full-stack app, built with
 rustup target add wasm32-unknown-unknown          # one-time
 cargo install cargo-leptos --locked               # one-time
 
-cargo leptos watch                                 # http://127.0.0.1:3000
+(cd ../.. && cargo leptos watch)                   # http://127.0.0.1:3000
 ```
 
 For a one-command preview (stack + migrations + server) and how to browser-check
@@ -250,7 +279,7 @@ test user:
    [below](#enabling-email-first-sign-up--password-reset)) — or create one under
    Authentication → Users → *Add user*, which lets you set a password and mark the
    email confirmed immediately (handy for a first login without email setup).
-3. `cargo leptos watch`, open `/`, and sign in. On success you land on the home
+3. Start the server as above, open `/`, and sign in. On success you land on the home
    page; a `users` row is provisioned with `id` equal to the Supabase user's
    UUID. From there, `/browse` lists all your stories & prompts, `/search` runs
    a similarity search over them (needs the TEI server up, since it embeds the
@@ -283,10 +312,9 @@ which confirms the SSR → hydrate pipeline end to end. `/api` hosts the Leptos
 `#[server]` functions; the `/mcp` surface is live (see below); a standalone
 public REST API is not built yet.
 
-> A plain `cargo build --workspace` will *not* build the web crates correctly:
-> `hepta-app` is dual-target and needs exactly one of its `ssr` / `hydrate`
-> features, which `cargo-leptos` selects per half. Use `cargo leptos`, or build
-> individual crates (`cargo build -p hepta-server`, `cargo build -p hepta-cli`).
+> A plain `cargo build --workspace` builds only the server half: `hepta-app` is
+> dual-target, `hepta-frontend` is empty outside wasm, and neither the browser
+> bundle nor the styles are made. Use `cargo leptos` to run the web UI.
 
 The server logs via [`tracing`] (to the `cargo leptos watch` terminal): a
 startup line, per-request access logs across every surface (method, path,
@@ -307,7 +335,7 @@ between them (`link_prompt_story`, `unlink_prompt_story`,
 supports HTTP transport can use it; the steps below are for
 [Claude Code](https://claude.com/claude-code).
 
-Prerequisites: the web server is running (`cargo leptos watch`) and the
+Prerequisites: the web server is running (see above) and the
 embeddings server is up (`docker compose up -d`) — writes and `search` both
 embed.
 
@@ -346,7 +374,7 @@ embed.
    }
    ```
 
-   Launch `claude` from the repo root (so `direnv` has loaded `HEPTA_PAT`),
+   Launch `claude` from `projects/heptapedal/` (so `direnv` has loaded `HEPTA_PAT`),
    approve the `heptapedal` server when prompted, and confirm it's connected with
    the `/mcp` command. Then try: *"add a story about a time I handled a missed
    deadline"*, followed later by *"search my stories about deadlines"*.
@@ -379,7 +407,7 @@ HEPTA_TEST_EMAIL="$HEPTA_DEV_EMAIL" HEPTA_TEST_PASSWORD="$HEPTA_DEV_PASSWORD" \
 HEPTA_TEST_URL=https://heptapedal.com cargo test -p hepta-smoke -- --ignored public_
 ```
 
-The tests are `#[ignore]`d, so a plain `cargo test` never runs them. Groups by
+The tests are `#[ignore]`d, so neither `bazel test` nor a plain `cargo test` runs them. Groups by
 name: `public_` (no credentials), `mcp_` (needs a PAT; `mcp_story_round_trip`
 adds one story and deletes it), `login_` (needs an account, and bot protection
 off on the target).
@@ -396,37 +424,37 @@ the same `HEPTA_TEST_*` variables. The rule is at the top of
 ```bash
 export HEPTA_USER_ID=$(uuidgen | tr A-Z a-z)   # add to .envrc to persist
 cargo build -p hepta-cli
-./target/debug/hepta-cli init
+../../target/debug/hepta-cli init
 
 # Capture a question you might be asked (no answer yet)
-./target/debug/hepta-cli prompt add "Tell me about a time you failed" \
+../../target/debug/hepta-cli prompt add "Tell me about a time you failed" \
     --tag interview --tag behavioral
 
 # Bank a story
-SID=$(./target/debug/hepta-cli story add \
+SID=$(../../target/debug/hepta-cli story add \
     "When I led a 5-engineer payment-service team, we missed a deadline because..." \
     --tag leadership --tag failure | awk '{print $3}')
 
 # Link them
-PID=$(./target/debug/hepta-cli prompt list --limit 1 | awk '{print $1}')
-./target/debug/hepta-cli link "$PID" "$SID" --notes "Use the deadline-miss angle"
+PID=$(../../target/debug/hepta-cli prompt list --limit 1 | awk '{print $1}')
+../../target/debug/hepta-cli link "$PID" "$SID" --notes "Use the deadline-miss angle"
 
 # Search across both kinds — returns prompts AND stories
-./target/debug/hepta-cli search "failure and recovery"
+../../target/debug/hepta-cli search "failure and recovery"
 
 # JSON shape (the same envelope the future MCP `search` tool will return)
-./target/debug/hepta-cli search "failure and recovery" --json
+../../target/debug/hepta-cli search "failure and recovery" --json
 
 # Drill down from a search hit to the linked counterparts.
 # Given a prompt id returned from search, list the stories prepared for it:
-./target/debug/hepta-cli prompt links "$PID"
+../../target/debug/hepta-cli prompt links "$PID"
 # story 614b046a-d188-4a5e-b7b7-a6e448dc3686  // Use the deadline-miss angle
 
 # And read the full story text:
-./target/debug/hepta-cli story get "$SID"
+../../target/debug/hepta-cli story get "$SID"
 
 # Same path in reverse — given a story, see which prompts it answers:
-./target/debug/hepta-cli story links "$SID"
+../../target/debug/hepta-cli story links "$SID"
 ```
 
 The drill-down chain (`search` → `prompt links <id>` → `story get <id>`, or symmetrically
