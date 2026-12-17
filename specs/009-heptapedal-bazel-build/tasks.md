@@ -188,7 +188,7 @@ the root's Rust version (FR-009).
 
 ## Phase 9: Polish
 
-- [ ] T038 Run `bazel test //...`, `bazel build --config=lint //...` and `gitleaks git .` over the branch
+- [X] T038 Run `bazel test //...`, `bazel build --config=lint //...` and `gitleaks git .` over the branch
   (SC-005). Check that `git status` is clean after the build, so no lockfile is stale
 - [ ] T039 Compare this file with the implementation, update the pull request's description (what changed,
   version differences from T011, verified, not verified: Postgres over TLS, macOS), check
