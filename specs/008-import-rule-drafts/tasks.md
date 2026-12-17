@@ -193,10 +193,10 @@ Repeatable `--rules` and its messages are in Phase 2.
   person; the import's final run is the person's (FR-009)
 - [X] T018 Run `bazel test //tools/import/...` (the portability test included) and fix any bash 4 or
   GNU-only construct the changes introduced
-- [ ] T019 Write the manual block in `quickstart.md` "Manual, with the real gitleaks" (the scenario
+- [X] T019 Write the manual block in `quickstart.md` "Manual, with the real gitleaks" (the scenario
   described there, ok/FAIL per check, `KEEP=1` keeps the temporary directory) and run it as written
   in the agent container with the pinned gitleaks; fix until `All checks passed.`
-- [ ] T020 Run `bazel test //...` and `bazel build --config=lint //...`; confirm tasks.md matches what
+- [X] T020 Run `bazel test //...` and `bazel build --config=lint //...`; confirm tasks.md matches what
   was implemented
 - [ ] T021 Manual checks on the host by the maintainer: the T019 block, and the deny-rule check
   (quickstart.md "Manual: the deny rule"); record the results in the pull request
