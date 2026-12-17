@@ -4,14 +4,16 @@
 #
 #   tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
 #                          --visibility public|private [--history reachable|not-reachable]
-#                          [--reviewed] [--rules <rule-file>]
+#                          [--reviewed] [--rules <rule-file>]... [--draft-rules <dir>]
 #
 # Runs on the host, from the root of a checkout, after the import spec was approved. It never
 # pushes. Contract: specs/005-import-procedure/contracts/import-cli.md. Why it works this way:
 # specs/005-import-procedure/research.md. The rule file (replace strings, exclude entries), the
 # exclusions that replaced 005's refusals and the record of differences:
-# specs/007-import-replacement/contracts/import-cli.md and research.md. Compatible with macOS
-# bash 3.2 and BSD tools; perl is needed only for replace rules.
+# specs/007-import-replacement/contracts/import-cli.md and research.md. Several rule files, rule
+# names "<file> line N" and the draft mode (--draft-rules, which writes rule files instead of
+# importing): specs/008-import-rule-drafts/contracts/import-cli.md and research.md. Compatible
+# with macOS bash 3.2 and BSD tools; perl is needed only for replace rules and the draft mode.
 set -euo pipefail
 
 PROG=import
@@ -23,7 +25,7 @@ usage() {
 usage: tools/import/import.sh --source <path-or-url> --commit <rev> --name <name>
                               --visibility public|private
                               [--history reachable|not-reachable] [--reviewed]
-                              [--rules <rule-file>]
+                              [--rules <rule-file>]... [--draft-rules <dir>]
 EOF
   [ -z "${1:-}" ] || echo "$PROG: $1" >&2
   exit 2
@@ -44,8 +46,10 @@ visibility=""
 history=""
 reviewed=0
 name_given=0
-rules_file=""
 rules_given=0
+rules_n=0
+draft_dir=""
+draft_given=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --source) [ $# -ge 2 ] || usage "--source needs a value"; source_loc=$2; shift 2 ;;
@@ -54,7 +58,14 @@ while [ $# -gt 0 ]; do
     --visibility) [ $# -ge 2 ] || usage "--visibility needs a value"; visibility=$2; shift 2 ;;
     --history) [ $# -ge 2 ] || usage "--history needs a value"; history=$2; shift 2 ;;
     --reviewed) reviewed=1; shift ;;
-    --rules) [ $# -ge 2 ] || usage "--rules needs a value"; rules_file=$2; rules_given=1; shift 2 ;;
+    --rules)
+      [ $# -ge 2 ] && [ -n "$2" ] || usage "--rules needs a value"
+      rules_files[$rules_n]=$2
+      rules_n=$((rules_n + 1))
+      rules_given=1
+      shift 2
+      ;;
+    --draft-rules) [ $# -ge 2 ] && [ -n "$2" ] || usage "--draft-rules needs a value"; draft_dir=$2; draft_given=1; shift 2 ;;
     -h | --help) usage ;;
     *) usage "unknown argument: $1" ;;
   esac
@@ -77,6 +88,8 @@ case "$history" in
 esac
 [ "$visibility:$history" != "private:reachable" ] \
   || usage "a private source cannot be reachable to readers here: use --history not-reachable"
+# The draft mode only writes drafts: there is no confirmation to skip
+[ "$draft_given:$reviewed" != 1:1 ] || usage "--draft-rules and --reviewed cannot be used together"
 
 # A URL has a scheme (https://, ssh://, file://) or is scp-like (host:path, no slash before the
 # colon). Anything else is a bare path.
@@ -113,24 +126,35 @@ if [ "$visibility" = public ] && ! is_url "$source_loc"; then
   die "a public source must be given as the URL readers should open (https://, ssh://, file:// or host:path), not a bare path"
 fi
 
-# The rule file (specs/007-import-replacement/contracts/import-cli.md, research.md R1): a regular
-# file outside the work tree, so that what it hides cannot be committed by accident. Its lines are
-# named by number only, never by content. Replace rules go to rep_*, exclude rules to exc_*, each
-# with the line that holds it (the rule's number in every message).
+# The rule files (specs/007-import-replacement/contracts/import-cli.md, research.md R1): regular
+# files outside the work tree, so that what they hide cannot be committed by accident. Several may
+# be given, applied in the order given (specs/008-import-rule-drafts research.md R7). A rule is named
+# "<file name> line <N>" in every message, never by content; two files with the same name are
+# refused, so that the name is unambiguous. Replace rules go to rep_*, exclude rules to exc_*, each
+# with its name in rep_line / exc_line.
 rep_n=0
 exc_n=0
-if [ "$rules_given" = 1 ]; then
-  [ -n "$rules_file" ] || usage "--rules needs a value"
-  [ ! -L "$rules_file" ] || die "the rule file is a symlink; give the file itself"
-  [ -f "$rules_file" ] || die "the rule file does not exist or is not a regular file"
-  rules_dir=$(cd "$(dirname "$rules_file")" && pwd -P) || die "cannot read the rule file's directory"
-  top_real=$(cd "$top" && pwd -P)
+top_real=$(cd "$top" && pwd -P)
+rule_names=" "
+f=0
+while [ "$f" -lt "$rules_n" ]; do
+  rules_file=${rules_files[$f]}
+  f=$((f + 1))
+  rname=$(basename "$rules_file")
+  [ ! -L "$rules_file" ] || die "the rule file $rname is a symlink; give the file itself"
+  [ -f "$rules_file" ] || die "the rule file $rname does not exist or is not a regular file"
+  case "$rule_names" in
+    *" $rname/ "*) die "two rule files are named $rname: rules are named by file name, so give files with different names" ;;
+  esac
+  rule_names="$rule_names$rname/ "
+  rules_dir=$(cd "$(dirname "$rules_file")" && pwd -P) || die "cannot read the directory of the rule file $rname"
   case "$rules_dir/" in
-    "$top_real/"*) die "the rule file is inside the checkout ($top); keep it outside, where it cannot be committed" ;;
+    "$top_real/"*) die "the rule file $rname is inside the checkout ($top); keep it outside, where it cannot be committed" ;;
   esac
   lineno=0
   while IFS= read -r line || [ -n "$line" ]; do
     lineno=$((lineno + 1))
+    at="$rname line $lineno"
     case "$line" in
       '' | '#'*) continue ;;
     esac
@@ -138,41 +162,41 @@ if [ "$rules_given" = 1 ]; then
     case "$stripped" in '' | '#'*) continue ;; esac
     kind=${line%%"$tab"*}
     rest=${line#*"$tab"}
-    [ "$kind" != "$line" ] || die "rule file line $lineno: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'"
+    [ "$kind" != "$line" ] || die "$at: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'"
     case "$kind" in
       replace)
-        case "$rest" in *"$tab"*) ;; *) die "rule file line $lineno: a replace rule has three fields: replace<TAB>string<TAB>value" ;; esac
+        case "$rest" in *"$tab"*) ;; *) die "$at: a replace rule has three fields: replace<TAB>string<TAB>value" ;; esac
         str=${rest%%"$tab"*}
         val=${rest#*"$tab"}
-        case "$val" in *"$tab"*) die "rule file line $lineno: a replace rule has three fields: replace<TAB>string<TAB>value" ;; esac
+        case "$val" in *"$tab"*) die "$at: a replace rule has three fields: replace<TAB>string<TAB>value" ;; esac
         [ "$(printf '%s' "$str" | wc -c | tr -d ' ')" -ge 3 ] \
-          || die "rule $lineno: the string must be at least 3 bytes long"
-        case "$val" in *"$str"*) die "rule $lineno: the value contains the string it replaces" ;; esac
-        rep_line[$rep_n]=$lineno
+          || die "$at: the string must be at least 3 bytes long"
+        case "$val" in *"$str"*) die "$at: the value contains the string it replaces" ;; esac
+        rep_line[$rep_n]=$at
         rep_str[$rep_n]=$str
         rep_val[$rep_n]=$val
         rep_hits[$rep_n]=0
         rep_n=$((rep_n + 1))
         ;;
       exclude)
-        case "$rest" in '' | *"$tab"*) die "rule file line $lineno: an exclude rule has two fields: exclude<TAB>path" ;; esac
-        exc_line[$exc_n]=$lineno
+        case "$rest" in '' | *"$tab"*) die "$at: an exclude rule has two fields: exclude<TAB>path" ;; esac
+        exc_line[$exc_n]=$at
         exc_path[$exc_n]=$rest
         exc_hit[$exc_n]=0
         exc_n=$((exc_n + 1))
         ;;
-      *) die "rule file line $lineno: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'" ;;
+      *) die "$at: expected 'replace<TAB>string<TAB>value' or 'exclude<TAB>path'" ;;
     esac
   done < "$rules_file"
-  # A public source is recorded by its URL: a string hidden in the copy must not be in it
-  i=0
-  while [ "$visibility" = public ] && [ "$i" -lt "$rep_n" ]; do
-    case "$source_loc" in
-      *"${rep_str[$i]}"*) die "rule ${rep_line[$i]}: its string is in the source URL, which the record and the commit message name" ;;
-    esac
-    i=$((i + 1))
-  done
-fi
+done
+# A public source is recorded by its URL: a string hidden in the copy must not be in it
+i=0
+while [ "$visibility" = public ] && [ "$i" -lt "$rep_n" ]; do
+  case "$source_loc" in
+    *"${rep_str[$i]}"*) die "${rep_line[$i]}: its string is in the source URL, which the record and the commit message name" ;;
+  esac
+  i=$((i + 1))
+done
 
 # --- Step 2: tools -------------------------------------------------------------------------------
 
@@ -263,7 +287,7 @@ if [ "$rules_given" = 1 ]; then
   i=0
   while [ "$i" -lt "$rep_n" ]; do
     case "$name" in
-      *"${rep_str[$i]}"*) echo "warning: rule ${rep_line[$i]} matches the project name, which appears throughout the copy and the record" >&2 ;;
+      *"${rep_str[$i]}"*) echo "warning: ${rep_line[$i]} matches the project name, which appears throughout the copy and the record" >&2 ;;
     esac
     i=$((i + 1))
   done
@@ -331,7 +355,7 @@ while IFS= read -r -d '' entry; do
       die "a path in commit $commit contains a newline, which the record cannot hold: ${shown%.}"
       ;;
   esac
-  [ -z "$rw_bad" ] || die "rule $rw_bad: a rewritten path is not a valid relative path (empty, '.' or '..' component, or leading '/')"
+  [ -z "$rw_bad" ] || die "$rw_bad: a rewritten path is not a valid relative path (empty, '.' or '..' component, or leading '/')"
   new=$rw
   e_rep[$n_e]=0
   why=""
@@ -339,7 +363,7 @@ while IFS= read -r -d '' entry; do
   j=0
   while [ "$j" -lt "$exc_n" ]; do
     if [ "${exc_path[$j]}" = "$path" ]; then
-      why="exclude rule ${exc_line[$j]}"
+      why="excluded by ${exc_line[$j]}"
       exc_hit[$j]=1
       break
     fi
@@ -390,11 +414,11 @@ while [ "$j" -lt "$exc_n" ]; do
     i=0
     while [ "$i" -lt "$n_e" ]; do
       case "${e_src[$i]}" in
-        "${exc_path[$j]}/"*) die "rule ${exc_line[$j]}: the exclude path is a directory of commit $commit; name the entries in it" ;;
+        "${exc_path[$j]}/"*) die "${exc_line[$j]}: the exclude path is a directory of commit $commit; name the entries in it" ;;
       esac
       i=$((i + 1))
     done
-    die "rule ${exc_line[$j]}: the exclude path is not an entry of commit $commit"
+    die "${exc_line[$j]}: the exclude path is not an entry of commit $commit"
   fi
   j=$((j + 1))
 done
@@ -471,14 +495,14 @@ PERL
     id=${rec#*$'\t'}
     case "$kind" in
       C) e_rep[$id]=$num ;;
-      R) remains="$remains  rule ${rep_line[$((num - 1))]}: in the content of ${e_new[$id]}"$'\n' ;;
-      B) e_why[$id]="binary, matches rule ${rep_line[$((num - 1))]}" ;;
+      R) remains="$remains  ${rep_line[$((num - 1))]}: in the content of ${e_new[$id]}"$'\n' ;;
+      B) e_why[$id]="binary, matches ${rep_line[$((num - 1))]}" ;;
       H) rep_hits[$((num - 1))]=$((rep_hits[$((num - 1))] + id)) ;;
     esac
   done < "$tmp/replaced.out"
   i=0
   while [ "$i" -lt "$rep_n" ]; do
-    [ "${rep_hits[$i]}" -gt 0 ] || die "rule ${rep_line[$i]} matches nothing in commit $commit"
+    [ "${rep_hits[$i]}" -gt 0 ] || die "${rep_line[$i]} matches nothing in commit $commit"
     i=$((i + 1))
   done
 fi
@@ -567,11 +591,11 @@ while [ "$i" -lt "$n_e" ]; do
   k=0
   while [ "$k" -lt "$rep_n" ]; do
     case "${e_name[$i]}" in
-      *"${rep_str[$k]}"*) remains="$remains  rule ${rep_line[$k]}: in a path"$'\n' ;;
+      *"${rep_str[$k]}"*) remains="$remains  ${rep_line[$k]}: in a path"$'\n' ;;
     esac
     if [ -z "${e_why[$i]}" ]; then
       case "${e_tgt[$i]}" in
-        *"${rep_str[$k]}"*) remains="$remains  rule ${rep_line[$k]}: in the target of the symlink ${e_name[$i]}"$'\n' ;;
+        *"${rep_str[$k]}"*) remains="$remains  ${rep_line[$k]}: in the target of the symlink ${e_name[$i]}"$'\n' ;;
       esac
     fi
     k=$((k + 1))

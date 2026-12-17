@@ -545,15 +545,15 @@ begin_case "Rules: a line with a wrong keyword or field count is refused by line
 make_source
 make_target
 write_rules "$CASE_DIR/rules.tsv" "# fine" "substitute${T}hidden-text${T}x"
-refuse_case 1 "line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_not_contains "$ERR" "hidden-text" "the line's content printed"
 write_rules "$CASE_DIR/rules.tsv" "" "# fine" "replace${T}only-two-fields"
-refuse_case 1 "line 3" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 3" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_not_contains "$ERR" "only-two-fields" "the line's content printed"
 write_rules "$CASE_DIR/rules.tsv" "exclude${T}a.txt${T}extra-field"
-refuse_case 1 "line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
 write_rules "$CASE_DIR/rules.tsv" "exclude${T}"
-refuse_case 1 "line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
 
 begin_case "Rules: comments and empty lines are ignored; a file without rules changes nothing"
 make_source
@@ -570,6 +570,55 @@ make_target
 write_rules "$CASE_DIR/rules.tsv" "replace${T}new${T}NEW"
 noperl=$(path_without_perl)
 PATH="$noperl" refuse_case 1 "perl" $(private_args) --rules "$CASE_DIR/rules.tsv"
+
+# --- specs/008-import-rule-drafts: several rule files, rules named "<file> line N" --------------
+
+begin_case "Several rule files: applied in the order given, a later file acting on an earlier result"
+make_source
+add_to_source order.txt "alpha-one" other.txt "delta-four"
+make_target
+write_rules "$CASE_DIR/first/secrets.tsv" "replace${T}alpha-one${T}beta-two"
+write_rules "$CASE_DIR/second/rules.tsv" "# c" "replace${T}beta-two${T}gamma-3" "replace${T}delta-four${T}epsilon-5"
+run_import $(private_args) --rules "$CASE_DIR/first/secrets.tsv" --rules "$CASE_DIR/second/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(cat projects/demo/order.txt)" "gamma-3" "order across files"
+assert_eq "$(cat projects/demo/other.txt)" "epsilon-5" "second file applied"
+assert_contains "$ERR" "import: applying 3 rule(s)" "rules announced"
+assert_no_leak alpha-one beta-two delta-four
+
+begin_case "Several rule files: a rule or a line in the second file is named by its file name"
+make_source
+add_to_source x.txt "present-text"
+make_target
+write_rules "$CASE_DIR/a/secrets.tsv" "replace${T}present-text${T}p-text"
+write_rules "$CASE_DIR/b/rules.tsv" "# c" "replace${T}absent-text${T}a-text"
+refuse_case 1 "rules.tsv line 2 matches nothing" $(private_args) \
+  --rules "$CASE_DIR/a/secrets.tsv" --rules "$CASE_DIR/b/rules.tsv"
+write_rules "$CASE_DIR/b/rules.tsv" "# c" "" "substitute${T}hidden-text${T}x"
+refuse_case 1 "rules.tsv line 3: expected" $(private_args) \
+  --rules "$CASE_DIR/a/secrets.tsv" --rules "$CASE_DIR/b/rules.tsv"
+assert_no_leak present-text absent-text hidden-text
+
+begin_case "Several rule files: the same file twice, or two files with the same name, are refused"
+make_source
+add_to_source x.txt "present-text"
+make_target
+write_rules "$CASE_DIR/a/rules.tsv" "replace${T}present-text${T}p-text"
+write_rules "$CASE_DIR/b/rules.tsv" "exclude${T}a.txt"
+refuse_case 1 "two rule files are named rules.tsv" $(private_args) \
+  --rules "$CASE_DIR/a/rules.tsv" --rules "$CASE_DIR/a/rules.tsv"
+refuse_case 1 "two rule files are named rules.tsv" $(private_args) \
+  --rules "$CASE_DIR/a/rules.tsv" --rules "$CASE_DIR/b/rules.tsv"
+assert_no_leak present-text
+
+begin_case "Several rule files: a string a later file reintroduces is refused"
+make_source
+add_to_source re.txt "foo-bar baz"
+make_target
+write_rules "$CASE_DIR/a/one.tsv" "replace${T}foo-bar${T}baz-qux"
+write_rules "$CASE_DIR/b/two.tsv" "replace${T}baz${T}foo-bar"
+refuse_case 1 "one.tsv line 1" $(private_args) --rules "$CASE_DIR/a/one.tsv" --rules "$CASE_DIR/b/two.tsv"
+assert_no_leak foo-bar
 
 # --- User Story 1: replace a review concern in the copy -----------------------------------------
 
@@ -626,7 +675,7 @@ make_target
 write_rules "$CASE_DIR/rules.tsv" "replace${T}demo${T}sample"
 run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_eq "$CODE" 0 "exit code ($ERR)"
-assert_contains "$ERR" "warning: rule 1 matches the project name" "warning"
+assert_contains "$ERR" "warning: rules.tsv line 1 matches the project name" "warning"
 assert_eq "$(cat projects/demo/notes.txt)" "the sample project" "replaced"
 
 begin_case "Replace: rules apply in file order"
@@ -644,16 +693,16 @@ make_source
 add_to_source x.txt "present-text"
 make_target
 write_rules "$CASE_DIR/rules.tsv" "replace${T}present-text${T}p" "replace${T}absent-text${T}a"
-refuse_case 1 "rule 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_no_leak present-text absent-text
 
 begin_case "Replace: a string shorter than 3 bytes, or a value containing its string, is refused"
 make_source
 make_target
 write_rules "$CASE_DIR/rules.tsv" "replace${T}ne${T}x"
-refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
 write_rules "$CASE_DIR/rules.tsv" "# c" "replace${T}new${T}renew"
-refuse_case 1 "rule 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_not_contains "$ERR" "renew" "the value printed"
 
 begin_case "Replace: a string reintroduced by a later rule is refused"
@@ -661,7 +710,7 @@ make_source
 add_to_source re.txt "foo-bar baz"
 make_target
 write_rules "$CASE_DIR/rules.tsv" "replace${T}foo-bar${T}baz-qux" "replace${T}baz${T}foo-bar"
-refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_no_leak foo-bar
 
 begin_case "Replace: a private source's location replaced in a README is not marked names-source"
@@ -746,7 +795,7 @@ add_to_source assets/team-photo.jpg "a face"
 make_target
 write_rules "$CASE_DIR/rules.tsv" "# people" "exclude${T}assets/team-photo.jpg"
 run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
-assert_left_out assets/team-photo.jpg "exclude rule 2"
+assert_left_out assets/team-photo.jpg "excluded by rules.tsv line 2"
 assert_contains "$(git log -1 --format=%B)" "0 file(s) replaced, 0 renamed, 1 excluded, listed in ORIGIN." "message"
 assert_contains "$ERR" "Differences from the source commit: 0 replaced, 0 renamed, 1 excluded; listed in ORIGIN." "summary"
 
@@ -756,17 +805,17 @@ add_submodule vendored
 make_target
 write_rules "$CASE_DIR/rules.tsv" "exclude${T}link" "exclude${T}vendored"
 run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
-assert_left_out link "exclude rule 1"
-assert_left_out vendored "exclude rule 2"
+assert_left_out link "excluded by rules.tsv line 1"
+assert_left_out vendored "excluded by rules.tsv line 2"
 
 begin_case "Exclude: a path that is not in the commit, or is a directory, is refused by number"
 make_source
 make_target
 write_rules "$CASE_DIR/rules.tsv" "exclude${T}a.txt" "exclude${T}no/such-file"
-refuse_case 1 "rule 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_not_contains "$ERR" "such-file" "the path printed"
 write_rules "$CASE_DIR/rules.tsv" "exclude${T}dir/nested"
-refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_contains "$ERR" "directory" "reason"
 
 begin_case "Exclude: leaving out every file is refused"
@@ -785,7 +834,7 @@ add_to_source secrets/token.txt "FAKE-SECRET-abc"
 make_target
 write_rules "$CASE_DIR/rules.tsv" "exclude${T}secrets/token.txt"
 run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
-assert_left_out secrets/token.txt "exclude rule 1"
+assert_left_out secrets/token.txt "excluded by rules.tsv line 1"
 assert_contains "$ERR" "Scan findings in the unchanged copy, removed by the rules:
   secrets/token.txt:1 fake-rule" "pre-scan listing"
 assert_no_leak FAKE-SECRET
@@ -877,11 +926,11 @@ make_target
 # A string only in a left-out file matches nothing in the copy
 write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "exclude${T}y/hidden-corp.txt" \
   "replace${T}only-in-the-left-out-file${T}gone"
-refuse_case 1 "rule 3 matches nothing" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 3 matches nothing" $(private_args) --rules "$CASE_DIR/rules.tsv"
 write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "exclude${T}y/hidden-corp.txt"
 run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_eq "$CODE" 0 "exit code ($ERR)"
-assert_contains "$ERR" "  y/example~2.txt  (exclude rule 2)" "Left out entry with the rules applied"
+assert_contains "$ERR" "  y/example~2.txt  (excluded by rules.tsv line 2)" "Left out entry with the rules applied"
 assert_eq "$(diff_lines)" "excluded: y/example~2.txt" "record"
 bash "$CHECK_PROJECTS_SH" "$TARGET" > "$CASE_DIR/check" 2>&1 || fail "check_projects fails: $(cat "$CASE_DIR/check")"
 assert_no_leak hidden-corp
@@ -891,13 +940,13 @@ make_source
 add_to_source a/bad-part/b.txt "1" up-dir/x.txt "2" lead-x/y.txt "3"
 make_target
 write_rules "$CASE_DIR/rules.tsv" "replace${T}bad-part${T}"
-refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_contains "$ERR" "not a valid relative path" "reason"
 write_rules "$CASE_DIR/rules.tsv" "# c" "replace${T}up-dir${T}.."
-refuse_case 1 "rule 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 2" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_contains "$ERR" "not a valid relative path" "reason"
 write_rules "$CASE_DIR/rules.tsv" "replace${T}lead-x${T}/abs"
-refuse_case 1 "rule 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
+refuse_case 1 "rules.tsv line 1" $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_contains "$ERR" "not a valid relative path" "reason"
 assert_no_leak bad-part up-dir lead-x
 
@@ -928,7 +977,7 @@ SRC_NEW=$(git -C "$SRC" rev-parse HEAD)
 make_target
 write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example"
 run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
-assert_left_out blob-example.bin "binary, matches rule 1"
+assert_left_out blob-example.bin "binary, matches rules.tsv line 1"
 assert_no_leak hidden-corp
 
 begin_case "Names: a path with a newline is refused, shown with \\n"
@@ -972,7 +1021,7 @@ make_source
 add_to_source x.txt "src"
 make_target
 write_rules "$CASE_DIR/rules.tsv" "replace${T}src${T}source"
-refuse_case 1 "rule 1" --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public \
+refuse_case 1 "rules.tsv line 1" --source "file://$SRC" --commit "$SRC_NEW" --name demo --visibility public \
   --reviewed --rules "$CASE_DIR/rules.tsv"
 assert_contains "$ERR" "source URL" "reason"
 

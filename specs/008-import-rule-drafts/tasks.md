@@ -26,14 +26,14 @@ check and the deny-rule check are manual ([quickstart.md](quickstart.md)).
 
 **Purpose**: Pointers, the test target and the test helpers the stories build on.
 
-- [ ] T001 [P] Update the header comments of `tools/import/import.sh` and `tools/import/BUILD.bazel`
+- [X] T001 [P] Update the header comments of `tools/import/import.sh` and `tools/import/BUILD.bazel`
   to name specs/008-import-rule-drafts for the draft mode and several rule files, beside 005 and 007
   (FR-010)
-- [ ] T002 [P] In `tools/import/tests/lib.sh`: the fake gitleaks reports the matched token as
+- [X] T002 [P] In `tools/import/tests/lib.sh`: the fake gitleaks reports the matched token as
   `Secret` unless `--redact` is given (research R12); `run_import` keeps passing extra arguments
   (several `--rules`, `--draft-rules`); add `draft_dir` (a fresh directory outside the target) and
   `assert_mode FILE 600`. Existing `import_test` cases still pass
-- [ ] T003 Add `tools/import/tests/draft_test.sh` (sourcing `lib.sh`, no cases yet) and the
+- [X] T003 Add `tools/import/tests/draft_test.sh` (sourcing `lib.sh`, no cases yet) and the
   `draft_test` `sh_test` target in `tools/import/BUILD.bazel`, same data as `import_test`; add the
   new file to the portability test's sources (glob already covers `tests/*.sh`: check)
 
@@ -47,7 +47,7 @@ check and the deny-rule check are manual ([quickstart.md](quickstart.md)).
 
 ### Tests first
 
-- [ ] T004 In `tools/import/tests/import_test.sh`: change every expectation naming `rule N` or
+- [X] T004 In `tools/import/tests/import_test.sh`: change every expectation naming `rule N` or
   `rule file line N` to `<base name> line N` (SC-005, FR-011); add cases: two rule files whose rules
   both match apply in the order given (a rule in the second file acting on the first file's result);
   a rule in the second file matching nothing is refused naming the second file's base name and line;
@@ -59,7 +59,7 @@ check and the deny-rule check are manual ([quickstart.md](quickstart.md)).
 
 ### Implementation
 
-- [ ] T005 In `tools/import/import.sh`: make `--rules` repeatable (usage text updated); check each
+- [X] T005 In `tools/import/import.sh`: make `--rules` repeatable (usage text updated); check each
   file as in 007; refuse two files with the same base name; read the rules of all files into the
   temporary rule directory in file order, keeping `<base name> line N` as each rule's name, and use
   that name in every message (research R7). T004 passes
