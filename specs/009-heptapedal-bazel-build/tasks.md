@@ -129,7 +129,7 @@ the root's Rust version (FR-009).
 - [X] T026 [US4] Make `projects/heptapedal/scripts/preview.sh` run its project steps in the project and
   `cargo leptos watch` from the root (R7)
 - [X] T027 [US4] Run quickstart.md step 5: the browser half passes clippy for wasm
-- [ ] T028 [US4] [maintainer] Paste the quickstart.md block "On the host, once" and report the output and
+- [X] T028 [US4] [maintainer] Paste the quickstart.md block "On the host, once" and report the output and
   what the page looked like (SC-007, FR-019a). Needs T026 and T030 pushed
 
 ---
@@ -190,7 +190,7 @@ the root's Rust version (FR-009).
 
 - [X] T038 Run `bazel test //...`, `bazel build --config=lint //...` and `gitleaks git .` over the branch
   (SC-005). Check that `git status` is clean after the build, so no lockfile is stale
-- [ ] T039 Compare this file with the implementation, update the pull request's description (what changed,
+- [X] T039 Compare this file with the implementation, update the pull request's description (what changed,
   version differences from T011, verified, not verified: Postgres over TLS, macOS), check
   `gh pr checks`, and mark it ready
 - [ ] T040 After the merge: on the next ordinary pull request, check its CI time, that it restored `main`'s

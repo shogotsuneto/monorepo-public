@@ -107,8 +107,9 @@
   `CLAUDE.md` asks for it after such changes.
 - **No change to the network limits is proposed.** If part 2 is delayed and the full check is needed
   often, the proposal is to pin `cargo-leptos` in `.mise.agent.toml`, so that the image brings it.
-- **Not tried**: `cargo leptos` itself. The agent's permission check refused to download and run its
-  release binary.
+- **Checked on the host** (macOS): `cargo leptos` with the settings at the root serves the page and its
+  style, script and wasm files, with no error in the browser console. It could not be tried in the
+  container, where the agent's permission check refused to download and run its release binary.
 
 ## R8. CI time and cache
 
