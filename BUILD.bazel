@@ -7,6 +7,8 @@ exports_files(
         ".mise.toml",
         "MODULE.bazel",
         ".claude/settings.json",
+        ".specify/templates/overrides/spec-template.md",
+        ".specify/templates/spec-template.md",
     ],
     visibility = ["//tools/repo:__pkg__"],
 )
