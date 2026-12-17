@@ -16,9 +16,8 @@ leptos_meta = { workspace = true }
 leptos_router = { workspace = true }
 serde = { workspace = true }
 # Server-fn signatures carry `Uuid`s, so the type is needed in *both* targets.
-# No `v4` feature — that would pull `getrandom`, which doesn't build for
-# wasm32-unknown-unknown without the `js` shim; the client only (de)serializes.
-uuid = { version = "1", features = ["serde"] }
+# Never `v4` here: see the root Cargo.toml.
+uuid = { workspace = true }
 
 # ssr-only: present when rendering on the server, absent in the wasm bundle.
 leptos_axum = { workspace = true, optional = true }

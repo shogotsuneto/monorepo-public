@@ -1,0 +1,52 @@
+load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+
+# crate_universe reads the manifest (root MODULE.bazel).
+exports_files(["Cargo.toml"])
+
+rust_binary(
+    name = "hepta",
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(),
+    crate_features = ["default", "ssr"],
+    crate_name = "hepta",
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    version = "0.1.0",
+    visibility = ["//projects/heptapedal:__subpackages__"],
+    deps = all_crate_deps(normal = True) + [
+        "//projects/heptapedal/crates/app",
+        "//projects/heptapedal/crates/core",
+        "//projects/heptapedal/crates/jwks",
+    ],
+)
+
+# Lists its sources instead of `crate = ":hepta"`, because it needs the other build of jwks.
+rust_test(
+    name = "hepta_test",
+    size = "small",
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(
+        normal = True,
+        normal_dev = True,
+        proc_macro = True,
+        proc_macro_dev = True,
+    ),
+    crate_features = ["default", "ssr"],
+    crate_name = "hepta_test",
+    crate_root = "src/main.rs",
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(
+        proc_macro = True,
+        proc_macro_dev = True,
+    ),
+    version = "0.1.0",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//projects/heptapedal/crates/app",
+        "//projects/heptapedal/crates/core",
+        "//projects/heptapedal/crates/jwks:jwks_test_util",
+    ],
+)

@@ -5,4 +5,3 @@
 # until its integration pull request removes the line (specs/005-import-procedure, research.md R4).
 # //tools/repo:projects_test keeps these lines equal to the list in README.md. No other line may
 # start with `projects/`.
-projects/heptapedal

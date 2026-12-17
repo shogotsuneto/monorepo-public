@@ -89,15 +89,22 @@ fn thumbprint(x: &str, y: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(canonical.as_bytes()))
 }
 
-/// A throwaway P-256 key for tests only. It signs nothing outside this crate's
-/// test suite.
+/// A new P-256 key as a PKCS#8 PEM, for tests only: no key is committed
+/// (specs/009-heptapedal-bazel-build).
 #[cfg(test)]
-pub const TEST_KEY_PEM: &str = "-----BEGIN PRIVATE KEY-----
-REDACTED
-REDACTED
-REDACTED
------END PRIVATE KEY-----
-";
+pub fn generate_test_key_pem() -> String {
+    use p256::elliptic_curve::Generate;
+    use p256::pkcs8::{EncodePrivateKey, LineEnding};
+    p256::SecretKey::generate()
+        .to_pkcs8_pem(LineEnding::LF)
+        .unwrap()
+        .to_string()
+}
+
+/// The key most tests use: the same one for the whole test run.
+#[cfg(test)]
+pub static TEST_KEY_PEM: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(generate_test_key_pem);
 
 #[cfg(test)]
 mod tests {
@@ -105,8 +112,8 @@ mod tests {
 
     #[test]
     fn kid_is_stable_rfc7638_thumbprint() {
-        let a = SigningKey::from_pem(TEST_KEY_PEM).unwrap();
-        let b = SigningKey::from_pem(TEST_KEY_PEM).unwrap();
+        let a = SigningKey::from_pem(&TEST_KEY_PEM).unwrap();
+        let b = SigningKey::from_pem(&TEST_KEY_PEM).unwrap();
         assert_eq!(a.kid(), b.kid());
         // 32-byte SHA-256, base64url without padding.
         assert_eq!(a.kid().len(), 43);
@@ -121,7 +128,7 @@ mod tests {
     /// What we publish must verify what we sign — the property hepta relies on.
     #[test]
     fn published_jwk_verifies_signed_token() {
-        let key = SigningKey::from_pem(TEST_KEY_PEM).unwrap();
+        let key = SigningKey::from_pem(&TEST_KEY_PEM).unwrap();
         let token = key
             .sign(
                 "at+jwt",

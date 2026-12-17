@@ -13,6 +13,13 @@ exports_files(
     visibility = ["//tools/repo:__pkg__"],
 )
 
+# The Cargo workspace, read by crate_universe (MODULE.bazel).
+exports_files([
+    "Cargo.lock",
+    "Cargo.toml",
+    "cargo-bazel-lock.json",
+])
+
 # The agent container's definition, read by the //tools/agent tests.
 filegroup(
     name = "agent_config",

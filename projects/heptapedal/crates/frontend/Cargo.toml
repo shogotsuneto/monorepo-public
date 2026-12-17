@@ -10,7 +10,10 @@ edition = "2024"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+# Only for wasm: features are resolved once for the whole workspace, so a native `hydrate` here would
+# also reach the server's `leptos`, which needs `ssr` alone
+# (specs/009-heptapedal-bazel-build/research.md, R4).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 app = { package = "hepta-app", path = "../app", default-features = false, features = ["hydrate"] }
 leptos = { workspace = true, features = ["hydrate"] }
 console_error_panic_hook = { workspace = true }

@@ -1,0 +1,33 @@
+load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# crate_universe reads the manifest (root MODULE.bazel).
+exports_files(["Cargo.toml"])
+
+# The server half. The browser half (`hydrate`) joins Bazel with part 2 of the integration.
+rust_library(
+    name = "app",
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(),
+    crate_features = ["ssr"],
+    crate_name = "app",
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    version = "0.1.0",
+    visibility = ["//projects/heptapedal:__subpackages__"],
+    deps = all_crate_deps(normal = True) + ["//projects/heptapedal/crates/core"],
+)
+
+rust_test(
+    name = "app_test",
+    size = "small",
+    aliases = aliases(
+        normal_dev = True,
+        proc_macro_dev = True,
+    ),
+    crate = ":app",
+    # Not inherited from `crate`.
+    crate_features = ["ssr"],
+    proc_macro_deps = all_crate_deps(proc_macro_dev = True),
+    deps = all_crate_deps(normal_dev = True),
+)

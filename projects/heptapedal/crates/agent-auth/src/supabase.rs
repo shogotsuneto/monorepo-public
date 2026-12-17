@@ -122,7 +122,7 @@ fn unauthorized() -> Response {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::keys::{SigningKey, TEST_KEY_PEM};
+    use crate::keys::{SigningKey, TEST_KEY_PEM, generate_test_key_pem};
 
     pub const SUPABASE_URL: &str = "https://project.supabase.co";
     pub const USER: &str = "6f1c1c4e-6a43-4f8e-9d2c-2f0b5d2b7a11";
@@ -130,7 +130,7 @@ pub mod tests {
     /// A verifier that trusts [`TEST_KEY_PEM`], and that key for minting
     /// "Supabase" tokens.
     pub fn verifier() -> (UserVerifier, SigningKey) {
-        let key = SigningKey::from_pem(TEST_KEY_PEM).unwrap();
+        let key = SigningKey::from_pem(&TEST_KEY_PEM).unwrap();
         let jwk = serde_json::to_value(key.public_jwk()).unwrap();
         let keys: jsonwebtoken::jwk::JwkSet =
             serde_json::from_value(serde_json::json!({ "keys": [jwk] })).unwrap();
@@ -189,14 +189,7 @@ pub mod tests {
     #[tokio::test]
     async fn rejects_unknown_keys_and_garbage() {
         let (v, _) = verifier();
-        let other = SigningKey::from_pem(
-            "-----BEGIN PRIVATE KEY-----
-REDACTED
-REDACTED
-REDACTED
------END PRIVATE KEY-----",
-        )
-        .unwrap();
+        let other = SigningKey::from_pem(&generate_test_key_pem()).unwrap();
         let token = other.sign("JWT", &user_claims()).unwrap();
         assert!(v.verify(&token).await.is_err(), "unknown kid");
         assert!(v.verify("not-a-jwt").await.is_err());

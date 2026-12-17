@@ -206,14 +206,7 @@ mod tests {
 
     /// Trusts key A as kid "a" (see [`crate::auth::agent::tests`]).
     fn verifier() -> Verifier {
-        Verifier::with_keys(
-            SUPABASE_URL,
-            jwks(
-                "a",
-                "itl7dkpPT07MDiwf_paEyeEgXp-PIWzq8ez7dnY-42A",
-                "RwcE3Ybsd--3-zc2SwO0dM_WAS7URgVC6vtcBg97VHg",
-            ),
-        )
+        Verifier::with_keys(SUPABASE_URL, jwks("a", &KEY_A))
     }
 
     /// What Supabase puts in a signed-in user's access token (the part we read).
@@ -227,7 +220,7 @@ mod tests {
     }
 
     fn sign(claims: &Value) -> String {
-        sign_with(KEY_A, "a", Some("JWT"), claims)
+        sign_with(&KEY_A, "a", Some("JWT"), claims)
     }
 
     #[tokio::test]

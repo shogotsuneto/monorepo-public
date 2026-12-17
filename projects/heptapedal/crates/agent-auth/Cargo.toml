@@ -39,7 +39,7 @@ sqlx = { workspace = true }
 # Unguessable authorization ids and codes.
 rand = { workspace = true }
 # Supabase user ids (`sub`), stored on authorization codes.
-uuid = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
 tower = { workspace = true }

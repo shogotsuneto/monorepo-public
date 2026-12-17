@@ -1,14 +1,20 @@
+# The repository's one Cargo workspace: every Rust crate is a member, and every external crate's
+# version is written here and nowhere else (constitution II; //tools/repo:cargo_versions_test).
+# Bazel reads it through crate_universe (MODULE.bazel). After changing a version, run
+# `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...` and commit the lockfiles
+# (specs/009-heptapedal-bazel-build/research.md, R1).
+
 [workspace]
 resolver = "2"
 members = [
-    "crates/core",
-    "crates/app",
-    "crates/frontend",
-    "crates/server",
-    "crates/cli",
-    "crates/agent-auth",
-    "crates/jwks",
-    "crates/smoke",
+    "projects/heptapedal/crates/core",
+    "projects/heptapedal/crates/app",
+    "projects/heptapedal/crates/frontend",
+    "projects/heptapedal/crates/server",
+    "projects/heptapedal/crates/cli",
+    "projects/heptapedal/crates/agent-auth",
+    "projects/heptapedal/crates/jwks",
+    "projects/heptapedal/crates/smoke",
 ]
 
 # Shared dependency versions, referenced from member crates via
@@ -16,11 +22,14 @@ members = [
 # server / app / cli crates from drifting onto mismatched majors.
 [workspace.dependencies]
 # Core data-layer stack (server-only; never reaches wasm).
+# TLS is rustls, so that the build needs no OpenSSL from the system
+# (specs/009-heptapedal-bazel-build/research.md, R3).
 sqlx = { version = "0.8", features = [
     "postgres",
     "uuid",
     "time",
-    "runtime-tokio-native-tls",
+    "runtime-tokio",
+    "tls-rustls-ring-native-roots",
 ] }
 pgvector = { version = "0.4", features = ["sqlx"] }
 tokio = { version = "1", features = ["full"] }
@@ -44,7 +53,9 @@ rmcp = { version = "3", features = [
     "transport-streamable-http-server",
 ] }
 anyhow = "1"
-uuid = { version = "1", features = ["v4", "serde"] }
+# No `v4` here: it pulls `getrandom`, which does not build for wasm without the `js` shim, and the
+# browser only (de)serializes. Crates that make IDs ask for `v4` themselves.
+uuid = { version = "1", features = ["serde"] }
 time = { version = "0.3", features = ["serde", "serde-well-known", "formatting"] }
 clap = { version = "4", features = ["derive"] }
 
@@ -80,6 +91,10 @@ base64 = "0.23"
 p256 = { version = "0.14", features = ["pkcs8", "pem"] }
 url = "2"
 
+# Temporary (specs/009-heptapedal-bazel-build): heptapedal's settings for `cargo leptos`, which reads
+# them only from the workspace root. They go when Bazel builds the browser bundle, part 2 of the
+# project's integration. Paths are relative to this file.
+#
 # cargo-leptos coordinates the two halves of the build: it compiles
 # `bin-package` with its `ssr` features for the server binary and
 # `lib-package` to wasm with `hydrate` for the browser bundle. The web crate
@@ -92,11 +107,11 @@ lib-package = "hepta-frontend"
 site-root = "target/site"
 site-pkg-dir = "pkg"
 # Styling is Tailwind (v4, CSS-first — no JS config; dark mode, content sources,
-# and theme live in `style/input.css`). cargo-leptos auto-downloads the Tailwind
+# and theme live in its `style/input.css`). cargo-leptos auto-downloads the Tailwind
 # CLI (like dart-sass), runs it over this input, and bundles the result as the
 # site css (still content-hashed; `HashedStylesheet` emits the matching URL).
-tailwind-input-file = "style/input.css"
-assets-dir = "public"
+tailwind-input-file = "projects/heptapedal/style/input.css"
+assets-dir = "projects/heptapedal/public"
 site-addr = "127.0.0.1:3000"
 reload-port = 3001
 browserquery = "defaults"

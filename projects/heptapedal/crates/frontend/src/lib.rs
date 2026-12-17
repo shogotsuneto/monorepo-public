@@ -5,6 +5,7 @@
 //! mounting `hepta_app::App` onto the server-rendered DOM. All real UI lives in
 //! `hepta-app`.
 
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn hydrate() {
     use app::*;

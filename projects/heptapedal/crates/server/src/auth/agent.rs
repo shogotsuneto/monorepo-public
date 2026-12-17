@@ -141,29 +141,43 @@ pub mod tests {
     use super::*;
     use jsonwebtoken::{EncodingKey, Header, encode, jwk::JwkSet};
     use serde_json::{Value, json};
+    use std::sync::LazyLock;
 
     pub const ISSUER: &str = "https://agent-auth.example.com";
     pub const RESOURCE: &str = "https://heptapedal.example.com/mcp";
     pub const USER: &str = "6f1e8c1a-3b0e-4b9c-9a51-2f7d3c4b5a69";
 
-    /// Throwaway P-256 keys for tests only.
-    pub(crate) const KEY_A: &str = "-----BEGIN REDACTED KEY-----
-REDACTED
-REDACTED
-REDACTED
------END PRIVATE KEY-----
-";
-    const KEY_B: &str = "-----BEGIN PRIVATE KEY-----
-REDACTED
-REDACTED
-REDACTED
------END PRIVATE KEY-----
-";
+    /// A P-256 key for tests only, made for each test run: no key is committed
+    /// (specs/009-heptapedal-bazel-build).
+    pub(crate) struct TestKey {
+        pem: String,
+        x: String,
+        y: String,
+    }
 
-    pub(crate) fn jwks(kid: &str, x: &str, y: &str) -> JwksCache {
+    impl TestKey {
+        fn generate() -> Self {
+            use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+            use p256::elliptic_curve::{Generate, sec1::ToSec1Point};
+            use p256::pkcs8::{EncodePrivateKey, LineEnding};
+            let key = p256::SecretKey::generate();
+            let point = key.public_key().to_sec1_point(false);
+            Self {
+                pem: key.to_pkcs8_pem(LineEnding::LF).unwrap().to_string(),
+                x: URL_SAFE_NO_PAD.encode(point.x().unwrap()),
+                y: URL_SAFE_NO_PAD.encode(point.y().unwrap()),
+            }
+        }
+    }
+
+    pub(crate) static KEY_A: LazyLock<TestKey> = LazyLock::new(TestKey::generate);
+    static KEY_B: LazyLock<TestKey> = LazyLock::new(TestKey::generate);
+
+    /// A key set that holds `key`'s public half as `kid`.
+    pub(crate) fn jwks(kid: &str, key: &TestKey) -> JwksCache {
         let set: JwkSet = serde_json::from_value(json!({ "keys": [{
             "kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig",
-            "kid": kid, "x": x, "y": y,
+            "kid": kid, "x": key.x, "y": key.y,
         }]}))
         .unwrap();
         JwksCache::from_keys(set)
@@ -174,22 +188,8 @@ REDACTED
     pub fn verifier() -> AgentTokenVerifier {
         AgentTokenVerifier::with_keys(
             vec![
-                (
-                    ISSUER.to_string(),
-                    jwks(
-                        "a",
-                        "itl7dkpPT07MDiwf_paEyeEgXp-PIWzq8ez7dnY-42A",
-                        "RwcE3Ybsd--3-zc2SwO0dM_WAS7URgVC6vtcBg97VHg",
-                    ),
-                ),
-                (
-                    "https://old.example.com".to_string(),
-                    jwks(
-                        "b",
-                        "aWq943Z_S38-RZJgx_KQpi_8uu3RJQ94Hi981xnT0_Q",
-                        "9cvc_igYI3yPVCnjU8h8rkttFJsQqrG9FcJt_AuqTig",
-                    ),
-                ),
+                (ISSUER.to_string(), jwks("a", &KEY_A)),
+                ("https://old.example.com".to_string(), jwks("b", &KEY_B)),
             ],
             RESOURCE,
         )
@@ -207,17 +207,17 @@ REDACTED
 
     /// Sign with key A as kid "a", typ `at+jwt`.
     pub fn sign(claims: &Value) -> String {
-        sign_with(KEY_A, "a", Some("at+jwt"), claims)
+        sign_with(&KEY_A, "a", Some("at+jwt"), claims)
     }
 
-    pub(crate) fn sign_with(pem: &str, kid: &str, typ: Option<&str>, claims: &Value) -> String {
+    pub(crate) fn sign_with(key: &TestKey, kid: &str, typ: Option<&str>, claims: &Value) -> String {
         let mut header = Header::new(Algorithm::ES256);
         header.kid = Some(kid.into());
         header.typ = typ.map(Into::into);
         encode(
             &header,
             claims,
-            &EncodingKey::from_ec_pem(pem.as_bytes()).unwrap(),
+            &EncodingKey::from_ec_pem(key.pem.as_bytes()).unwrap(),
         )
         .unwrap()
     }
@@ -234,7 +234,7 @@ REDACTED
     async fn accepts_an_older_issuer_with_its_own_key() {
         let mut c = claims();
         c["iss"] = json!("https://old.example.com");
-        let token = sign_with(KEY_B, "b", Some("application/at+jwt"), &c);
+        let token = sign_with(&KEY_B, "b", Some("application/at+jwt"), &c);
         assert!(verifier().verify(&token).await.is_ok());
     }
 
@@ -265,17 +265,17 @@ REDACTED
                 })),
             ),
             // A Supabase session token's header.
-            ("typ JWT", sign_with(KEY_A, "a", Some("JWT"), &claims())),
-            ("no typ", sign_with(KEY_A, "a", None, &claims())),
+            ("typ JWT", sign_with(&KEY_A, "a", Some("JWT"), &claims())),
+            ("no typ", sign_with(&KEY_A, "a", None, &claims())),
             // Signed by the old issuer's key while claiming the current one.
             (
                 "wrong key for iss",
-                sign_with(KEY_B, "a", Some("at+jwt"), &claims()),
+                sign_with(&KEY_B, "a", Some("at+jwt"), &claims()),
             ),
             // The old issuer's kid, but the current issuer.
             (
                 "kid of another issuer",
-                sign_with(KEY_B, "b", Some("at+jwt"), &claims()),
+                sign_with(&KEY_B, "b", Some("at+jwt"), &claims()),
             ),
         ];
         for (name, token) in cases {

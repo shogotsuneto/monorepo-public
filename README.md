@@ -357,7 +357,7 @@ changes other than fixes that keep it publishable. `//tools/repo:projects_test` 
 equal to `.bazelignore`.
 
 <!-- not-yet-integrated:start -->
-- `projects/heptapedal/`: imported 2026-12-17
+- `projects/heptapedal/`: imported 2026-12-17; missing: the browser bundle (wasm and styles: not built, tested or linted by Bazel), container images, releases
 <!-- not-yet-integrated:end -->
 
 ## How changes are made

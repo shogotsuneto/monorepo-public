@@ -59,20 +59,20 @@ tests are the tests; those with redacted keys fail until T019 to T021.
   fail
 - [X] T006 [US2] Write `tools/repo/check_cargo_versions.sh`, and in `tools/repo/BUILD.bazel` the target
   for its test and one that runs it on this repository (tagged like `projects_test`)
-- [ ] T007 [US2] Move `projects/heptapedal/Cargo.toml` and `projects/heptapedal/Cargo.lock` to the root
+- [X] T007 [US2] Move `projects/heptapedal/Cargo.toml` and `projects/heptapedal/Cargo.lock` to the root
   with `git mv`, in a commit of their own. Then change `Cargo.toml` per R2: member paths, cargo-leptos
   paths marked as temporary with a reference to this spec (FR-018), `uuid` without `v4`
-- [ ] T008 [US2] In `Cargo.toml`, switch `sqlx` to `runtime-tokio` and `tls-rustls-ring-native-roots`,
+- [X] T008 [US2] In `Cargo.toml`, switch `sqlx` to `runtime-tokio` and `tls-rustls-ring-native-roots`,
   with a comment pointing to R3
-- [ ] T009 [P] [US2] In `projects/heptapedal/crates/*/Cargo.toml`, remove `app`'s own `uuid` version and
+- [X] T009 [P] [US2] In `projects/heptapedal/crates/*/Cargo.toml`, remove `app`'s own `uuid` version and
   ask for `v4` in the crates that use it
-- [ ] T010 [P] [US2] In `projects/heptapedal/crates/frontend/`, move the dependencies in `Cargo.toml`
+- [X] T010 [P] [US2] In `projects/heptapedal/crates/frontend/`, move the dependencies in `Cargo.toml`
   under `[target.'cfg(target_arch = "wasm32")'.dependencies]` and make the function in `src/lib.rs`
   wasm-only, with a pointer to R4
-- [ ] T011 [US2] Refresh `Cargo.lock` without updating any crate. Compare it with the imported one: only
+- [X] T011 [US2] Refresh `Cargo.lock` without updating any crate. Compare it with the imported one: only
   the packages R3 names may be gone, and no version may change (FR-008). List the difference for the
   pull request
-- [ ] T012 [US2] In `MODULE.bazel`, replace the note about external crates with `crate.from_cargo` per R1
+- [X] T012 [US2] In `MODULE.bazel`, replace the note about external crates with `crate.from_cargo` per R1
   (three platforms, all manifests, both lockfiles). Export the three root files in `BUILD.bazel`
 
 **Checkpoint**: `cargo metadata --locked` accepts the root workspace (FR-007, SC-003). Bazel cannot load
@@ -86,30 +86,30 @@ the workspace until T018, because T012 names files in a directory it still ignor
 
 **Independent Test**: spec.md User Story 1.
 
-- [ ] T013 [US1] Remove the `projects/heptapedal` line from `.bazelignore`, and in the same commit give
+- [X] T013 [US1] Remove the `projects/heptapedal` line from `.bazelignore`, and in the same commit give
   its entry in `README.md` the second form: the browser bundle (not built, tested or linted here),
   container images and releases are missing (FR-012, SC-006)
-- [ ] T014 [P] [US1] Write `BUILD.bazel` for `projects/heptapedal/crates/core/`, `cli/` and `smoke/`:
+- [X] T014 [P] [US1] Write `BUILD.bazel` for `projects/heptapedal/crates/core/`, `cli/` and `smoke/`:
   library or binary, and a test target that includes the ignored tests. Visibility is
   `//projects/heptapedal:__subpackages__` (FR-005)
-- [ ] T015 [P] [US1] Write `projects/heptapedal/crates/jwks/BUILD.bazel`, with a test-only
+- [X] T015 [P] [US1] Write `projects/heptapedal/crates/jwks/BUILD.bazel`, with a test-only
   `jwks_test_util` target that has the `test-util` feature (R5)
-- [ ] T016 [P] [US1] Write `projects/heptapedal/crates/app/BUILD.bazel` with the `ssr` feature on the
+- [X] T016 [P] [US1] Write `projects/heptapedal/crates/app/BUILD.bazel` with the `ssr` feature on the
   library and on its test, and `projects/heptapedal/crates/frontend/BUILD.bazel`, which only exports
   its manifest
-- [ ] T017 [US1] Write `BUILD.bazel` for `projects/heptapedal/crates/agent-auth/` and `server/`. Their
+- [X] T017 [US1] Write `BUILD.bazel` for `projects/heptapedal/crates/agent-auth/` and `server/`. Their
   tests use `jwks_test_util`; their binaries do not
-- [ ] T018 [US1] Run `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`, build all targets, and commit
+- [X] T018 [US1] Run `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`, build all targets, and commit
   `cargo-bazel-lock.json` and `MODULE.bazel.lock`. The tests with redacted keys fail here
-- [ ] T019 [P] [US1] Generate the test key in `projects/heptapedal/crates/agent-auth/src/keys.rs` at run
+- [X] T019 [P] [US1] Generate the test key in `projects/heptapedal/crates/agent-auth/src/keys.rs` at run
   time, and derive the public values the tests in `metadata.rs` and `token.rs` use from it (R5)
-- [ ] T020 [P] [US1] Do the same in `projects/heptapedal/crates/agent-auth/src/supabase.rs`
-- [ ] T021 [P] [US1] Do the same for both keys in `projects/heptapedal/crates/server/src/auth/agent.rs`
+- [X] T020 [P] [US1] Do the same in `projects/heptapedal/crates/agent-auth/src/supabase.rs`
+- [X] T021 [P] [US1] Do the same for both keys in `projects/heptapedal/crates/server/src/auth/agent.rs`
   and the tests in `session.rs`. Add `p256` and `base64` to `crates/server/Cargo.toml` as test
   dependencies, and refresh the lockfiles
-- [ ] T022 [US1] Compare the changed tests with the imported version: only inputs changed, no assertion
+- [X] T022 [US1] Compare the changed tests with the imported version: only inputs changed, no assertion
   (FR-006). No `REDACTED` remains under `projects/heptapedal/crates/`
-- [ ] T023 [US1] Run quickstart.md "In the container or CI" step 1: 84 passed, 14 ignored
+- [X] T023 [US1] Run quickstart.md "In the container or CI" step 1: 84 passed, 14 ignored
   (FR-001, FR-002, SC-002)
 - [ ] T024 [US1] Run step 2 with the clippy violation and the formatting error each on its own; clippy
   alone has not been seen to fail yet. Also break one test. Revert each (FR-003)

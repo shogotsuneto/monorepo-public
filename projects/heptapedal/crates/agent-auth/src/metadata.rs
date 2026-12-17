@@ -113,7 +113,7 @@ mod tests {
     const ISSUER: &str = "https://agent-auth.example.com";
 
     async fn get_json(path: &str) -> (StatusCode, axum::http::HeaderMap, serde_json::Value) {
-        let key = SigningKey::from_pem(TEST_KEY_PEM).unwrap();
+        let key = SigningKey::from_pem(&TEST_KEY_PEM).unwrap();
         let app = router(Arc::new(Discovery::new(ISSUER, &key)));
         let resp = app
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
@@ -146,7 +146,7 @@ mod tests {
 
     #[tokio::test]
     async fn jwks_publishes_the_signing_key() {
-        let key = SigningKey::from_pem(TEST_KEY_PEM).unwrap();
+        let key = SigningKey::from_pem(&TEST_KEY_PEM).unwrap();
         let (status, _, jwks) = get_json(JWKS_PATH).await;
         assert_eq!(status, StatusCode::OK);
         let keys = jwks["keys"].as_array().unwrap();
