@@ -1,0 +1,20 @@
+apiVersion: v2
+name: gateway
+description: >-
+  Local-only Gateway API objects for the Kind dev cluster — the GatewayClass,
+  Gateway, and Envoy Gateway EnvoyProxy that let the app be exposed via an
+  HTTPRoute instead of the Ingress. Synthesizes, locally, the shared Gateway that
+  in production lives outside the app chart (managed by heptapedal-infra): a
+  `gateway` namespace holding a Gateway named `heptapedal` that accepts routes
+  from any namespace, so the app chart's httpRoute.parentRefs resolve the same
+  way local and prod. Applied only in ROUTING=gateway mode (see deploy/Makefile);
+  local is plain http, so there is no TLS listener here. Local-oriented, no prod
+  values file.
+type: application
+version: 0.1.0
+# The Gateway API version this targets. Our resources use only standard-channel
+# v1 types (HTTPRoute / Gateway); the CRDs are supplied by Envoy Gateway (see
+# deploy/helmfile.yaml.gotmpl for its version), which bundles the
+# experimental-channel superset locally. Representative of production's
+# standard v1.2.1.
+appVersion: "1.2"

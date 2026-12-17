@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "heptapedal": {
+      "type": "http",
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": {
+        "Authorization": "Bearer ${HEPTA_PAT}"
+      }
+    },
+    "heptapedal-kind": {
+      "type": "http",
+      "url": "http://127.0.0.1:8088/mcp",
+      "headers": {
+        "Authorization": "Bearer ${HEPTA_PAT_KIND}"
+      }
+    }
+  }
+}

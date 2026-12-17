@@ -1,0 +1,69 @@
+# agent-auth's public entry, on its own host (the issuer's). Only the four
+# endpoints an OAuth client uses are routed; the consent and grants APIs
+# (/authorizations/*, /grants*) are hepta's alone and stay on the in-cluster
+# Service (HEPTA_AGENT_AUTH_INTERNAL_URL). Follows the app's switches: an
+# Ingress when `ingress.enabled`, an HTTPRoute when `httpRoute.enabled`.
+#
+# An issuer on `localhost` (the local Kind stack, which shares the app's
+# origin) gets no host rule: a `localhost` rule would take every localhost
+# request away from the app's host-less one.
+{{- if .Values.oauth.enabled }}
+{{- $host := (urlParse (include "oauth.issuer" .)).hostname }}
+{{- $local := eq $host "localhost" }}
+{{- $paths := list "/.well-known/oauth-authorization-server" "/.well-known/jwks.json" "/authorize" "/token" }}
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Values.agentAuth.name }}
+  labels:
+    {{- include "agentAuth.labels" . | nindent 4 }}
+spec:
+  ingressClassName: nginx
+  rules:
+    - {{ if not $local }}host: {{ $host | quote }}
+      {{ end }}http:
+        paths:
+          {{- range $paths }}
+          - path: {{ . }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $.Values.agentAuth.name }}
+                port:
+                  number: {{ $.Values.service.port }}
+          {{- end }}
+{{- end }}
+{{- if .Values.httpRoute.enabled }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Values.agentAuth.name }}
+  labels:
+    {{- include "agentAuth.labels" . | nindent 4 }}
+  {{- with .Values.agentAuth.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with (.Values.agentAuth.httpRoute.parentRefs | default .Values.httpRoute.parentRefs) }}
+  parentRefs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if not $local }}
+  hostnames:
+    - {{ $host | quote }}
+  {{- end }}
+  rules:
+    - matches:
+        {{- range $paths }}
+        - path:
+            type: Exact
+            value: {{ . }}
+        {{- end }}
+      backendRefs:
+        - name: {{ .Values.agentAuth.name }}
+          port: {{ .Values.service.port }}
+{{- end }}
+{{- end }}

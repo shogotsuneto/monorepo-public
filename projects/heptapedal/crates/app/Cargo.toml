@@ -1,0 +1,42 @@
+[package]
+name = "hepta-app"
+version = "0.1.0"
+edition = "2024"
+
+# The web UI: components, routes, and (later) the `#[server]` functions that
+# back them. Dual-target — it compiles both to wasm (browser, `hydrate`) and to
+# native (server-side render, `ssr`). Because the wasm build cannot link
+# server-only code, `hepta-core` is an `ssr`-only optional dependency: server
+# functions reach the database through it under `cfg(feature = "ssr")`, and the
+# browser bundle never sees it.
+
+[dependencies]
+leptos = { workspace = true }
+leptos_meta = { workspace = true }
+leptos_router = { workspace = true }
+serde = { workspace = true }
+# Server-fn signatures carry `Uuid`s, so the type is needed in *both* targets.
+# No `v4` feature — that would pull `getrandom`, which doesn't build for
+# wasm32-unknown-unknown without the `js` shim; the client only (de)serializes.
+uuid = { version = "1", features = ["serde"] }
+
+# ssr-only: present when rendering on the server, absent in the wasm bundle.
+leptos_axum = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+hepta-core = { path = "../core", optional = true }
+# ssr-only: server functions log internal failures here (the detail stays in the
+# server log; the client only sees a generic message).
+tracing = { workspace = true, optional = true }
+
+[features]
+default = []
+hydrate = ["leptos/hydrate"]
+ssr = [
+    "leptos/ssr",
+    "leptos_meta/ssr",
+    "leptos_router/ssr",
+    "dep:leptos_axum",
+    "dep:axum",
+    "dep:hepta-core",
+    "dep:tracing",
+]

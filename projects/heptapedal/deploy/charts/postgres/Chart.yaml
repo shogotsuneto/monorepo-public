@@ -1,0 +1,9 @@
+apiVersion: v2
+name: postgres
+description: >-
+  In-cluster pgvector Postgres for local Heptapedal development — parity with the
+  docker-compose dev database. Production is expected to use a managed Postgres,
+  so this chart is local-oriented (no prod values file).
+type: application
+version: 0.1.0
+appVersion: "17"

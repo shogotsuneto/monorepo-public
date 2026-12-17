@@ -1,0 +1,32 @@
+# Local-dev defaults — this chart targets the in-cluster dev database (parity
+# with docker-compose). These values ARE the local configuration; there is no
+# per-env override file, since production uses a managed Postgres, not this chart.
+
+# Render resources with stable names (Service/StatefulSet "postgres"), so the app
+# connects at a predictable `postgres.hepta.svc:5432`.
+fullnameOverride: postgres
+
+image:
+  repository: pgvector/pgvector
+  tag: pg17
+  pullPolicy: IfNotPresent
+
+postgres:
+  # Initial database (init.sql GRANTs on it, so this must stay `hepta`).
+  database: hepta
+  # Superuser — used only for first-init bootstrap (extensions + creating
+  # app_user). The app itself connects as app_user (created by init.sql).
+  superuser: postgres
+  # Dev-only password (matches docker-compose). Fine for a local cluster; a real
+  # deployment would source credentials from a managed secret.
+  password: password
+
+persistence:
+  size: 1Gi
+  # Empty = the cluster's default StorageClass (Kind's local-path provisioner).
+  storageClassName: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi

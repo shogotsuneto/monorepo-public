@@ -1,0 +1,34 @@
+# Kind-specific overrides for the ingress-nginx chart — replicating what the
+# turnkey "kind" static manifest used to set, so the controller binds the node's
+# :80/:443 (which deploy/kind/cluster.yaml forwards host :8088/:8443 into) and
+# schedules on the ingress-ready node.
+controller:
+  # Bind the node's host ports directly, so Kind's extraPortMappings reach the
+  # controller. (Service type is NodePort only to avoid a perpetually <pending>
+  # LoadBalancer on Kind; the real traffic path is the host port above.)
+  hostPort:
+    enabled: true
+  service:
+    type: NodePort
+
+  # Pin the controller to the ingress-ready node (the control plane, per
+  # cluster.yaml) and tolerate the control-plane taint so it can run there.
+  nodeSelector:
+    ingress-ready: "true"
+    kubernetes.io/os: linux
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Equal
+      effect: NoSchedule
+    - key: node-role.kubernetes.io/master
+      operator: Equal
+      effect: NoSchedule
+
+  # Dev conveniences matching the kind provider: accept Ingresses that omit an
+  # ingressClassName, and don't try to publish a status address from a
+  # non-existent cloud LoadBalancer.
+  watchIngressWithoutClass: true
+  publishService:
+    enabled: false
+  extraArgs:
+    publish-status-address: localhost

@@ -1,0 +1,49 @@
+# agent-auth's migrations, into its own database: the same hook shape as
+# migrate-job.yaml, but a separate Job with agent-auth's Secret, so neither
+# ever holds the other's database URL. The database and its role must already
+# exist (docs/agent-oauth.md, "Deploying").
+{{- if .Values.oauth.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Values.agentAuth.name }}-migrate
+  labels:
+    {{- include "agentAuth.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "agentAuth.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Nothing here talks to the Kubernetes API: no token to steal.
+      automountServiceAccountToken: false
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          command: ["sqlx", "migrate", "run", "--source", "/app/agent-auth/migrations"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.agentAuth.secretName }}
+                  key: AGENT_AUTH_DATABASE_URL
+{{- end }}

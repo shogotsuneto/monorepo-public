@@ -1,0 +1,62 @@
+[package]
+name = "hepta-server"
+version = "0.1.0"
+edition = "2024"
+
+# The core service binary (cargo-leptos `bin-package`). It hosts every
+# server-side surface on one axum router:
+#   - web  : Leptos SSR routes (rendered from `hepta-app`)
+#   - api  : HTTP API (stub today; thin adapter over `hepta-core`)
+#   - mcp  : HTTP-transport MCP surface (rmcp Streamable HTTP + story/prompt/link tools)
+#   - auth : resolves an inbound request to a `user_id` (dev stub today)
+# `hepta-core` is the shared data layer underneath all of them.
+[[bin]]
+name = "hepta"
+path = "src/main.rs"
+
+[dependencies]
+app = { package = "hepta-app", path = "../app", default-features = false, features = ["ssr"] }
+hepta-core = { path = "../core" }
+hepta-jwks = { path = "../jwks" }
+
+leptos = { workspace = true, features = ["ssr"] }
+leptos_axum = { workspace = true }
+axum = { workspace = true }
+axum-extra = { workspace = true }
+url = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+anyhow = { workspace = true }
+uuid = { workspace = true }
+
+# Structured logging: the subscriber is initialized in `main`; the HTTP surfaces
+# add a `tower_http::TraceLayer` for per-request access logs.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+# Auth: Supabase JWT verification + GoTrue REST calls. (MCP token generation
+# and hashing now live in `hepta-core`.)
+jsonwebtoken = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+sqlx = { workspace = true }
+
+# MCP surface: the official Rust SDK (transport + `#[tool]` machinery) and
+# schemars for the tool input schemas derived from the argument structs.
+rmcp = { workspace = true }
+schemars = { workspace = true }
+
+[features]
+default = ["ssr"]
+# cargo-leptos builds the binary with `--no-default-features --features ssr`
+# (see `bin-features` in the workspace metadata). The server's surfaces are
+# enabled unconditionally via its dependencies, so this feature exists only to
+# satisfy that build invocation.
+ssr = []
+
+[dev-dependencies]
+# Preloaded key sets for tests that mint their own agent tokens.
+hepta-jwks = { path = "../jwks", features = ["test-util"] }

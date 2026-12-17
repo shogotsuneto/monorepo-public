@@ -1,0 +1,133 @@
+# Build & push the TEI embeddings image AND its Helm chart to GHCR.
+#
+# Manual-only for now: the image bakes the embedding model into HuggingFace's
+# Text Embeddings Inference server (docker/embeddings/Dockerfile), so it changes
+# rarely — only when the model or the TEI base version moves. There's no value
+# rebuilding it on every push, so it's triggered from the Actions tab (or `gh
+# workflow run`) when docker/embeddings changes. The Helm chart is packaged and
+# pushed in the same run, pinned to the image built here — the embeddings
+# counterpart of the app-publish workflow's chart step.
+#
+# GHCR auth: the built-in GITHUB_TOKEN with `packages: write` is enough to push
+# to ghcr.io/<owner>/* — no PAT and no repo secret are required. The packages are
+# created *private* on first push; to let a cluster pull them without credentials,
+# make them public in the package settings (or wire an imagePullSecret). The
+# `org.opencontainers.image.source` label that metadata-action adds links the
+# package back to this repo (so it shows on the repo and inherits its access).
+#
+# Chart versions mirror the app chart's dev scheme: the committed Chart.yaml
+# `version:` (e.g. 0.1.0) carrying a `-dev` prerelease suffix — an immutable
+# `<ver>-dev.<sha>` and a moving `<ver>-dev`, both pinning the image to this run's
+# `sha-<short>` tag. The released, semver artifacts remain a future `v*` workflow.
+name: Embeddings image + chart
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Extra tag to apply (optional, e.g. e5-small-v1). 'latest' and the commit sha are always tagged."
+        required: false
+        default: ""
+
+# Don't run two publishes of this image at once, but never cancel one in flight
+# (a half-pushed image is worse than waiting).
+concurrency:
+  group: embeddings-image
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  # Owner namespace is required on GHCR; mirrors the local `heptapedal/embeddings`
+  # name. github.repository_owner keeps it correct if the repo is transferred.
+  IMAGE_NAME: ${{ github.repository_owner }}/heptapedal-embeddings
+
+jobs:
+  build-push:
+    name: build image · package chart (linux/amd64)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout
+      packages: write # push image + chart to GHCR via GITHUB_TOKEN
+    steps:
+      - uses: actions/checkout@v5
+
+      # The short sha used for both the image tag and the chart's pinned image,
+      # so the published chart references exactly the image this run pushes.
+      - name: Compute version vars
+        id: vars
+        run: echo "short_sha=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Derives the tag list and OCI labels (incl. image.source → this repo). The
+      # sha tag is built from short_sha (not type=sha) so it matches the chart pin.
+      - name: Derive tags & labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=sha-${{ steps.vars.outputs.short_sha }}
+            type=raw,value=${{ inputs.image_tag }},enable=${{ inputs.image_tag != '' }}
+
+      # TEI's CPU image is x86_64-only and GitHub's runners are amd64, so this is
+      # a native build (no QEMU emulation, unlike the local arm64 Kind run).
+      # Buildx is needed for the GitHub Actions layer cache backend.
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/embeddings
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Cache the model-download + TEI layers across runs to keep rebuilds cheap.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      # Package the embeddings chart twice with identical content — an immutable
+      # sha-pinned dev version and the moving `<chartver>-dev` pointer — and push
+      # both as OCI artifacts, both pinning image.tag to this run's sha so even the
+      # moving chart references an immutable image. Same scheme as the app chart.
+      - name: Package & push embeddings chart (OCI, dev)
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REGISTRY: ${{ env.REGISTRY }}
+          SHORT_SHA: ${{ steps.vars.outputs.short_sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          chart=deploy/charts/heptapedal-embeddings
+
+          # Dev versions are the committed chart `version:` (e.g. 0.1.0) with a
+          # `-dev` prerelease suffix. Read it before rewriting Chart.yaml below.
+          base_version=$(yq '.version' "$chart/Chart.yaml")
+
+          # Point the published chart at the GHCR image built in this run.
+          yq -i ".image.repository = \"${REGISTRY}/${OWNER}/heptapedal-embeddings\"" "$chart/values.yaml"
+          yq -i ".image.tag = \"sha-${SHORT_SHA}\"" "$chart/values.yaml"
+          yq -i ".image.pullPolicy = \"IfNotPresent\"" "$chart/values.yaml"
+          yq -i ".appVersion = \"sha-${SHORT_SHA}\"" "$chart/Chart.yaml"
+
+          echo "${GITHUB_TOKEN}" | helm registry login "${REGISTRY}" -u "${{ github.actor }}" --password-stdin
+
+          mkdir -p dist
+          for version in "${base_version}-dev.${SHORT_SHA}" "${base_version}-dev"; do
+            yq -i ".version = \"${version}\"" "$chart/Chart.yaml"
+            helm package "$chart" --destination dist
+            # `helm package` names the tgz by the chart's `name:` (heptapedal-embeddings).
+            helm push "dist/heptapedal-embeddings-${version}.tgz" "oci://${REGISTRY}/${OWNER}/charts"
+            rm -f "dist/heptapedal-embeddings-${version}.tgz"
+          done

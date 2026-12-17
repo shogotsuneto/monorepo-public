@@ -1,0 +1,7 @@
+apiVersion: v2
+name: heptapedal-app
+description: >-
+  The Heptapedal app (the `hepta` server: Leptos SSR + /api + /mcp), fronted by an Ingress. Uses the locally built app image (docker/app/Dockerfile) and a migrate Job to apply the schema. Local-oriented, like the other charts.
+type: application
+version: 0.3.7
+appVersion: "0.3.7"

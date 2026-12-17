@@ -1,0 +1,212 @@
+# Local Kind cluster: the thin imperative seam around the declarative configs.
+# `kind create` is the one step that can't be a file; everything it needs is in
+# deploy/kind/cluster.yaml, and the in-cluster baseline is the Helm releases in
+# deploy/helmfile.yaml.gotmpl. Targets are idempotent — safe to re-run.
+#
+#   make cluster-up      create the cluster (if absent) + load images + apply the baseline
+#   make cluster-down    delete the cluster
+#   make images          build the embeddings image and load it into the cluster
+#   make baseline        (re)apply deploy/helmfile.yaml.gotmpl onto a running cluster
+#   make cluster-status  nodes + app/ingress pods
+#
+# APP and EMBEDDINGS each select where that component comes from (default `local`):
+#   local   build the image + kind-load it; helmfile uses the in-repo chart/defaults.
+#   remote  use the GHCR-published artifact — a smoke test of what the publish
+#           workflows produced. The published images are linux/amd64, so rather
+#           than have the node pull them (which fails on architecture on Apple
+#           Silicon), they are *side-loaded* onto the nodes (docker pull
+#           --platform=linux/amd64 + kind load) and run under qemu emulation:
+#           By default it uses the moving `<ver>-dev` chart (the newest main),
+#           where `<ver>` is the committed Chart.yaml `version:`:
+#             APP=remote        app chart from oci://…/charts/heptapedal-app (which
+#                               pins its image); pin a build with APP_CHART_VERSION=<ver>-dev.<sha>.
+#             EMBEDDINGS=remote embeddings chart from oci://…/charts/heptapedal-embeddings
+#                               (which pins its image); pin a build with
+#                               EMBEDDINGS_CHART_VERSION=<ver>-dev.<sha>.
+#     e.g.  make cluster-up APP=remote EMBEDDINGS=remote
+#           make baseline  APP=remote APP_CHART_VERSION=0.2.0-dev.abc1234
+#           make baseline  EMBEDDINGS=remote EMBEDDINGS_CHART_VERSION=0.2.0-dev.abc1234
+#
+# ROUTING selects the entry surface (default `ingress`):
+#   ingress  ingress-nginx + the app's Ingress — the original local flow.
+#   gateway  Envoy Gateway (Gateway API) + a local Gateway + the app's HTTPRoute,
+#            for parity with production's Gateway-API routing. Reuses the same
+#            host :8088 (Envoy binds the ingress-ready node's :80), so no cluster
+#            recreation — switch a running cluster with `make baseline ROUTING=…`.
+#     e.g.  make cluster-up ROUTING=gateway
+#
+# OAUTH=on also turns on OAuth for /mcp (issue #84): the app chart runs agent-auth
+# alongside the app, on the same http://localhost:8088 origin. Needs
+# AGENT_AUTH_SIGNING_KEY exported (see .envrc.example). Default `off`.
+#     e.g.  make baseline OAUTH=on
+#
+# Any `remote` uses PRIVATE GHCR packages, so export credentials first (a GitHub
+# username + a PAT with read:packages) — same idea as the Supabase env vars:
+#   export GHCR_USERNAME=<github-username> GHCR_TOKEN=<pat-with-read:packages>
+# The host logs both helm (OCI chart) and docker (images to side-load) into GHCR.
+#
+# Run from anywhere: paths resolve relative to this Makefile.
+
+# Absolute dir of this Makefile, so targets work regardless of $PWD.
+ROOT := $(patsubst %/,%,$(dir $(realpath $(lastword $(MAKEFILE_LIST)))))
+
+# Cluster name — must match `name:` in deploy/kind/cluster.yaml.
+CLUSTER ?= hepta-local
+# Pin every kubectl call to this cluster's context (kind names it kind-<name>),
+# so these targets never touch whatever context happens to be current.
+KUBECTL := kubectl --context kind-$(CLUSTER)
+
+# Images built locally (model baked into embeddings; the cargo-leptos app) and
+# loaded into the cluster rather than pulled from a registry. Keep the tags in
+# step with docker-compose and the charts' values.yaml.
+EMBEDDINGS_IMAGE ?= heptapedal/embeddings:local
+APP_IMAGE ?= heptapedal/app:local
+
+# Where each component comes from: `local` (build + kind-load) or `remote` (GHCR
+# artifact, side-loaded). See the header.
+APP ?= local
+EMBEDDINGS ?= local
+
+# Entry surface: `ingress` (ingress-nginx + the app's Ingress — the default local
+# flow) or `gateway` (Envoy Gateway + a local Gateway API Gateway + the app's
+# HTTPRoute — parity with production's Gateway-API routing). Switchable on a live
+# cluster with `make baseline ROUTING=gateway` (helmfile swaps the releases); the
+# URL stays http://localhost:8088 either way. Read by helmfile via `env "ROUTING"`.
+ROUTING ?= ingress
+export ROUTING
+# OAuth for /mcp + agent-auth (`on`) or not (`off`). Read by helmfile via `env "OAUTH"`.
+OAUTH ?= off
+export OAUTH
+# The published dev charts for APP=remote / EMBEDDINGS=remote (and the image each
+# pins, read from it). The default version is the moving `<ver>-dev` pointer the
+# publish workflow keeps at the newest main — where `<ver>` is the committed
+# Chart.yaml `version:`. Derived from each Chart.yaml (below) so it tracks a
+# version bump automatically instead of going stale; helmfile.yaml.gotmpl derives
+# the same default. Override to pin a build (…_CHART_VERSION=<ver>-dev.<sha>) or
+# point elsewhere (…_CHART=…).
+chart_version = $(shell awk '$$1=="version:"{print $$2; exit}' $(1))
+APP_CHART ?= oci://ghcr.io/shogotsuneto/charts/heptapedal-app
+APP_CHART_VERSION ?= $(call chart_version,$(ROOT)/charts/heptapedal-app/Chart.yaml)-dev
+EMBEDDINGS_CHART ?= oci://ghcr.io/shogotsuneto/charts/heptapedal-embeddings
+EMBEDDINGS_CHART_VERSION ?= $(call chart_version,$(ROOT)/charts/heptapedal-embeddings/Chart.yaml)-dev
+# GHCR registry + credentials for any `remote` (the private chart/image). Username
+# + token come from the environment; `?=` lets `GHCR_TOKEN=… make …` work too.
+GHCR_REGISTRY ?= ghcr.io
+GHCR_USERNAME ?=
+GHCR_TOKEN ?=
+
+# Side-load the selected `remote` images before helmfile applies, and tell
+# helmfile (via env) which releases to repoint. The two axes accumulate
+# independently, so APP and EMBEDDINGS can each be local or remote.
+BASELINE_DEPS :=
+ifeq ($(APP),remote)
+APP_REMOTE := 1
+BASELINE_DEPS += app-image
+endif
+ifeq ($(EMBEDDINGS),remote)
+EMBEDDINGS_REMOTE := 1
+BASELINE_DEPS += embeddings-image
+endif
+# helmfile reads these from the environment; export so they reach it whether set
+# here, on the command line, or already in the shell.
+export APP_REMOTE APP_CHART APP_CHART_VERSION
+export EMBEDDINGS_REMOTE EMBEDDINGS_CHART EMBEDDINGS_CHART_VERSION
+
+.PHONY: cluster-up cluster-down images baseline ghcr-login app-image embeddings-image cluster-status help
+
+help:
+	@sed -n 's/^#   //p' $(lastword $(MAKEFILE_LIST))
+
+cluster-up:
+	@if kind get clusters 2>/dev/null | grep -qx $(CLUSTER); then \
+		echo "cluster '$(CLUSTER)' already exists — skipping create"; \
+	else \
+		kind create cluster --config $(ROOT)/kind/cluster.yaml; \
+	fi
+	@echo "waiting for nodes to be Ready..."
+	$(KUBECTL) wait --for=condition=Ready nodes --all --timeout=120s
+	@$(MAKE) -s images
+	@$(MAKE) -s baseline
+	@echo "cluster '$(CLUSTER)' is up — try: curl -i http://localhost:8088"
+
+# Build the local images and load them into the cluster's nodes (Kind can't pull
+# local images). Docker layer caching makes re-runs cheap. The first build is
+# slow: the embeddings layer downloads the model (~470 MB), and the app image
+# does a full cargo-leptos release build.
+images:
+ifneq ($(EMBEDDINGS),remote)
+	docker build --platform=linux/amd64 -t $(EMBEDDINGS_IMAGE) $(ROOT)/../docker/embeddings
+	kind load docker-image $(EMBEDDINGS_IMAGE) --name $(CLUSTER)
+endif
+ifneq ($(APP),remote)
+	docker build -t $(APP_IMAGE) -f $(ROOT)/../docker/app/Dockerfile $(ROOT)/..
+	kind load docker-image $(APP_IMAGE) --name $(CLUSTER)
+endif
+
+# Log the host into GHCR — helm (to pull the private OCI chart) and docker (to
+# pull the amd64 images it side-loads). Guarded on the credentials; a prerequisite
+# of the image side-loads whenever something is `remote`.
+ghcr-login:
+	@test -n "$(GHCR_USERNAME)" && test -n "$(GHCR_TOKEN)" || { \
+		echo "a remote build needs GHCR_USERNAME and GHCR_TOKEN (a PAT with read:packages) exported"; exit 1; }
+	@printf '%s' '$(GHCR_TOKEN)' | helm registry login $(GHCR_REGISTRY) -u '$(GHCR_USERNAME)' --password-stdin
+	@printf '%s' '$(GHCR_TOKEN)' | docker login $(GHCR_REGISTRY) -u '$(GHCR_USERNAME)' --password-stdin
+
+# Side-load the published amd64 app image onto the Kind nodes, exactly like the
+# embeddings image (docker pull --platform=linux/amd64 + kind load) — the node
+# never pulls it, so the amd64 image runs under the Docker VM's qemu emulation on
+# Apple Silicon (a node registry pull would fail 'no match for platform'). The ref
+# is whatever the published chart pins, read straight from its values, so it
+# tracks APP_CHART_VERSION automatically.
+app-image: ghcr-login
+	@set -e; \
+	ref=$$(helm show values $(APP_CHART) --version $(APP_CHART_VERSION) \
+		| awk '$$1=="repository:"{gsub(/"/,"",$$2);r=$$2} $$1=="tag:"{gsub(/"/,"",$$2);t=$$2} END{print r":"t}'); \
+	test -n "$$ref" -a "$$ref" != ":" || { echo "could not resolve the app image from $(APP_CHART):$(APP_CHART_VERSION)"; exit 1; }; \
+	echo "side-loading $$ref (linux/amd64) into $(CLUSTER)..."; \
+	docker pull --platform=linux/amd64 "$$ref"; \
+	kind load docker-image "$$ref" --name $(CLUSTER)
+
+# Side-load the published amd64 embeddings image, the same way as app-image: the
+# ref is whatever the published embeddings chart pins, read from its values, so it
+# tracks EMBEDDINGS_CHART_VERSION automatically.
+embeddings-image: ghcr-login
+	@set -e; \
+	ref=$$(helm show values $(EMBEDDINGS_CHART) --version $(EMBEDDINGS_CHART_VERSION) \
+		| awk '$$1=="repository:"{gsub(/"/,"",$$2);r=$$2} $$1=="tag:"{gsub(/"/,"",$$2);t=$$2} END{print r":"t}'); \
+	test -n "$$ref" -a "$$ref" != ":" || { echo "could not resolve the embeddings image from $(EMBEDDINGS_CHART):$(EMBEDDINGS_CHART_VERSION)"; exit 1; }; \
+	echo "side-loading $$ref (linux/amd64) into $(CLUSTER)..."; \
+	docker pull --platform=linux/amd64 "$$ref"; \
+	kind load docker-image "$$ref" --name $(CLUSTER)
+
+# Apply the declarative Helm releases and block until they're ready (the
+# releases set `wait: true`). Idempotent: helmfile reconciles to the declared
+# state via helm-diff, so re-running is a no-op when nothing changed (e.g. after
+# bumping a pinned chart version). Requires helm + helmfile + the helm-diff
+# plugin (see README). Any `remote` first side-loads the published image(s).
+#
+# --skip-diff-on-install: helmfile diffs every release up front, before syncing
+# any. In ROUTING=gateway mode the `app`/`gateway` releases carry Gateway API
+# objects (HTTPRoute, Gateway, EnvoyProxy) whose CRDs the `envoy-gateway` release
+# installs — but on a fresh cluster those CRDs don't exist yet at diff time, so
+# the diff fails "no matches for kind HTTPRoute … ensure CRDs are installed".
+# `needs:` orders the *sync* correctly (CRDs first), and this skips the pre-sync
+# diff for not-yet-installed releases so the CRD/CR chicken-and-egg can't trip it.
+# Harmless otherwise: it only skips the (empty) diff of brand-new releases.
+baseline: $(BASELINE_DEPS)
+	helmfile --kube-context kind-$(CLUSTER) -f $(ROOT)/helmfile.yaml.gotmpl apply --skip-diff-on-install
+
+cluster-down:
+	kind delete cluster --name $(CLUSTER)
+
+# Routing namespaces to show in cluster-status, per ROUTING.
+ifeq ($(ROUTING),gateway)
+ROUTING_NS := envoy-gateway-system gateway
+else
+ROUTING_NS := ingress-nginx
+endif
+
+cluster-status:
+	$(KUBECTL) get nodes -o wide
+	$(KUBECTL) get pods --namespace hepta
+	@for ns in $(ROUTING_NS); do echo "--- $$ns ---"; $(KUBECTL) get pods --namespace $$ns; done

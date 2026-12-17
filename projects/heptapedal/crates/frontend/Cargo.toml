@@ -1,0 +1,17 @@
+[package]
+name = "hepta-frontend"
+version = "0.1.0"
+edition = "2024"
+
+# The wasm entry crate (cargo-leptos `lib-package`). It carries only the
+# `#[wasm_bindgen]` hydration entry point; all UI lives in `hepta-app`, pulled in
+# here with the `hydrate` feature so the browser bundle excludes server-only
+# code.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+app = { package = "hepta-app", path = "../app", default-features = false, features = ["hydrate"] }
+leptos = { workspace = true, features = ["hydrate"] }
+console_error_panic_hook = { workspace = true }
+wasm-bindgen = { workspace = true }

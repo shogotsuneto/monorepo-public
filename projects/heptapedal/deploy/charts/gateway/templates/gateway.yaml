@@ -1,0 +1,18 @@
+# The Gateway the app's HTTPRoute attaches to (parentRefs name: heptapedal,
+# namespace: gateway). Mirrors production's shared Gateway shape — accepts routes
+# from any namespace — so the app chart is identical local and prod; the only
+# difference is this local one has a single plain-HTTP listener (no TLS).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.gatewayName }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  gatewayClassName: {{ .Values.gatewayClassName }}
+  listeners:
+    - name: {{ .Values.listener.name }}
+      port: {{ .Values.listener.port }}
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: All

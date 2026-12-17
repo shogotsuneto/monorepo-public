@@ -1,0 +1,233 @@
+# Publish the app's *released*, immutable SemVer artifacts to GHCR on a `v*` tag:
+#   - the container image  ghcr.io/<owner>/heptapedal-app:<X.Y.Z> (+ moving X.Y / latest)
+#   - the Helm chart (OCI) ghcr.io/<owner>/charts/heptapedal-app  at version <X.Y.Z>
+#
+# This is the release counterpart of `app-publish.yml` (which publishes the moving
+# *dev* artifacts on every push to main). Here the git tag is the single source of
+# truth for the version, and the artifacts are immutable:
+#
+#   git tag v1.2.3 && git push origin v1.2.3
+#
+# Coherence with the dev scheme: the committed `Chart.yaml version:` names the
+# *next* release you're working toward, so dev builds are `<ver>-dev.<sha>`
+# (prereleases sorting just below it). Releasing checks the tag's X.Y.Z equals
+# that `version:` — a mismatch fails the run, so the tag can't drift from the repo.
+# After a *final* release the `bump` job below opens a PR raising `Chart.yaml
+# version:` to the next patch, so dev builds resume as prereleases *above* the
+# version just released (the post-release version bump, automated so it isn't
+# forgotten). Merge that PR — or edit its target to a minor/major if that's next.
+#
+# Immutability: git tags are never moved, and the run refuses to overwrite an
+# image or chart that already exists at this version (GHCR itself allows
+# overwrite, so we guard explicitly).
+#
+# GHCR auth is the built-in GITHUB_TOKEN with `packages: write`; `contents: write`
+# is for creating the GitHub Release. No PAT or repo secret.
+name: App release
+
+on:
+  push:
+    tags:
+      # Final releases and prereleases (v1.2.3, v1.2.3-rc.1). The `*.*` shape
+      # keeps unrelated tags (e.g. embeddings-v*) from triggering this.
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+
+# Never cancel a release mid-flight (a half-pushed artifact is worse than waiting).
+concurrency:
+  group: app-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/heptapedal-app
+
+jobs:
+  release:
+    name: release image + chart (SemVer)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release
+      packages: write # push image + chart to GHCR via GITHUB_TOKEN
+    outputs:
+      is_prerelease: ${{ steps.v.outputs.is_prerelease }}
+      version_core: ${{ steps.v.outputs.version_core }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # Derive the version from the tag (v1.2.3 -> 1.2.3), flag prereleases, and
+      # verify the release core (X.Y.Z, sans any -prerelease) matches the chart's
+      # committed `version:` so the tag can't drift from the repo.
+      - name: Resolve & verify version
+        id: v
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "tag '$GITHUB_REF_NAME' is not a SemVer v<X.Y.Z>[-pre] tag"; exit 1
+          fi
+          core="${version%%-*}"
+          chart_ver=$(yq '.version' deploy/charts/heptapedal-app/Chart.yaml)
+          if [[ "$core" != "$chart_ver" ]]; then
+            echo "tag version '$core' != heptapedal-app Chart.yaml version '$chart_ver'."
+            echo "Bump the chart's version: to match the tag (or tag the version the chart declares)."
+            exit 1
+          fi
+          is_pre=false
+          [[ "$version" == *-* ]] && is_pre=true
+          {
+            echo "version=$version"
+            echo "version_core=$core"
+            echo "major_minor=${core%.*}"
+            echo "is_prerelease=$is_pre"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Refuse to clobber an already-released image at this exact version.
+      - name: Guard image immutability
+        run: |
+          set -euo pipefail
+          ref="${REGISTRY}/${IMAGE_NAME}:${{ steps.v.outputs.version }}"
+          if docker manifest inspect "$ref" >/dev/null 2>&1; then
+            echo "image $ref already exists — releases are immutable; refusing to overwrite"; exit 1
+          fi
+
+      # Image tags from the resolved version (type=raw, not type=semver — the
+      # latter parses the git ref, which the app tag suits but the embeddings
+      # workflow's prefixed tag does not; type=raw keeps the two consistent). The
+      # immutable X.Y.Z always; the moving X.Y and latest only for final releases.
+      - name: Derive image tags & labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ steps.v.outputs.version }}
+            type=raw,value=${{ steps.v.outputs.major_minor }},enable=${{ steps.v.outputs.is_prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ steps.v.outputs.is_prerelease == 'false' }}
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push app image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      # Package the app chart at the release version, pinned to the release image,
+      # and push it as an OCI artifact. One immutable version — no moving chart
+      # pointer (consumers pin a version); the guard refuses an existing one.
+      - name: Package & push app chart (OCI, release)
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REGISTRY: ${{ env.REGISTRY }}
+          VERSION: ${{ steps.v.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          chart=deploy/charts/heptapedal-app
+
+          echo "${GITHUB_TOKEN}" | helm registry login "${REGISTRY}" -u "${{ github.actor }}" --password-stdin
+
+          # Immutability guard: refuse if this chart version is already published.
+          if helm show chart "oci://${REGISTRY}/${OWNER}/charts/heptapedal-app" --version "${VERSION}" >/dev/null 2>&1; then
+            echo "chart heptapedal-app ${VERSION} already published — refusing to overwrite"; exit 1
+          fi
+
+          # Stamp the release version + pin the image to the tag we just pushed.
+          yq -i ".version = \"${VERSION}\"" "$chart/Chart.yaml"
+          yq -i ".appVersion = \"${VERSION}\"" "$chart/Chart.yaml"
+          yq -i ".image.repository = \"${REGISTRY}/${OWNER}/heptapedal-app\"" "$chart/values.yaml"
+          yq -i ".image.tag = \"${VERSION}\"" "$chart/values.yaml"
+          yq -i ".image.pullPolicy = \"IfNotPresent\"" "$chart/values.yaml"
+
+          mkdir -p dist
+          helm package "$chart" --destination dist
+          helm push "dist/heptapedal-app-${VERSION}.tgz" "oci://${REGISTRY}/${OWNER}/charts"
+
+      # A GitHub Release with auto-generated notes, marked prerelease for -pre tags.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          args=(--generate-notes --title "${GITHUB_REF_NAME}")
+          [[ "${{ steps.v.outputs.is_prerelease }}" == "true" ]] && args+=(--prerelease)
+          gh release create "${GITHUB_REF_NAME}" "${args[@]}"
+
+  # After a *final* release, open a PR bumping the committed chart `version:` to
+  # the next patch, so dev builds resume as `<next>-dev.<sha>` prereleases sorting
+  # *above* the version just released (rather than staying at `<released>-dev`,
+  # which sorts below it). This automates the post-release bump so it isn't
+  # forgotten. Separate job so a PR-open failure doesn't mark the (already
+  # published) release as failed. Skipped for prereleases (still working toward
+  # the same version). NOTE: a PR opened with the built-in GITHUB_TOKEN does not
+  # itself trigger CI — this bump only touches Chart.yaml, so review + merge it.
+  bump:
+    name: open post-release version-bump PR
+    needs: release
+    if: needs.release.outputs.is_prerelease == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the bump branch
+      pull-requests: write # open the PR
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main # bump main's committed version, not the tagged commit
+      - name: Open version-bump PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASED: ${{ needs.release.outputs.version_core }}
+        run: |
+          set -euo pipefail
+          chart=deploy/charts/heptapedal-app
+
+          # Idempotent: only bump if main still sits at the version we just
+          # released (a workflow re-run, or an already-merged manual bump, no-ops).
+          current=$(yq '.version' "$chart/Chart.yaml")
+          if [[ "$current" != "$RELEASED" ]]; then
+            echo "chart version is '$current', not the released '$RELEASED' — already past it; nothing to bump"
+            exit 0
+          fi
+
+          IFS=. read -r major minor patch <<< "$RELEASED"
+          next="${major}.${minor}.$((patch + 1))"
+          branch="chore/bump-heptapedal-app-${next}"
+
+          # Don't duplicate the PR if a prior run already opened this branch.
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            echo "branch $branch already exists — bump PR already open"; exit 0
+          fi
+
+          # For the app chart, appVersion tracks the chart's own SemVer (the
+          # release step stamps both), so bump both together.
+          yq -i ".version = \"${next}\"" "$chart/Chart.yaml"
+          yq -i ".appVersion = \"${next}\"" "$chart/Chart.yaml"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "chore: bump heptapedal-app chart to ${next} (post-release of v${RELEASED})"
+          git push origin "$branch"
+
+          gh pr create \
+            --base main --head "$branch" \
+            --title "chore: bump heptapedal-app chart to ${next} (post-release)" \
+            --body "Automated post-release bump after \`v${RELEASED}\`. Raises the committed \`heptapedal-app\` chart \`version:\`/\`appVersion:\` to \`${next}\`, so dev builds resume as \`${next}-dev.<sha>\` prereleases sorting above the released \`${RELEASED}\`. If the next release is a minor/major, edit the version here before merging."

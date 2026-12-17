@@ -1,0 +1,5 @@
+/target
+.envrc
+/.mcp.json
+# Local secret material (e.g. the agent-auth signing key; see .envrc.example).
+/.secrets

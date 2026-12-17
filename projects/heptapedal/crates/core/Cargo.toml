@@ -1,0 +1,27 @@
+[package]
+name = "hepta-core"
+version = "0.1.0"
+edition = "2024"
+
+# The shared data layer: Postgres access, embeddings, and the prompt / story /
+# link / search domain logic. Server-only by construction — its `sqlx` /
+# `tokio` / `reqwest` dependencies do not compile to wasm, which is exactly why
+# the web UI (`hepta-app`) pulls this crate in only behind its `ssr` feature.
+[lib]
+name = "hepta_core"
+path = "src/lib.rs"
+
+[dependencies]
+sqlx = { workspace = true }
+pgvector = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+uuid = { workspace = true }
+time = { workspace = true }
+# MCP token generation + hashing (was in the server; now the data layer owns it).
+sha2 = { workspace = true }
+rand = { workspace = true }
+base64 = { workspace = true }

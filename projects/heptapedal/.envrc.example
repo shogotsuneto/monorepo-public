@@ -1,0 +1,112 @@
+# Host ports docker compose publishes postgres / the embeddings server on.
+# Change them if another project already uses 5432 / 8080; the URLs below
+# follow.
+export HEPTA_PG_PORT=5432
+export HEPTA_EMBEDDER_PORT=8080
+
+export DATABASE_URL=postgres://app_user:app_password@localhost:$HEPTA_PG_PORT/hepta
+# Optional: pin the CLI to a user id (the server derives it from the session).
+# export HEPTA_USER_ID=00000000-0000-0000-0000-000000000000
+
+# The embeddings server (TEI), which docker-compose brings up on
+# $HEPTA_EMBEDDER_PORT. The CLI, the /mcp surface, and the /search page all
+# embed through it.
+export HEPTA_EMBEDDER_URL=http://localhost:$HEPTA_EMBEDDER_PORT
+
+# Web login (Supabase). From your Supabase project → Project Settings → API.
+# Access tokens are verified against the project's JWKS (asymmetric ES256 keys),
+# fetched from {SUPABASE_URL}/auth/v1/.well-known/jwks.json — no JWT secret here.
+export SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+export SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR-KEY
+# The session cookie is marked Secure by default (only sent over HTTPS). This
+# line disables it for local http dev; in production (HTTPS) leave it unset.
+export HEPTA_COOKIE_SECURE=false
+
+# This app's public origin (scheme + host, NO trailing slash). Sent to GoTrue as
+# `redirect_to` so the confirmation / password-reset email links come back to
+# this dev server instead of the project's global Site URL. Optional: unset it in
+# a deployment whose origin already matches the Site URL (GoTrue then uses the
+# Site URL). The origin must be in the project's Redirect URLs allowlist (if a
+# local link falls back to the Site URL, the allowlist entry's trailing slash is
+# the thing to check — see docs/supabase-email-templates.md). The email templates
+# add the /set-password and /reset-password paths.
+export HEPTA_EMAIL_REDIRECT_BASE=http://localhost:3000
+
+# Bot protection (Cloudflare Turnstile) on sign up, password reset, and login. Off unless BOTH are set; setting only
+# one fails startup. Cloudflare's test keys: site 1x00000000000000000000AA with
+# secret 1x0000000000000000000000000000000AA (always passes) or
+# 2x0000000000000000000000000000000AA (always fails).
+# export TURNSTILE_SITE_KEY=
+# export TURNSTILE_SECRET_KEY=
+
+# The /mcp transport only accepts requests whose Host header is allowed; rmcp
+# defaults to loopback (localhost / 127.0.0.1 / ::1), which already covers local
+# dev (:3000) and the Kind stack (:8088). A public deployment must add its own
+# hostname(s) here (comma-separated) or /mcp 403s with "Host header is not
+# allowed"; unset locally. (issue #76)
+# export HEPTA_MCP_ALLOWED_HOSTS=heptapedal.example.com
+
+# OAuth for /mcp (issue #84), for MCP clients that can't send a PAT header
+# (ChatGPT). Off unless BOTH are set: /mcp then serves RFC 9728 metadata at
+# /.well-known/oauth-protected-resource/mcp and its 401s point there.
+# HEPTA_MCP_RESOURCE is this server's public /mcp URL; HEPTA_AGENT_AUTH_ISSUERS
+# lists the agent-auth issuer(s), comma-separated — the first is advertised,
+# the rest are only accepted (for an issuer change). https, or http on localhost.
+# export HEPTA_MCP_RESOURCE=http://localhost:3000/mcp
+# export HEPTA_AGENT_AUTH_ISSUERS=http://localhost:3100
+# Optional: where hepta itself calls the current issuer (consent / grants API,
+# JWKS) when that isn't the issuer URL — the chart sets the in-cluster Service.
+# export HEPTA_AGENT_AUTH_INTERNAL_URL=http://agent-auth:80
+
+# Personal access tokens for talking to the /mcp surface from an MCP client (e.g.
+# Claude Code). Issue one from the web UI at /tokens (shown once), paste it here,
+# and `direnv allow`. Copy .mcp.json.example → .mcp.json (gitignored); it reads
+# these as ${HEPTA_PAT} / ${HEPTA_PAT_KIND}, so no secret lands in version control.
+# export HEPTA_PAT=hep_pat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx       # local server (:3000)
+# export HEPTA_PAT_KIND=hep_pat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  # Kind stack (:8088)
+
+# Agent authorization server (crates/agent-auth, issue #84) — the OAuth server
+# that MCP clients like ChatGPT sign in through. Only needed when running it:
+#   cargo run -p hepta-agent-auth
+# The issuer is a bare origin (no path, no trailing slash); plain http is
+# accepted only for localhost. The signing key is an ES256 (P-256) PKCS#8 PEM —
+# generate one with:
+#   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out .secrets/agent-auth-signing.pem
+# AGENT_AUTH_ADDR defaults to 127.0.0.1:3100.
+# Its own database is created by docker/init.sql on a fresh volume. On an
+# existing volume (init.sql won't re-run), create it by hand:
+#   docker compose exec postgres psql -U postgres \
+#     -c "CREATE USER agent_auth_user WITH PASSWORD 'agent_auth_password'" \
+#     -c "CREATE DATABASE agent_auth OWNER agent_auth_user" \
+#     -c "REVOKE CONNECT ON DATABASE agent_auth FROM PUBLIC" \
+#     -c "REVOKE CONNECT ON DATABASE hepta FROM PUBLIC"
+# then migrate it (separately from hepta's migrations):
+#   sqlx migrate run --source crates/agent-auth/migrations -D "$AGENT_AUTH_DATABASE_URL"
+# AGENT_AUTH_RESOURCE must equal HEPTA_MCP_RESOURCE exactly (it's the tokens'
+# aud). AGENT_AUTH_ALLOWED_CLIENT_HOSTS lists the CIMD client_id hosts allowed
+# to connect (exact host, or .domain for subdomains); empty refuses everyone —
+# a refused client's client_id is logged, which is how to find the host to add.
+# AGENT_AUTH_SUPABASE_URL is the Supabase project whose users may approve on
+# the consent page (the same project as SUPABASE_URL above).
+# export AGENT_AUTH_ISSUER=http://localhost:3100
+# export AGENT_AUTH_SIGNING_KEY="$(cat .secrets/agent-auth-signing.pem)"
+# export AGENT_AUTH_DATABASE_URL=postgres://agent_auth_user:agent_auth_password@localhost:$HEPTA_PG_PORT/agent_auth
+# export AGENT_AUTH_RESOURCE=http://localhost:3000/mcp
+# export AGENT_AUTH_CONSENT_URL=http://localhost:3000/oauth/consent
+# export AGENT_AUTH_ALLOWED_CLIENT_HOSTS=chatgpt.com,claude.ai
+# export AGENT_AUTH_SUPABASE_URL="$SUPABASE_URL"
+# /authorize rate limit per client address (default 30/min; 0 = off). Run
+# directly, nothing sits in front, so the proxy hop count stays at its default 0.
+# export AGENT_AUTH_AUTHORIZE_PER_MINUTE=30
+
+# GHCR credentials for `make … APP=remote` / `EMBEDDINGS=remote` in deploy/ (a
+# GitHub username + a PAT with read:packages). See deploy/README.md. Only needed
+# to smoke-test the GHCR-published dev artifacts on the local Kind cluster.
+# export GHCR_USERNAME=your-github-username
+# export GHCR_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# Dedicated dev/test account for local browser previews (docs/dev-preview.md).
+# Used ONLY by the preview login step — never by the `hepta` server. Keep the
+# password here (this file is gitignored); never commit it or paste it in chat.
+# export HEPTA_DEV_EMAIL=you+dev@example.com
+# export HEPTA_DEV_PASSWORD=your-test-account-password

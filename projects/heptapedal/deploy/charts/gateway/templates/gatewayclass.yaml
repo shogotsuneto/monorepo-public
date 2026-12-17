@@ -1,0 +1,14 @@
+# The GatewayClass (cluster-scoped) bound to Envoy Gateway's controller. Its
+# parametersRef points at the EnvoyProxy below, which is how the data-plane
+# customizations (ingress-ready node + host ports) reach the managed proxy.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: {{ .Values.gatewayClassName }}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: {{ .Values.gatewayName }}-proxy
+    namespace: {{ .Release.Namespace }}

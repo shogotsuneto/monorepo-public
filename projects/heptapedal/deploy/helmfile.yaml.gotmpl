@@ -1,0 +1,200 @@
+# Declarative set of Helm releases that make up the in-cluster baseline an app
+# lands on. Applied with `helmfile apply` (see deploy/Makefile).
+#
+# These same charts + values are the artifact production shares: Argo CD renders
+# them in prod, while helmfile is just the lightweight local applier of the same
+# set — so local and prod consume one chart set, not two parallel definitions.
+# App / Postgres / embeddings releases join here in later phases.
+#
+# Two independent env-var toggles let a release come from GHCR instead of the
+# in-repo/local build — set by the Makefile from APP=remote / EMBEDDINGS=remote:
+#   APP_REMOTE=1         the `app` release uses the GHCR-published dev chart
+#                        (oci://…/charts/heptapedal-app) instead of ./charts/heptapedal-app.
+#   EMBEDDINGS_REMOTE=1  the `embeddings` release points at the GHCR-published
+#                        image instead of the locally built one (its chart stays local).
+# In both cases the (amd64) image is side-loaded onto the Kind nodes by the
+# Makefile — not pulled by the node — so it runs under qemu on Apple Silicon; see
+# deploy/Makefile. Unset = the normal local-dev loop (`make cluster-up`).
+{{- /*
+  ROUTING selects the entry surface (set by the Makefile; default `ingress`):
+    ingress  ingress-nginx + the app chart's Ingress (the original local flow).
+    gateway  Envoy Gateway (Gateway API) + a local Gateway, and the app's
+             HTTPRoute instead — parity with production's Gateway-API routing.
+  The two are mutually exclusive (both would fight over the node's :80), so each
+  release is toggled with `installed:` and helmfile uninstalls the other on
+  switch. The URL stays http://localhost:8088 either way.
+*/ -}}
+{{- $gateway := eq (env "ROUTING" | default "ingress") "gateway" }}
+{{- /*
+  OAUTH=on turns on OAuth for /mcp (issue #84): the app chart also runs
+  agent-auth, and app-secret creates its Secret with the signing key from
+  AGENT_AUTH_SIGNING_KEY. Locally the issuer shares the app's origin
+  (http://localhost:8088): agent-auth's route claims only its four exact paths,
+  so both fit behind the one host port. Production gives it a host of its own.
+*/ -}}
+{{- $oauth := eq (env "OAUTH" | default "off") "on" }}
+
+helmDefaults:
+  wait: true
+  timeout: 300
+  createNamespace: true
+
+repositories:
+  - name: ingress-nginx
+    url: https://kubernetes.github.io/ingress-nginx
+  - name: metrics-server
+    url: https://kubernetes-sigs.github.io/metrics-server/
+
+releases:
+  # The single same-origin entry — issue #11's "nginx front" as a Kubernetes
+  # Ingress. Configured for Kind via values (binds the ingress-ready node's host
+  # ports), replacing the turnkey kind static manifest we used before.
+  - name: ingress-nginx
+    namespace: ingress-nginx
+    # Not in gateway mode: Envoy Gateway takes the node's :80 instead.
+    installed: {{ not $gateway }}
+    chart: ingress-nginx/ingress-nginx
+    # Chart version (maps to controller app v1.11.2). Bump deliberately; see
+    # https://github.com/kubernetes/ingress-nginx/releases (the `ingress-nginx-X.Y.Z` tag).
+    version: 4.15.1
+    values:
+      - values/ingress-nginx.local.yaml
+
+  # Gateway API routing (ROUTING=gateway), the production-parity alternative to
+  # ingress-nginx. Envoy Gateway installs its controller + the Gateway API CRDs
+  # (it bundles the experimental-channel *superset* — there's no values toggle
+  # to swap in the standard set); the local `gateway` chart below adds the
+  # GatewayClass / Gateway / EnvoyProxy. Our resources use only standard-channel
+  # v1 types (HTTPRoute / Gateway), which is what production serves, so the
+  # controller version here doesn't have to match production's: it follows
+  # upstream through Renovate.
+  - name: envoy-gateway
+    namespace: envoy-gateway-system
+    installed: {{ $gateway }}
+    chart: oci://docker.io/envoyproxy/gateway-helm
+    version: 1.10.0
+
+  # The local Gateway API objects (GatewayClass + Gateway `heptapedal` in the
+  # `gateway` ns + the Kind-tuned EnvoyProxy). Mirrors the shared Gateway that
+  # production manages outside the app chart, so the app's httpRoute.parentRefs
+  # resolve the same way. After Envoy Gateway (its CRDs + controller must exist).
+  - name: gateway
+    namespace: gateway
+    installed: {{ $gateway }}
+    chart: ./charts/gateway
+    needs:
+      - envoy-gateway-system/envoy-gateway
+
+  # Resource metrics (CPU/memory) for `kubectl top`. Pinned by chart version; see
+  # https://github.com/kubernetes-sigs/metrics-server/releases.
+  - name: metrics-server
+    namespace: kube-system
+    chart: metrics-server/metrics-server
+    version: 3.14.0
+    values:
+      - values/metrics-server.local.yaml
+
+  # The dev database: pgvector Postgres in-cluster, parity with docker-compose.
+  # A local chart (deploy/charts/postgres) wrapping the pgvector image, since the
+  # off-the-shelf charts don't ship it. Creates the `hepta` namespace. Production
+  # is expected to use a managed Postgres rather than this release.
+  - name: postgres
+    namespace: hepta
+    chart: ./charts/postgres
+
+  # The embeddings server (TEI), using the model-baked image (built + loaded into
+  # the cluster by `make images`) so the pod starts without a model download.
+  - name: embeddings
+    namespace: hepta
+{{- if env "EMBEDDINGS_REMOTE" }}
+    # EMBEDDINGS=remote: the GHCR-published dev chart, which pins its matching GHCR
+    # dev image and keeps the local-oriented defaults, so no value overrides are
+    # needed. Its amd64 image is *side-loaded* by `make baseline EMBEDDINGS=remote`
+    # (docker pull --platform=linux/amd64 + kind load, like the app image) rather
+    # than pulled by the node — pullPolicy IfNotPresent then uses that local copy,
+    # run under qemu emulation. The default is the moving `<ver>-dev` pointer,
+    # derived from the committed chart `version:` so it tracks a version bump;
+    # override to pin a build with EMBEDDINGS_CHART_VERSION=<ver>-dev.<sha> (or
+    # point elsewhere with EMBEDDINGS_CHART).
+    chart: {{ env "EMBEDDINGS_CHART" | default "oci://ghcr.io/shogotsuneto/charts/heptapedal-embeddings" }}
+    version: {{ env "EMBEDDINGS_CHART_VERSION" | default (printf "%s-dev" (readFile "charts/heptapedal-embeddings/Chart.yaml" | fromYaml).version) }}
+{{- else }}
+    chart: ./charts/heptapedal-embeddings
+{{- end }}
+
+  # The app's Secret (DATABASE_URL + Supabase), for LOCAL dev only — keeps the
+  # local stack declarative. In production this Secret comes from Sealed Secrets /
+  # ESO / … instead, and the app chart consumes it by name either way. Supabase
+  # config is pulled from the environment (your .envrc) at apply time, so it never
+  # lands in git — hence `requiredEnv`.
+  - name: app-secret
+    namespace: hepta
+    chart: ./charts/app-secret
+    values:
+      - supabase:
+          url: {{ requiredEnv "SUPABASE_URL" | quote }}
+          publishableKey: {{ requiredEnv "SUPABASE_PUBLISHABLE_KEY" | quote }}
+{{- if $oauth }}
+        agentAuth:
+          enabled: true
+          # toJson, not quote: a multi-line PEM must keep its newlines.
+          signingKey: {{ requiredEnv "AGENT_AUTH_SIGNING_KEY" | toJson }}
+{{- end }}
+
+  # The app itself (the `hepta` server) behind an Ingress. Built + loaded by
+  # `make images`. Comes up after its Secret + postgres + embeddings (it connects
+  # to both at startup, and the pre-install migrate Job reads DATABASE_URL from
+  # the Secret).
+  - name: app
+    namespace: hepta
+{{- if env "APP_REMOTE" }}
+    # APP=remote (APP_REMOTE): the GHCR-published dev chart, which already pins the
+    # matching GHCR dev image and keeps the local-oriented defaults (embeddings:80,
+    # app-secrets, cookieSecure:false), so no value overrides are needed. On the
+    # local Kind cluster the amd64 image is *side-loaded* by `make baseline
+    # APP=remote` (docker pull --platform=linux/amd64 + kind load, exactly like
+    # the embeddings image) rather than pulled by the node — pullPolicy
+    # IfNotPresent then uses that local copy, which runs under the Docker VM's
+    # qemu emulation. The default is the moving `<ver>-dev` pointer, derived from
+    # the committed chart `version:` so it tracks a version bump; override to pin
+    # a build with APP_CHART_VERSION=<ver>-dev.<sha> (or point elsewhere with
+    # APP_CHART).
+    chart: {{ env "APP_CHART" | default "oci://ghcr.io/shogotsuneto/charts/heptapedal-app" }}
+    version: {{ env "APP_CHART_VERSION" | default (printf "%s-dev" (readFile "charts/heptapedal-app/Chart.yaml" | fromYaml).version) }}
+{{- else }}
+    chart: ./charts/heptapedal-app
+{{- end }}
+    # The Kind stack's own public origin: the app is reached at
+    # http://localhost:8088 here (both routing modes), so the confirmation /
+    # reset email links must come back there. The chart default is empty
+    # (production falls back to the Supabase Site URL) — the local applier fills
+    # it in. Same key on the local and GHCR-published app chart, so it also
+    # applies under APP=remote.
+    values:
+      - emailRedirectBase: http://localhost:8088
+{{- if $oauth }}
+      - oauth:
+          enabled: true
+          resource: http://localhost:8088/mcp
+          issuer: http://localhost:8088
+{{- end }}
+{{- if $gateway }}
+      # ROUTING=gateway: expose via the HTTPRoute (attached to the local
+      # `heptapedal` Gateway) instead of the Ingress. Same value keys on both the
+      # local and the GHCR-published app chart, so this override works either way.
+      - ingress:
+          enabled: false
+        httpRoute:
+          enabled: true
+          parentRefs:
+            - name: heptapedal
+              namespace: gateway
+              sectionName: http
+{{- end }}
+    needs:
+      - hepta/app-secret
+      - hepta/postgres
+      - hepta/embeddings
+{{- if $gateway }}
+      - gateway/gateway
+{{- end }}

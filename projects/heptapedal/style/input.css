@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* Tailwind v4 defaults dark mode to `prefers-color-scheme`; switch it to a
+   class so the theme script in `shell()` can toggle (and persist) it: `dark:`
+   utilities apply under a `.dark` on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Where class names live — Leptos puts them inside `view!` macros in the Rust
+   sources, which sit a directory up from this file. (v4 auto-detects content,
+   but be explicit so nothing is missed.) */
+@source "../crates";
+
+/* Element-level defaults (classless), so the bare semantic markup
+   (`<h1>`, `<a>`, …) looks right without a class on every node. These are base
+   *element* tweaks, not the `@apply` "semantic component classes" Tailwind
+   discourages — the repeated utility runs (buttons, cards, inputs, …) live in
+   Rust now, as the components + class constants in `crates/app/src/ui.rs`.
+   Colors are paired light/dark — a `dark` class on <html> flips them. Palette:
+   zinc neutrals + a sky accent, tuned to be easy on the eyes for long study
+   sessions. */
+@layer base {
+  body {
+    @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+  }
+  h1 {
+    @apply text-2xl font-bold tracking-tight;
+  }
+  h2 {
+    @apply mt-8 mb-2 text-lg font-semibold;
+  }
+  a {
+    @apply text-sky-600 hover:underline dark:text-sky-400;
+  }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "hepta-smoke"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Smoke tests: black-box checks of a *running* deployment, chosen by
+# `HEPTA_TEST_URL` (local `cargo leptos watch`, the Kind stack, production).
+# They speak only HTTP and MCP: no dependency on any other crate here, and no
+# knowledge of how the web UI is built. Browser tests of the UI are a different
+# suite ("e2e"); the line between the two is drawn at the top of
+# tests/smoke.rs.
+
+[dev-dependencies]
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }

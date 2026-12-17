@@ -357,6 +357,7 @@ changes other than fixes that keep it publishable. `//tools/repo:projects_test` 
 equal to `.bazelignore`.
 
 <!-- not-yet-integrated:start -->
+- `projects/heptapedal/`: imported 2026-12-17
 <!-- not-yet-integrated:end -->
 
 ## How changes are made
@@ -387,7 +388,7 @@ readable here. Details are in [`AGENTS.md`](AGENTS.md) ("Decisions and how to fi
 | — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
 | 1 | Agent environment: isolated Dev Container per worktree, Orca integration ([specs/003-agent-environment](specs/003-agent-environment/)) | done |
 | 2 | Import procedure: files only into `projects/<name>/`, pre-import scan, `ORIGIN` record, tag prefixes ([specs/005-import-procedure](specs/005-import-procedure/)) | done |
-| 3 | First project: heptapedal (Rust / Leptos) — import, Bazel build, images, release | planned |
+| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; integration next |
 | … | Further projects, each through its own import spec | — |
 
 ## License
