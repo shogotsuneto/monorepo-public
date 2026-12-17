@@ -127,8 +127,9 @@ in, and when.
 - **Several conversations at once in one worktree**: the one opened last is the one `-c` returns to.
 - **A conversation is cleared (`/clear`) or another is resumed from inside Claude Code**: the one the
   person was then in counts as the last opened.
-- **A conversation in which nothing was said** (opened and closed, or just cleared): Claude Code does not
-  keep it, so it does not count, and `-c` returns to the one before it.
+- **A conversation in which nothing was said** (opened and closed, or just cleared): it does not
+  count, and `-c` returns to the one before it. There is nothing in it to return to, and Claude Code
+  does not always keep it.
 - **The recorded conversation no longer exists** (Claude Code deletes old ones by its own retention
   setting): `-c` says so and points to `-r`, as without a record.
 - **The last conversation was opened in another directory of the worktree**: `-c` alone opens it in the

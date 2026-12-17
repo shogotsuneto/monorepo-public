@@ -141,9 +141,11 @@ The login is kept on the volume `monorepo-public-agent-codex`. To use an API key
 ### Daily use
 
 ```sh
-tools/agent/claude.sh                    # opens Claude Code where you are on the host
+tools/agent/claude.sh                    # new Claude Code conversation, where you are on the host
+tools/agent/claude.sh -c                 # returns to the conversation last opened in this worktree
+tools/agent/claude.sh -r                 # chooses from the conversations of all worktrees
 tools/agent/claude.sh -C projects/foo    # opens the given directory
-tools/agent/claude.sh -- -c              # arguments after -- go to claude (here: resume the last conversation)
+tools/agent/claude.sh -h                 # all options
 tools/agent/codex.sh -C projects/foo     # Codex CLI in the given directory
 tools/agent/codex.sh -- resume --last    # resume Codex's last conversation
 ```
@@ -172,6 +174,11 @@ tools/agent/codex.sh -- resume --last    # resume Codex's last conversation
 - The agents' logins and Bazel's repository and disk caches (plus the pnpm store) are shared by all
   containers (`monorepo-public-agent-claude`, `-codex`, `-shared-cache`), so a recreated container
   needs no new login and rebuilds from cache.
+- Claude Code's conversations are shared by all containers too, and stay when a worktree is removed.
+  `claude.sh` names a new one after the worktree and the start time (`amphipod 12-17 18:20`), and
+  remembers in the container which one was opened last, for `-c`. A conversation counts from its
+  first message. One that `claude.sh` has not opened in this worktree before (an older one, or
+  another worktree's) is reached with `-r`; from then on `-c` returns to it.
 - The clone (`monorepo-public-agent-workspace-<id>`) and Bazel's output base
   (`monorepo-public-agent-cache-<id>`) belong to one container; `<id>` comes from the worktree's
   path. To start over with a fresh clone, `tools/agent/prune.sh --worktree .` removes the container
@@ -208,7 +215,8 @@ itself, so you never name branches or reset the worktree's branch.
 3. Receive it in that worktree: `git fetch origin && git switch feature/NNN-<slug>`. A change you
    asked to make without a spec arrives the same way, on `docs/<slug>` or `fix/<slug>`.
 4. For the next feature, just ask; no need to switch the host branch back. Start Claude in a **new
-   conversation** (not `tools/agent/claude.sh -- -c`, which resumes the previous feature's).
+   conversation** (`tools/agent/claude.sh` without `-c`, which would return to the previous
+   feature's).
 
 Orca settings (per person, outside the repository):
 

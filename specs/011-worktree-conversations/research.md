@@ -28,8 +28,9 @@ Both write nothing to their output and always succeed, so they neither add to th
 when the person switches conversation inside Claude Code. Observed:
 
 - `/clear` starts a new ID (source `clear`) and keeps the name;
-- a conversation in which nothing was sent leaves no transcript, so resuming its ID fails. Recording at
-  start would make `-c` fail after opening and closing Claude Code; hence the first message;
+- a conversation in which nothing was sent sometimes leaves no transcript, so that resuming its ID fails,
+  and sometimes an empty one. Recording at start would make `-c` fail, or return to an empty conversation,
+  after merely opening and closing Claude Code; hence the first message;
 - settings given with `--settings` apply to that launch only: a `claude` started by an agent inside the
   container is not recorded.
 

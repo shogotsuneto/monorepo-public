@@ -12,7 +12,9 @@ bazel build --config=lint //...
 
 ## On the host, with real containers
 
-In two worktrees that have this change, with their containers as they are (not recreated).
+In two worktrees, with their containers as they are (not recreated). Before the merge, get the change in
+each with `git fetch origin && git switch --detach origin/feature/011-worktree-conversations` (detached,
+because two worktrees cannot have the same branch checked out), and go back with `git switch -` afterwards.
 
 1. In worktree A: `tools/agent/claude.sh`, send any message, quit. In worktree B: the same.
 2. In worktree A: `tools/agent/claude.sh -c` opens A's conversation, not B's. Quit.
