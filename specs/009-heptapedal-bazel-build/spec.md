@@ -118,8 +118,8 @@ documents describe commands and paths that work in this repository.
 half is unchecked.
 
 **Independent Test**: read the README entry, then follow the native build, test and web development
-commands in the project's README and `CLAUDE.md`. Remove the entry's note, or the entry: the
-repository check fails.
+commands in the project's README and `CLAUDE.md`. Remove the entry's note: the repository check
+fails.
 
 **Acceptance Scenarios**:
 
