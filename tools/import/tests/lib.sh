@@ -83,7 +83,7 @@ found=0
   echo "["
   sep=""
   while IFS= read -r f; do
-    line=\$(grep -n FAKE-SECRET "\$f" | head -1 | cut -d: -f1)
+    line=\$(grep -an FAKE-SECRET "\$f" | head -1 | cut -d: -f1)
     secret=\$(grep -ao 'FAKE-SECRET[A-Za-z0-9_-]*' "\$f" | head -1)
     case "\$secret" in
       FAKE-SECRET-SHORT) secret=ab ;;
@@ -203,6 +203,20 @@ write_rules() {
   for l in "$@"; do printf '%s\n' "$l" >> "$file"; done
 }
 
+# A PATH holding the commands import.sh and git need, the fake gitleaks, and not perl
+path_without_perl() {
+  local dir="$CASE_DIR/noperl" cmd p
+  mkdir -p "$dir"
+  for cmd in bash sh git dirname basename cat sed grep awk tr sort mktemp rm cut head tail wc env \
+    readlink ls mkdir printf mv cp chmod ln od date tar find rmdir; do
+    p=$(command -v "$cmd" 2> /dev/null || true)
+    case "$p" in /*) ln -sf "$p" "$dir/$cmd" ;; esac
+  done
+  # git runs helpers from its exec path, which stays reachable without PATH
+  ln -sf "$CASE_DIR/gl/gitleaks" "$dir/gitleaks"
+  echo "$dir"
+}
+
 # A fresh directory for draft rule files, outside the target; it does not exist yet: draft_dir
 draft_dir() {
   printf '%s' "$(mktemp -d "$CASE_DIR/drafts.XXXXXX")/drafts"
@@ -211,7 +225,7 @@ draft_dir() {
 # Fails unless FILE has the permission bits MODE (for example 600); GNU stat, as in CI
 assert_mode() {
   local got
-  got=$(stat -c %a "$1" 2> /dev/null || stat -f %Lp "$1")
+  got=$(stat -c %a "$1" 2> /dev/null || stat -f %Lp "$1" 2> /dev/null || echo missing)
   assert_eq "$got" "$2" "mode of $(basename "$1")"
 }
 

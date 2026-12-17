@@ -198,6 +198,29 @@ while [ "$visibility" = public ] && [ "$i" -lt "$rep_n" ]; do
   i=$((i + 1))
 done
 
+# The draft directory (specs/008-import-rule-drafts research.md R9): outside the checkout, not a
+# symlink, without earlier drafts. It is created only when there is something to write; files and
+# directories made in draft mode are readable by their owner only.
+if [ "$draft_given" = 1 ]; then
+  [ ! -L "$draft_dir" ] || die "the draft directory $draft_dir is a symlink; give a directory itself"
+  if [ -e "$draft_dir" ]; then
+    [ -d "$draft_dir" ] || die "the draft directory $draft_dir is not a directory"
+    draft_real=$(cd "$draft_dir" && pwd -P)
+  else
+    draft_real=$(cd "$(dirname "$draft_dir")" 2> /dev/null && pwd -P) \
+      || die "the parent directory of the draft directory $draft_dir does not exist"
+    draft_real=$draft_real/$(basename "$draft_dir")
+  fi
+  case "$draft_real/" in
+    "$top_real/"*) die "the draft directory $draft_dir is inside the checkout ($top); keep it outside, where it cannot be committed" ;;
+  esac
+  for held in "$draft_dir"/secrets*.tsv "$draft_dir"/rules*.tsv; do
+    { [ ! -e "$held" ] && [ ! -L "$held" ]; } \
+      || die "the draft directory $draft_dir already holds draft rule files; give a new directory"
+  done
+  umask 077
+fi
+
 # --- Step 2: tools -------------------------------------------------------------------------------
 
 pin=$(sed -n 's/^gitleaks *= *"\([^"]*\)".*/\1/p' .mise.toml 2> /dev/null || true)
@@ -208,6 +231,9 @@ have=${have#v}
 [ "$have" = "$pin" ] || die "gitleaks $have found, but .mise.toml pins $pin; run 'mise install'"
 # perl replaces the strings in file contents, byte for byte (specs/007-import-replacement R4)
 [ "$rep_n" = 0 ] || command -v perl > /dev/null 2>&1 || die "perl not found; it is needed for replace rules"
+# The draft mode reads gitleaks' report with perl's core JSON::PP (specs/008-import-rule-drafts R2)
+[ "$draft_given" = 0 ] || perl -MJSON::PP -e 1 > /dev/null 2>&1 \
+  || die "perl with its core module JSON::PP not found; it is needed for the draft mode"
 
 # --- Temporary directory and the restore on failure ----------------------------------------------
 
@@ -674,6 +700,10 @@ fi
 # marked names-source for review. The repository name is left out when it equals the project name,
 # which the directory already shows. Strings shorter than 3 characters are left out as noise.
 names_source_files=""
+host=""
+owner=""
+path_part=""
+repo_name=""
 if [ "$visibility" = private ]; then
   : > "$tmp/tokens"
   add_token() {
@@ -706,11 +736,16 @@ fi
 # not for what is published here (research.md R2). Sets scan to gitleaks' exit status.
 printf '# Only gitleaks defaults: a .gitleaks.toml copied from the source is not read.\n[extend]\nuseDefault = true\n' > "$tmp/gitleaks.toml"
 mkdir -p "$tmp/no-ignore"
-run_gitleaks() { # DIR REPORT
+# With "unredacted" (draft mode only), the report keeps the found values for the secret file: it
+# stays in $tmp, which only its owner can read, and is never printed (specs/008-import-rule-drafts
+# research.md R2).
+run_gitleaks() { # DIR REPORT [unredacted]
+  local redact=--redact
+  [ "${3:-}" != unredacted ] || redact=""
   set +e
   gitleaks dir --no-banner --log-level error \
     --config "$tmp/gitleaks.toml" --gitleaks-ignore-path "$tmp/no-ignore" --ignore-gitleaks-allow \
-    --max-archive-depth 8 --redact --report-format json --report-path "$2" \
+    --max-archive-depth 8 $redact --report-format json --report-path "$2" \
     --exit-code 1 "$1" >&2
   scan=$?
   set -e
@@ -761,24 +796,43 @@ if [ "$differs" = 1 ]; then
 fi
 
 echo "$PROG: scanning $(wc -l < "$tmp/files" | tr -d ' ') files with gitleaks $pin" >&2
-run_gitleaks "$stage" "$tmp/report.json"
+findings=""
+if [ "$draft_given" = 1 ]; then
+  run_gitleaks "$stage" "$tmp/report.json" unredacted
+else
+  run_gitleaks "$stage" "$tmp/report.json"
+fi
 if [ "$scan" -ne 0 ]; then
   findings=$(findings_of "$tmp/report.json" "$stage" | while IFS= read -r f; do
     printf '  %s:%s\n' "${f%"$tab"*}" "${f##*"$tab"}"
   done)
   [ -n "$findings" ] || die "gitleaks failed (exit $scan) without a report; nothing was imported"
-  die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Replace or exclude them with --rules, or remove them in the source and import that commit."
+  # The draft mode goes on: it drafts rules for the findings (specs/008-import-rule-drafts R1)
+  [ "$draft_given" = 1 ] \
+    || die "gitleaks found possible secrets; nothing was imported:"$'\n'"$findings"$'\n'"Draft rules with --draft-rules <dir>, or replace or exclude them with --rules."
 fi
+
+# The markers a file's name gives (" credentials?", " personal-data?"); the draft mode excludes
+# such files (specs/008-import-rule-drafts research.md R6)
+name_markers() {
+  local lower
+  lower=$(basename "$1" | tr 'A-Z' 'a-z')
+  case "$lower" in
+    .env | .env.* | *.pem | *.key | *.p12 | *.pfx | *.jks | *.keystore | id_rsa* | id_ed25519* \
+      | *credential* | *secret* | .npmrc | .pypirc | .netrc | *.kdbx) printf ' credentials?' ;;
+  esac
+  case "$lower" in
+    *.sql | *.sqlite | *.db | *.csv | *.mbox | *.eml | *.vcf | *.har) printf ' personal-data?' ;;
+  esac
+}
 
 # The review: every file with its size and the markers of contracts/import-cli.md.
 markers_of() {
-  local path=$1 file="$stage/$1" base lower size m=""
+  local path=$1 file="$stage/$1" size m=""
   if [ "$rules_given" = 1 ]; then
     m=$(P=$path awk 'BEGIN { p = ENVIRON["P"] }
       { i = index($0, "\t"); if (substr($0, i + 1) == p) printf " %s", substr($0, 1, i - 1) }' "$tmp/marks")
   fi
-  base=$(basename "$path")
-  lower=$(printf '%s' "$base" | tr 'A-Z' 'a-z')
   if [ -L "$file" ]; then
     size=$(printf '%s' "$(readlink "$file")" | wc -c | tr -d ' ')
   else
@@ -788,13 +842,7 @@ markers_of() {
     fi
     [ "$size" -le 1048576 ] || m="$m large"
   fi
-  case "$lower" in
-    .env | .env.* | *.pem | *.key | *.p12 | *.pfx | *.jks | *.keystore | id_rsa* | id_ed25519* \
-      | *credential* | *secret* | .npmrc | .pypirc | .netrc | *.kdbx) m="$m credentials?" ;;
-  esac
-  case "$lower" in
-    *.sql | *.sqlite | *.db | *.csv | *.mbox | *.eml | *.vcf | *.har) m="$m personal-data?" ;;
-  esac
+  m="$m$(name_markers "$path")"
   case "/$path" in
     */.github/* | */.gitlab-ci.yml | */.circleci/* | */.travis.yml | */Jenkinsfile \
       | */azure-pipelines.yml | */renovate.json* | */.pre-commit-config.yaml | */.gitleaks.toml \
@@ -832,6 +880,11 @@ markers_of() {
     echo "Scan findings in the unchanged copy, removed by the rules:"
     printf '%s' "$prescan"
   fi
+  if [ -n "$findings" ]; then
+    echo
+    echo "Scan findings in the copy (drafted below):"
+    printf '%s\n' "$findings"
+  fi
   echo
   ls "$stage" | grep -qiE '^readme' \
     || echo "warning: no README at the top level (constitution III expects one)"
@@ -844,6 +897,243 @@ markers_of() {
   [ "$differs" = 0 ] \
     || echo "Differences from the source commit: $n_replaced replaced, $n_renamed renamed, $n_excluded excluded; listed in ORIGIN."
 } >&2
+
+# --- Draft mode: rule files instead of the import ------------------------------------------------
+
+# This repository's URL: the value of drafted location rules, the project's new home
+# (specs/008-import-rule-drafts research.md R4)
+home_url=https://github.com/shogotsuneto/monorepo-public
+
+if [ "$draft_given" = 1 ]; then
+  # The copied entries (name, source path, kind) and the files whose names give a marker
+  : > "$tmp/d-entries"
+  : > "$tmp/d-marks"
+  i=0
+  while [ "$i" -lt "$n_e" ]; do
+    if [ -z "${e_why[$i]}" ]; then
+      kind=f
+      [ "${e_mode[$i]}" != 120000 ] || kind=l
+      printf '%s\0%s\0%s\0' "${e_name[$i]}" "${e_src[$i]}" "$kind" >> "$tmp/d-entries"
+      m=$(name_markers "${e_name[$i]}")
+      [ -z "$m" ] || printf '%s\0%s\0' "${e_name[$i]}" "${m# }" >> "$tmp/d-marks"
+    fi
+    i=$((i + 1))
+  done
+  # A private source's location (R4) and its single names (R5), as the private-location check
+  # parses them; names that this repository's URL holds are public already
+  d_host=""
+  d_path=""
+  : > "$tmp/d-names"
+  if [ "$visibility" = private ]; then
+    if is_url "$source_loc" && [ -n "$host" ]; then
+      d_path=${path_part%/}
+      d_path=${d_path%.git}
+      [ -z "$d_path" ] || d_host=$host
+    fi
+    for n in "$host" "$owner" "${repo_name%.git}"; do
+      [ "${#n}" -ge 3 ] && [ "$n" != "$name" ] || continue
+      case "$home_url" in *"$n"*) continue ;; esac
+      printf '%s\n' "$n" >> "$tmp/d-names"
+    done
+  fi
+  # File names: a name a given rule file has gets -2, -3, ... (R9)
+  draft_name() {
+    local base=$1 n=2 cand=$1.tsv
+    while :; do
+      case "$rule_names" in *" $cand/ "*) ;; *) break ;; esac
+      cand=$base-$n.tsv
+      n=$((n + 1))
+    done
+    printf '%s' "$cand"
+  }
+  sname=$(draft_name secrets)
+  rname=$(draft_name rules)
+  cat > "$tmp/draft.pl" <<'PERL'
+# Writes the draft rule files (specs/008-import-rule-drafts research.md R2-R6, data-model.md). The
+# found values come from gitleaks' report and go straight into the secret file: they are never
+# printed. The copy is simulated in the order the import applies the rules (secret file, then the
+# other), so that every drafted replace rule matches (R3).
+use strict;
+use warnings;
+use JSON::PP;
+my ($tmp, $stage, $report, $cut, $sname, $rname) = @ARGV;
+my ($host, $lpath, $home) = ($ENV{D_HOST}, $ENV{D_PATH}, $ENV{D_HOME});
+(my $home_bare = $home) =~ s{^https://}{};
+sub slurp {
+  my ($f) = @_;
+  open(my $h, '<:raw', $f) or die "cannot read $f: $!\n";
+  local $/;
+  my $c = <$h>;
+  close $h;
+  return defined $c ? $c : '';
+}
+sub records { my ($f) = @_; my $c = slurp($f); return split(/\0/, $c, -1); }
+sub spew { my ($f, $c) = @_; open(my $h, '>:raw', $f) or die "cannot write $f: $!\n"; print $h $c; close $h or die "cannot write $f: $!\n"; }
+
+# The copy: per entry its current path, its content (a symlink: its target), binary or not
+my (@names, %src, %cur, %content, %bin, %link);
+my @e = records("$tmp/d-entries");
+while (@e >= 3) {
+  my ($n, $s, $k) = splice(@e, 0, 3);
+  push @names, $n;
+  $src{$n} = $s;
+  $cur{$n} = $n;
+  $link{$n} = $k eq 'l';
+  $content{$n} = $link{$n} ? readlink("$stage/$n") : slurp("$stage/$n");
+  $bin{$n} = !$link{$n} && index(substr($content{$n}, 0, 8000), "\0") >= 0;
+}
+my %marks;
+my @m = records("$tmp/d-marks");
+while (@m >= 2) { my ($n, $r) = splice(@m, 0, 2); $marks{$n} = $r; }
+
+# Where a string occurs now: the entries whose path or content holds it
+sub where {
+  my ($s) = @_;
+  return grep { index($cur{$_}, $s) >= 0 || index($content{$_}, $s) >= 0 } @names;
+}
+# Applies a rule as the import does: paths, symlink targets and text contents; a binary file is
+# left out by the import, so its content stays
+sub apply {
+  my ($s, $v) = @_;
+  for my $n (@names) {
+    $cur{$n} =~ s/\Q$s\E/$v/g;
+    $content{$n} =~ s/\Q$s\E/$v/g unless $bin{$n};
+  }
+}
+
+# The findings
+my @findings;
+if (-s $report) {
+  my $j = JSON::PP->new->utf8->decode(slurp($report));
+  for my $f (@$j) {
+    my ($file, $secret) = ($f->{File}, $f->{Secret});
+    utf8::encode($file);
+    utf8::encode($secret) if defined $secret;
+    my $i = index($file, $cut);
+    $file = substr($file, $i + length $cut) if $i >= 0;
+    push @findings, { file => $file, line => $f->{StartLine}, rule => $f->{RuleID}, secret => $secret };
+  }
+}
+# A value can be a rule when it is at least 3 bytes, on one line, not inside a value the drafts
+# write, and found in its file as reported (R2). Otherwise its file is excluded.
+my (%group, %unruleable);
+for my $f (sort { $a->{file} cmp $b->{file} || $a->{line} <=> $b->{line} } @findings) {
+  my $s = $f->{secret};
+  my $ok = defined $s && length($s) >= 3 && $s !~ /[\t\r\n]/
+    && index('REDACTED', $s) < 0 && index("$home.git", $s) < 0
+    && exists $content{$f->{file}} && index($content{$f->{file}}, $s) >= 0;
+  if ($ok) { push @{ $group{$s} }, $f; }
+  else { push @{ $unruleable{$f->{file}} }, $f; }
+}
+
+# Drafted lines: [file (s or r), text of the line, kind, what it covers (a code computed below)]
+my (@sec, @oth);
+for my $s (sort { length($b) <=> length($a) || $a cmp $b } keys %group) {
+  next unless where($s);    # removed with a longer value already
+  push @sec, map { ["# $_->{file}:$_->{line} $_->{rule}"] } @{ $group{$s} };
+  push @sec, ["replace\t$s\tREDACTED", 'replace', { findings => $group{$s} }];
+  apply($s, 'REDACTED');
+}
+if (defined $host && $host ne '' && defined $lpath && $lpath ne '') {
+  my @forms = (
+    ['https form with .git', "https://$host/$lpath.git", "$home.git"],
+    ['https form', "https://$host/$lpath", $home],
+    ['ssh form with .git', "ssh://git\@$host/$lpath.git", "$home.git"],
+    ['ssh form', "ssh://git\@$host/$lpath", $home],
+    ['scp form with .git', "git\@$host:$lpath.git", "$home.git"],
+    ['scp form', "git\@$host:$lpath", $home],
+    ['bare form with .git', "$host/$lpath.git", "$home_bare.git"],
+    ['bare form', "$host/$lpath", $home_bare],
+  );
+  for my $f (sort { length($b->[1]) <=> length($a->[1]) } @forms) {
+    my ($form, $s, $v) = @$f;
+    next if index($v, $s) >= 0;
+    my @in = where($s);
+    next unless @in;
+    push @oth, [undef, 'comment', { form => $form, in => [@in] }];
+    push @oth, ["replace\t$s\t$v", 'replace', { form => $form, in => [@in] }];
+    apply($s, $v);
+  }
+}
+# Exclusions in force, by source path (R6)
+my %excl;
+for my $n (keys %marks) { push @{ $excl{$n} }, $marks{$n}; }
+for my $n (keys %unruleable) {
+  push @{ $excl{$n} }, map { "a scan finding that cannot be a rule: \0$_->{file}\0:$_->{line} $_->{rule}" } @{ $unruleable{$n} };
+}
+for my $n (sort { $src{$a} cmp $src{$b} } grep { exists $src{$_} } keys %excl) {
+  push @oth, [undef, 'excomment', { n => $n }];
+  push @oth, ["exclude\t$src{$n}", 'exclude', { n => $n }];
+}
+# Notes: files, not excluded, in which a single name still occurs as a word (R5)
+my @single = grep { $_ ne '' } split(/\n/, slurp("$tmp/d-names"));
+my @noted;
+for my $n (@names) {
+  next if $bin{$n} || $link{$n} || exists $excl{$n};
+  push @noted, $n if grep { $content{$n} =~ /(?<![A-Za-z0-9_])\Q$_\E(?![A-Za-z0-9_])/ } @single;
+}
+push @oth, [undef, 'note', { in => [@noted] }] if @noted;
+
+# Paths are shown as they will be published: with the drafted rules applied (spec FR-005)
+sub shown { my ($p) = @_; return exists $cur{$p} ? $cur{$p} : $p; }
+sub expand { my ($t) = @_; $t =~ s/\0([^\0]*)\0/shown($1)/ge; return $t; }
+sub paths { return join(', ', sort map { shown($_) } @_); }
+my ($stext, $rtext, $block) = ('', '', '');
+my $ln = 0;
+for my $l (@sec) {
+  $ln++;
+  $stext .= "$l->[0]\n";
+  next unless defined $l->[1];
+  my $what = join(', ', map { shown($_->{file}) . ":$_->{line} $_->{rule}" } @{ $l->[2]{findings} });
+  $block .= "$sname\t$ln\treplace\t$what\n";
+}
+$ln = 0;
+for my $l (@oth) {
+  $ln++;
+  my ($text, $kind, $d) = @$l;
+  if ($kind eq 'comment') { $text = "# location ($d->{form}): " . paths(@{ $d->{in} }); }
+  elsif ($kind eq 'excomment') { $text = '# ' . expand(join('; ', @{ $excl{ $d->{n} } })); }
+  elsif ($kind eq 'note') { $text = '# a single name of the source occurs in: ' . paths(@{ $d->{in} }); }
+  $rtext .= "$text\n";
+  if ($kind eq 'replace') { $block .= "$rname\t$ln\treplace\tlocation ($d->{form}): " . paths(@{ $d->{in} }) . "\n"; }
+  elsif ($kind eq 'exclude') { $block .= "$rname\t$ln\texclude\t" . shown($d->{n}) . ' [' . expand(join('; ', @{ $excl{ $d->{n} } })) . "]\n"; }
+  elsif ($kind eq 'note') { $block .= "$rname\t$ln\tnote\ta single name of the source occurs in: " . paths(@{ $d->{in} }) . "\n"; }
+}
+spew("$tmp/d-secrets", $stext);
+spew("$tmp/d-rules", $rtext);
+spew("$tmp/d-block", $block);
+PERL
+  D_HOST=$d_host D_PATH=$d_path D_HOME=$home_url perl "$tmp/draft.pl" "$tmp" "$stage" "$tmp/report.json" \
+    "/$(basename "$tmp")/stage/" "$sname" "$rname" || die "drafting the rules failed; nothing was written"
+  if [ ! -s "$tmp/d-secrets" ] && [ ! -s "$tmp/d-rules" ]; then
+    echo "Nothing to draft (no file was written)." >&2
+    exit 0
+  fi
+  mkdir -p "$draft_dir"
+  use=""
+  f=0
+  while [ "$f" -lt "$rules_n" ]; do
+    use="$use --rules ${rules_files[$f]}"
+    f=$((f + 1))
+  done
+  if [ -s "$tmp/d-secrets" ]; then
+    cat "$tmp/d-secrets" > "$draft_dir/$sname"
+    use="$use --rules $draft_dir/$sname"
+  fi
+  if [ -s "$tmp/d-rules" ]; then
+    cat "$tmp/d-rules" > "$draft_dir/$rname"
+    use="$use --rules $draft_dir/$rname"
+  fi
+  {
+    echo
+    echo "Draft written to $draft_dir (nothing was imported):"
+    while IFS="$tab" read -r file num kind what; do
+      printf '  %-20s %-9s %s\n' "$file line $num" "$kind" "$what"
+    done < "$tmp/d-block"
+    echo "Import with:$use"
+  } >&2
+  exit 0
+fi
 
 if [ "$reviewed" = 0 ]; then
   printf '\nType yes to confirm that the import spec (%s) was approved and that you reviewed the\nlist above for secrets, personal data and anything else that may not be published: ' "$spec_dir" >&2

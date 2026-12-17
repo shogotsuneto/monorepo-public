@@ -301,6 +301,7 @@ add_to_source config/settings.ini "key = FAKE-SECRET-1234"
 make_target
 refuse_case 1 "config/settings.ini" $(private_args)
 assert_contains "$ERR" "fake-rule" "rule"
+assert_contains "$ERR" "Draft rules with --draft-rules <dir>, or replace or exclude them with --rules." "points to the draft mode"
 assert_not_contains "$ERR" "FAKE-SECRET" "secret printed"
 assert_not_contains "$OUT" "FAKE-SECRET" "secret printed on stdout"
 
@@ -506,19 +507,6 @@ refuse_case 1 "README" $(private_args)
 T=$'\t'
 RULES="$CASE_DIR/rules.tsv" # reset per case below
 
-# A PATH holding the commands import.sh and git need, the fake gitleaks, and not perl
-path_without_perl() {
-  local dir="$CASE_DIR/noperl" cmd p
-  mkdir -p "$dir"
-  for cmd in bash sh git dirname basename cat sed grep awk tr sort mktemp rm cut head tail wc env \
-    readlink ls mkdir printf mv cp chmod ln od date tar find rmdir; do
-    p=$(command -v "$cmd" 2> /dev/null || true)
-    case "$p" in /*) ln -sf "$p" "$dir/$cmd" ;; esac
-  done
-  # git runs helpers from its exec path, which stays reachable without PATH
-  ln -sf "$CASE_DIR/gl/gitleaks" "$dir/gitleaks"
-  echo "$dir"
-}
 
 # --- Phase 2: the rule file --------------------------------------------------------------------
 

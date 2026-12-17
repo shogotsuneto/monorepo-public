@@ -77,7 +77,7 @@ succeeds.
 
 ### Tests first
 
-- [ ] T006 [US1] Add cases to `tools/import/tests/draft_test.sh` for the mode itself
+- [X] T006 [US1] Add cases to `tools/import/tests/draft_test.sh` for the mode itself
   (contracts/import-cli.md "Draft mode", "Refusals, additions"): `--draft-rules` with `--reviewed` is
   a usage error (exit 2); the same preconditions as an import; without `perl` refused naming the
   tool; the directory a symlink, inside the checkout, or holding `secrets*.tsv` or `rules*.tsv` is
@@ -85,7 +85,7 @@ succeeds.
   with mode 700; scan findings and `names-source` files do not stop it; the review list is printed;
   no prompt is shown; the target is unchanged (`assert_target_unchanged`); exit 0; a source with
   nothing to draft prints `Nothing to draft (no file was written).` and writes no file. See them fail
-- [ ] T007 [US1] Add cases to `tools/import/tests/draft_test.sh` for the files (data-model.md "Secret
+- [X] T007 [US1] Add cases to `tools/import/tests/draft_test.sh` for the files (data-model.md "Secret
   file", "Non-secret file"; research R2–R4, R6, R9, R11): a secret found in two files gives one rule
   in `secrets.tsv`, value `REDACTED`, after one comment per finding (`# <path>:<line> <rule>`),
   mode 600; no secret file without a finding; a private source given as a URL whose https form
@@ -101,19 +101,19 @@ succeeds.
   <dir>/rules.tsv`; then the import with both files unchanged (answering `yes`) succeeds with a
   clean scan, `ORIGIN` lists the replaced and excluded files, and `assert_no_leak` holds for the
   secret, every location form and the single names in both runs. See them fail
-- [ ] T008 [US1] Add a case to `tools/import/tests/import_test.sh`: the refusal on scan findings
+- [X] T008 [US1] Add a case to `tools/import/tests/import_test.sh`: the refusal on scan findings
   ends with "Draft rules with --draft-rules <dir>, or replace or exclude them with --rules."
   (FR-009). See it fail
 
 ### Implementation
 
-- [ ] T009 [US1] In `tools/import/import.sh`: parse `--draft-rules` (usage text, the usage error with
+- [X] T009 [US1] In `tools/import/import.sh`: parse `--draft-rules` (usage text, the usage error with
   `--reviewed`); at step 1 check the directory (research R9); require `perl` in draft mode; in draft
   mode do not stop on scan findings or `names-source`, run the scan of the result without
   `--redact` into the temporary directory created under `umask 077`, and after the review list go
   to the drafting step instead of the prompt (research R1, R2). Change the scan-finding refusal text
   (T008)
-- [ ] T010 [US1] In `tools/import/import.sh`, the drafting step: one perl process (core `JSON::PP`)
+- [X] T010 [US1] In `tools/import/import.sh`, the drafting step: one perl process (core `JSON::PP`)
   reads the unredacted report and the staged copy and writes `secrets.tsv` and `rules.tsv` under
   `umask 077`, in the order of data-model.md, simulating the import's order (secret rules longest
   first, then location forms longest first) so that every drafted rule matches (research R3, FR-003);
