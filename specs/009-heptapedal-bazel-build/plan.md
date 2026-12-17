@@ -82,7 +82,8 @@ README.md, AGENTS.md          the half-integrated state, updating crates, the ro
 .github/workflows/ci.yml      cache handling (pushed by the maintainer)
 tools/repo/
 ├── check_projects.sh, projects_check_test.sh      the README list's second form
-└── check_cargo_versions.sh, its test, BUILD.bazel  new: versions and lockfile only at the root
+├── check_cargo_versions.sh, its tests              new: versions and lockfile only at the root
+└── compare_crate_lockfiles.sh, its tests           new: both crate lockfiles hold the same crates
 projects/heptapedal/
 ├── LICENSE                   new
 ├── README.md, CLAUDE.md, deploy/README.md, docs/, scripts/preview.sh   corrected

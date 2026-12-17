@@ -111,9 +111,9 @@ the workspace until T018, because T012 names files in a directory it still ignor
   (FR-006). No `REDACTED` remains under `projects/heptapedal/crates/`
 - [X] T023 [US1] Run quickstart.md "In the container or CI" step 1: 84 passed, 14 ignored
   (FR-001, FR-002, SC-002)
-- [ ] T024 [US1] Run step 2 with the clippy violation and the formatting error each on its own; clippy
+- [X] T024 [US1] Run step 2 with the clippy violation and the formatting error each on its own; clippy
   alone has not been seen to fail yet. Also break one test. Revert each (FR-003)
-- [ ] T025 [US1] Run step 3 (stale lockfile, FR-010) and step 4 (entry without its note). Revert each
+- [X] T025 [US1] Run step 3 (stale lockfile, FR-010) and step 4 (entry without its note). Revert each
 
 **Checkpoint**: `bazel test //...` and `bazel build --config=lint //...` pass and cover heptapedal, with
 the root's Rust version (FR-009).
@@ -126,9 +126,9 @@ the root's Rust version (FR-009).
 
 **Independent Test**: spec.md User Story 4.
 
-- [ ] T026 [US4] Make `projects/heptapedal/scripts/preview.sh` run its project steps in the project and
+- [X] T026 [US4] Make `projects/heptapedal/scripts/preview.sh` run its project steps in the project and
   `cargo leptos watch` from the root (R7)
-- [ ] T027 [US4] Run quickstart.md step 5: the browser half passes clippy for wasm
+- [X] T027 [US4] Run quickstart.md step 5: the browser half passes clippy for wasm
 - [ ] T028 [US4] [maintainer] Paste the quickstart.md block "On the host, once" and report the output and
   what the page looked like (SC-007, FR-019a). Needs T026 and T030 pushed
 
@@ -140,28 +140,31 @@ the root's Rust version (FR-009).
 
 **Independent Test**: spec.md User Story 3.
 
-- [ ] T029 [P] [US3] Delete `projects/heptapedal/.github/` and `projects/heptapedal/renovate.json5`, and add
+- [X] T029 [P] [US3] Delete `projects/heptapedal/.github/` and `projects/heptapedal/renovate.json5`, and add
   `projects/heptapedal/LICENSE` with the root's text (FR-015, FR-016). `ORIGIN` does not change
-- [ ] T030 [P] [US3] Correct `projects/heptapedal/README.md` and `projects/heptapedal/CLAUDE.md`: where
+- [X] T030 [P] [US3] Correct `projects/heptapedal/README.md` and `projects/heptapedal/CLAUDE.md`: where
   commands run, Bazel as the check, versions at the root, the wasm clippy command after changes to the
   browser half (R7), and that the application's image cannot be built until part 3 (FR-017, FR-019)
-- [ ] T031 [P] [US3] Correct `projects/heptapedal/deploy/README.md` (workflow links go to the import commit;
+- [X] T031 [P] [US3] Correct `projects/heptapedal/deploy/README.md` (workflow links go to the import commit;
   the local application image cannot be built, `APP=remote` still works),
   `projects/heptapedal/docs/dev-preview.md`, `docs/agent-oauth.md`, and the comments in
   `docker/app/Dockerfile`, `scripts/dev-consent.sh` and `.envrc.example` that this change makes wrong
-- [ ] T032 [P] [US3] Update the root `README.md` (layout, the list's two forms, updating a crate, the
+- [X] T032 [P] [US3] Update the root `README.md` (layout, the list's two forms, updating a crate, the
   roadmap), `AGENTS.md` (the half-integrated state, the repin command in place of `cargo update -w`,
   what to do on an update-bot crate pull request) and the comment in `.bazelignore` (FR-014)
-- [ ] T033 [US3] Search `projects/heptapedal/` for links to deleted files and for the old paths of
+- [X] T033 [US3] Search `projects/heptapedal/` for links to deleted files and for the old paths of
   `Cargo.toml` and `Cargo.lock`. Follow the native commands in its documents (FR-017)
 
 ---
 
 ## Phase 7: User Story 2, continued - the update bot
 
-- [ ] T034 [P] [US2] Move the rules R9 names into the root `renovate.json5`, with their reasons and without
+- [X] T034 [P] [US2] Move the rules R9 names into the root `renovate.json5`, with their reasons and without
   links to the source's issues (FR-011). Validate the file with Renovate's validator if the container
   can get it; otherwise say in the pull request that it was not validated
+
+- [X] T041 [US2] Added during implementation: Bazel does not notice a change to `Cargo.lock` alone. Add
+  `tools/repo/compare_crate_lockfiles.sh` with its test, and run it on this repository (FR-010)
 
 ---
 

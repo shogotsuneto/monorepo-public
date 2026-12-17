@@ -12,7 +12,10 @@
   grew to 1.8 MB. With it, that file is 51 KB and the new one 616 KB. Diffs of Bazel modules and of
   crates stay apart.
 - **Stale lockfiles** (FR-010): tried. A version changed in `Cargo.toml` alone fails with
-  `--lockfile_mode=error`, which CI uses.
+  `--lockfile_mode=error`, which CI uses. Found during implementation: a change to `Cargo.lock` alone
+  does not fail. Bazel goes on building the versions in `cargo-bazel-lock.json`, so an update bot's
+  pull request would pass without its new versions being tried. A test,
+  `//tools/repo:crate_lockfiles_test`, therefore compares the crates in the two lockfiles.
 - **Updating a crate**: edit the root `Cargo.toml`, then
   `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`, and commit the lockfiles.
 - **Consequence for the update bot**: Renovate updates `Cargo.toml` and `Cargo.lock` but cannot run

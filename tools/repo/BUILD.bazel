@@ -162,3 +162,30 @@ sh_test(
         "local",
     ],
 )
+
+# The two crate lockfiles hold the same crates (specs/009-heptapedal-bazel-build/research.md, R1):
+# one tool, two tests.
+#   compare_crate_lockfiles.sh     the tool
+#   compare_crate_lockfiles_test   tests the tool on fixture lockfiles
+#   crate_lockfiles_test           runs the tool on this repository's lockfiles
+sh_test(
+    name = "compare_crate_lockfiles_test",
+    size = "small",
+    srcs = ["compare_crate_lockfiles_test.sh"],
+    args = ["$(rootpath compare_crate_lockfiles.sh)"],
+    data = ["compare_crate_lockfiles.sh"],
+)
+
+sh_test(
+    name = "crate_lockfiles_test",
+    size = "small",
+    srcs = ["compare_crate_lockfiles.sh"],
+    args = [
+        "$(rootpath //:Cargo.lock)",
+        "$(rootpath //:cargo-bazel-lock.json)",
+    ],
+    data = [
+        "//:Cargo.lock",
+        "//:cargo-bazel-lock.json",
+    ],
+)
