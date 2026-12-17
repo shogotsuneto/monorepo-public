@@ -86,7 +86,7 @@ source.
   `bazel build --config=lint //...` pass
 - [X] T012 [US3] [container] Update the Phase 3 row of the roadmap in `README.md`: import done,
   integration next (FR-010, research R6); commit and push
-- [ ] T013 [US3] [container] Confirm CI with `gh pr checks` (SC-003, SC-004); write the pull request
+- [X] T013 [US3] [container] Confirm CI with `gh pr checks` (SC-003, SC-004); write the pull request
   description: the results of T007–T009 without strings, the corrections reported in T006 by file
   name and reason; mark the pull request ready for review
 
