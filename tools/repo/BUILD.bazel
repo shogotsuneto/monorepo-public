@@ -130,3 +130,35 @@ sh_test(
         "//:.specify/templates/spec-template.md",
     ],
 )
+
+# Cargo versions (specs/009-heptapedal-bazel-build/research.md, R2): one tool, two tests.
+#   check_cargo_versions.sh     the tool: workspace, crate versions and lockfile only at the root
+#   check_cargo_versions_test   tests the tool on fixture trees
+#   cargo_versions_test         runs the tool on this repository
+sh_test(
+    name = "check_cargo_versions_test",
+    size = "small",
+    srcs = ["check_cargo_versions_test.sh"],
+    args = ["$(rootpath check_cargo_versions.sh)"],
+    data = ["check_cargo_versions.sh"],
+)
+
+# Its input is every Cargo.toml of the checkout, which cannot be declared as data, so it runs outside
+# the sandbox and is never cached, like projects_test.
+sh_test(
+    name = "cargo_versions_test",
+    size = "small",
+    srcs = ["cargo_versions_test.sh"],
+    args = [
+        "$(rootpath check_cargo_versions.sh)",
+        "$(rootpath //:MODULE.bazel)",
+    ],
+    data = [
+        "check_cargo_versions.sh",
+        "//:MODULE.bazel",
+    ],
+    tags = [
+        "external",
+        "local",
+    ],
+)

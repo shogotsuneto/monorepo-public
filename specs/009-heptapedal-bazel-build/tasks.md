@@ -52,12 +52,12 @@ tests are the tests; those with redacted keys fail until T019 to T021.
 
 **Order**: before User Story 1, which needs the root workspace.
 
-- [ ] T005 [US2] Add `tools/repo/check_cargo_versions_test.sh` with fixture trees for research.md R2's
+- [X] T005 [US2] Add `tools/repo/check_cargo_versions_test.sh` with fixture trees for research.md R2's
   check: a `Cargo.lock` outside the root, a `[workspace]` outside the root, an external version in a
   crate in each of its notations and dependency tables (including `[target.*]`), path and
   `workspace = true` dependencies that pass, and a project in `.bazelignore` that is skipped. See it
   fail
-- [ ] T006 [US2] Write `tools/repo/check_cargo_versions.sh`, and in `tools/repo/BUILD.bazel` the target
+- [X] T006 [US2] Write `tools/repo/check_cargo_versions.sh`, and in `tools/repo/BUILD.bazel` the target
   for its test and one that runs it on this repository (tagged like `projects_test`)
 - [ ] T007 [US2] Move `projects/heptapedal/Cargo.toml` and `projects/heptapedal/Cargo.lock` to the root
   with `git mv`, in a commit of their own. Then change `Cargo.toml` per R2: member paths, cargo-leptos
