@@ -80,6 +80,8 @@ to fix concerns in the copy with drafted rule files instead of in the source.
   is not ruled out.
 - Q: When is the draft directory, whose `secrets.tsv` holds real secrets, deleted? → A: After the
   pull request merges, so that a re-run stays possible until then.
+- Q: Is the work after the merge (archiving the source, deleting the draft directory) required? →
+  A: No: both are optional, left to the maintainer.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -221,8 +223,8 @@ These come from the procedure (005 "Edge Cases"); this spec records only what he
   licence file, as constitution III expects, is left to the integration spec. If the source has no
   `README`, the same applies to it.
 - **FR-006 Freeze**: Work planned in the source MUST be finished or dropped before the recorded
-  commit is fixed. From the import commit on, heptapedal is developed here only, and the source is
-  archived after the import merges. The maintainer named no pre-freeze work: the commit of FR-002
+  commit is fixed. From the import commit on, heptapedal is developed here only; the source is no
+  longer changed (archiving it is optional, FR-011). The maintainer named no pre-freeze work: the commit of FR-002
   is final.
 
 **The import itself**
@@ -245,25 +247,25 @@ These come from the procedure (005 "Edge Cases"); this spec records only what he
 - **FR-012 Rule files**: The draft directory MUST be outside the checkout. Before the final import,
   whoever corrected `rules.tsv` reports in the conversation, by file name and reason only, each
   correction (an exclusion deleted, a rule added, a note kept or ruled). Nothing from the draft
-  directory is committed or quoted in this repository. The directory is deleted after the pull
-  request merges, not before, so that a re-run stays possible.
+  directory is committed or quoted in this repository. The directory is kept until the pull request
+  merges, so that a re-run stays possible. Deleting it after the merge is optional, and advised,
+  since `secrets.tsv` holds real secrets.
 
 **Documents**
 
 - **FR-010**: The README roadmap MUST show Phase 3's import as done and its integration as the next
   step, in the same pull request. The not-yet-integrated list is written by the procedure.
-- **FR-011**: After merge, the maintainer archives the source (does not delete it), because it
-  holds the only copy of heptapedal's earlier history (AGENTS.md "Imported projects"). This happens
-  outside this repository. The pull request description says it is pending, without naming the
-  source.
+- **FR-011**: After merge, archiving the source is optional, left to the maintainer. It holds the
+  only copy of heptapedal's earlier history, which is not readable here anyway (FR-003): deleting it
+  loses that history. This happens outside this repository; the pull request does not track it.
 
 ### Key Entities
 
-- **Source repository**: where heptapedal lives today; private, location not recorded, archived
-  after the import (FR-001, FR-003, FR-011).
+- **Source repository**: where heptapedal lives today; private, location not recorded; archived
+  after the import if the maintainer chooses (FR-001, FR-003, FR-011).
 - **Recorded commit**: the one source commit whose tracked files are copied (FR-002).
 - **Draft directory**: on the host, outside the checkout; holds `secrets.tsv` and `rules.tsv` for
-  this import; deleted after the merge (FR-012).
+  this import; kept until the merge, then deleted if the maintainer chooses (FR-012).
 - **Import commit**: the single commit on this branch that adds `projects/heptapedal/`, its
   `ORIGIN`, the `.bazelignore` line and the README entry.
 - **`ORIGIN` record**: says the source is private (`not recorded: private source`), gives the full

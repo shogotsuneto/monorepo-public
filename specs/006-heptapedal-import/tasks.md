@@ -88,22 +88,21 @@ source.
   integration next (FR-010, research R6); commit and push
 - [ ] T013 [US3] [container] Confirm CI with `gh pr checks` (SC-003, SC-004); write the pull request
   description: the results of T007–T009 without strings, the corrections reported in T006 by file
-  name and reason, archiving the source (FR-011) and deleting the draft directory (FR-012) pending;
-  mark the pull request ready for review
+  name and reason; mark the pull request ready for review
 
 ---
 
-## Phase 5: After merge (outside this repository)
+## Phase 5: After merge (optional, outside this repository)
 
-- [ ] T014 [maintainer] Archive the source (FR-011) and delete `~/import-drafts/heptapedal`
-  (FR-012)
+- [ ] T014 [maintainer] Optional: archive the source (FR-011); delete `~/import-drafts/heptapedal`
+  (FR-012, advised). The pull request does not wait for or record it
 
 ---
 
 ## Dependencies & Execution Order
 
 - T001 → T002 → T003 (approval) → T004 → T005 → T006 → T007 → T008, T009 → T010 → T011 → T012 →
-  T013 → merge → T014.
+  T013 → merge → (optional) T014.
 - T008 and T009 may run in either order; both before T010.
 - Nothing runs in parallel across the host and the container: the host's push (T010) is what the
   container continues from.
@@ -112,4 +111,5 @@ source.
 
 1. Approval before anything is drafted or imported (US1).
 2. The import, with the drafts and the person's `yes` (US2), checked before the push.
-3. The roadmap and the pull request record (US3); then the source is archived and the drafts deleted.
+3. The roadmap and the pull request record (US3). After the merge, optionally, the source is archived
+   and the drafts deleted.

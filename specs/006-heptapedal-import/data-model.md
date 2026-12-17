@@ -45,9 +45,9 @@ No other key is allowed. Paths only: no string, reason or count.
 ## Source repository (not in this repository)
 
 - Private; location known only to the maintainer.
-- Frozen at the recorded commit; archived after the merge (FR-006, FR-011).
+- Frozen at the recorded commit; archiving it after the merge is optional (FR-006, FR-011).
 
 ## Draft directory (host, not in this repository)
 
 - `~/import-drafts/heptapedal`: `secrets.tsv` (never opened) and `rules.tsv` (corrected by the agent
-  or maintainer); deleted after the merge (FR-012, research R9).
+  or maintainer); kept until the merge; deleting it then is optional (FR-012, research R9).

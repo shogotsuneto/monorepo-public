@@ -11,9 +11,9 @@ heptapedal's import, and what they imply.
   private source, `not-reachable`. `ORIGIN` then reads `source: not recorded: private source` and
   `history: not readable here` (005 `contracts/origin-record.md`).
 - **Rationale**: the maintainer stated the source is private (spec Clarifications). The procedure
-  refuses `private` with `reachable`, because readers here could not open it. The source is still
-  archived rather than deleted (FR-011): readers here cannot use it, but it is the only copy of the
-  earlier history, and the maintainer may need it.
+  refuses `private` with `reachable`, because readers here could not open it. Archiving the source
+  afterwards is optional (FR-011): readers here cannot use it, but it is the only copy of the
+  earlier history, which the maintainer may want to keep.
 - **Consequence**: the trail from a line in `projects/heptapedal/` ends at the import commit
   (AGENTS.md "Decisions and how to find them"). heptapedal's existing decision records, if any, are
   copied as files and are the only record of earlier decisions visible here.
@@ -140,8 +140,8 @@ heptapedal's import, and what they imply.
 ## R9. The draft directory
 
 - **Decision**: `~/import-drafts/heptapedal` (outside every checkout), created by the draft mode. It
-  stays until the pull request merges, then the maintainer deletes it (FR-012). Its files are never
-  committed, attached or quoted.
+  stays until the pull request merges; deleting it then is optional, and advised (FR-012). Its files
+  are never committed, attached or quoted.
 - **Rationale**: a re-run (a refused import, a correction found in review) needs the same drafts;
   after the merge, `secrets.tsv` only keeps real secrets on disk.
 - **Alternatives considered**: deleting it right after the push (maintainer chose after merge).

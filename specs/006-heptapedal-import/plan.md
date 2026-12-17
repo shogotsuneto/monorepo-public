@@ -100,8 +100,9 @@ comes from the import commit; the agent's only edit outside `specs/` is the READ
    rules and reports the corrections; the maintainer imports and types `yes`; tests and the check
    block; the maintainer pushes.
 3. Agent (container): pull, run the checks, add the roadmap commit, confirm CI, mark the pull
-   request ready for review with the archive of the source noted as pending.
-4. Maintainer: merge with a merge commit; archive the source; delete the draft directory.
+   request ready for review.
+4. Maintainer: merge with a merge commit. Optional afterwards: archive the source, delete the draft
+   directory.
 
 ## Complexity Tracking
 

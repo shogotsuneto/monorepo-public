@@ -202,5 +202,9 @@ gh pr checks                 # CI, including the secret scan, passes
 ```
 
 Then commit the README roadmap update (FR-010), record the results of steps 4–6 in the pull
-request (without strings), mark it ready for review, and note in its description that archiving the
-source (FR-011) and deleting the draft directory (FR-012) are pending.
+request (without strings), and mark it ready for review.
+
+## After the merge (optional)
+
+- Archive the source (FR-011). Deleting it instead loses the earlier history.
+- Delete `~/import-drafts/heptapedal` (FR-012): advised, since `secrets.tsv` holds real secrets.
