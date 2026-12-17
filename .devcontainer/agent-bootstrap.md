@@ -76,10 +76,13 @@ A new feature starts on a new branch. Unless told otherwise, its base is the lat
 whatever `AGENT_BRANCH` or the container's current branch is. (Spec Kit creates the branch from the
 current HEAD, so move first; otherwise the new branch is stacked on the previous feature's.)
 
+Before the steps below, share the picture of the change in the conversation and wait for the answer
+(`AGENTS.md`, "Confirming with the person"). No branch or file is created before that.
+
 1. If `AGENT_BRANCH` has the form `feature/NNN-<slug>` and `specs/NNN-<slug>/` does not exist yet,
    the human prepared that branch for this feature. Write the spec on it instead of creating a new
    branch (pass `GIT_BRANCH_NAME="$AGENT_BRANCH"` so the existing branch is used).
-2. Otherwise, without asking, do the following and then run `/speckit-specify`:
+2. Otherwise, without asking about the branch, do the following and then run `/speckit-specify`:
    - if the work tree has uncommitted changes, ask the human what to do with them before moving;
    - `git fetch origin`, then `git switch --detach origin/main`. If the fetch fails, do not start
      from a stale `origin/main`: tell the human and stop;

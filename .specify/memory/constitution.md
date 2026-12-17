@@ -1,12 +1,12 @@
 <!--
 Sync Impact Report
-- Version: 2.0.0 → 2.1.0 (MINOR: principle IV expanded)
-- Expanded: IV (what cannot be published may also be replaced or left out in the copy by the import
-  procedure; the scan and review cover the files as published; the import record names every file
-  that differs from the source)
-- Templates: no changes needed (plan/spec/tasks templates unaffected)
-- Follow-up: README.md, AGENTS.md, tools/import/ and tools/repo/ updated in the same change
-  (specs/007-import-replacement)
+- Version: 2.1.0 → 2.2.0 (MINOR: "Roles of People and Agents" expanded)
+- Expanded: Roles of People and Agents (inputs a person would write are drafted by a tool or an agent;
+  manual work left to a person is an explicit, confirmed decision)
+- Templates: the spec template gains "Who Does What" through the project override
+  (.specify/templates/overrides/spec-template.md); plan and tasks templates unaffected
+- Follow-up: AGENTS.md, README.md, .devcontainer/agent-bootstrap.md and the pull request template
+  updated in the same change (specs/010-shared-picture)
 -->
 # monorepo-public Constitution
 
@@ -170,10 +170,15 @@ design to agree on in advance, so a spec would only repeat the pull request.
 - Changes enter through a working branch and a pull request. Nobody pushes directly to `main`.
 - A human merges. An agent checks CI and reports the result.
 - Secrets are never read, printed or committed.
+- Inputs a person would otherwise write (rule files, lists, configuration) are drafted by a tool or an
+  agent; the person reviews them and makes small corrections. A spec that leaves real manual work to a
+  person says so as an explicit decision that a person confirmed.
 
 **Rationale**: agents work in an isolated environment, and their output leaves it only as a pull
 request a person can review. Keeping the final decision with a person lets automation grow without
-letting mistakes reach `main`.
+letting mistakes reach `main`. Work a person does by hand is slow and easy to get wrong, and an
+assumption that someone will do it is easy to miss in a formal document; a person's attention is best
+spent on judging a draft.
 
 ## Governance
 
@@ -187,4 +192,4 @@ letting mistakes reach `main`.
 - The plan's Constitution Check and the pull request review confirm a change follows these
   principles. A plan that must deviate states why, and why a simpler compliant alternative was rejected.
 
-**Version**: 2.1.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-14
+**Version**: 2.2.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-17

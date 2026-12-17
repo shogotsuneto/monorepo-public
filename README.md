@@ -364,7 +364,9 @@ equal to `.bazelignore`.
 
 Every change goes through Spec Kit — specify → clarify → plan → tasks → analyze → implement — on a
 `feature/NNN-<slug>` branch, with the spec and plan reviewed in a draft pull request before
-implementation. A person merges. Two exceptions skip the spec, with the pull request as their
+implementation. Before the spec, the agent shares a short plain picture of the change in the
+conversation, and along the way it lists what it decided without asking, for the person to confirm or
+correct. A person merges. Two exceptions skip the spec, with the pull request as their
 record: dependency updates opened by the update bot, and documentation-only changes or minor fixes a
 person explicitly asks to make without a spec (on a `docs/<slug>` or `fix/<slug>` branch). Details
 are in [`AGENTS.md`](AGENTS.md).
