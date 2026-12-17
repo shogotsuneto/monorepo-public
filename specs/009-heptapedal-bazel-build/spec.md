@@ -47,6 +47,14 @@ were shared and confirmed in the conversation before this spec was written.
   pull requests only restore it, and its size is limited. The plan measures times and size. A remote
   cache is considered only if an ordinary pull request takes more than 10 minutes.
 
+### Session 2026-12-17 (after the first draft)
+
+- Q: May the application's container image build, and the local Kubernetes setup that uses it, stop
+  working until part 3? → A: Yes. The documents say so.
+- Q: Who checks that local web development works, if the agent container cannot download what it
+  needs? → A: For a one-time check, the maintainer pastes a block on the host. If the check will be
+  needed again, the plan proposes a suitable change, which may include the container's network limits.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The repository's checks cover heptapedal's native code (Priority: P1)
@@ -177,6 +185,8 @@ source file. Check its CI time, that it restored `main`'s cache, and that it sav
   what happens to be installed on the machine. The plan decides how.
 - **The repository's checks now read heptapedal's files**, because Bazel loads it (for example the
   spec-reference check). Problems they find are fixed in this change.
+- **The application's container image** cannot be built from this repository until part 3, and neither
+  can the local Kubernetes setup that uses it. The documents say so (FR-019).
 - **Documents that link to deleted files** (the deployment README links to the workflows) are
   corrected in this change.
 - **The next import** still marks its project as today; the changed check must accept that.
@@ -230,9 +240,13 @@ source file. Check its CI time, that it restored `main`'s cache, and that it sav
   wrong, MUST describe commands, paths and links that work in this repository.
 - **FR-018**: Until part 2, the documented local web development command MUST work. Any setting this
   needs at the root MUST be marked as temporary, with a reference to this spec.
-- **FR-019**: The application's container image build, which copies the project's own lockfile and
-  workspace [NEEDS CLARIFICATION: may it, and the local Kubernetes setup that uses it, stop working
-  until part 3, or must this spec keep it working?]
+- **FR-019**: The application's container image build copies the project's own lockfile and
+  workspace, so it and the local Kubernetes setup that uses it MAY stop working until part 3. The
+  project's `README.md`, `CLAUDE.md` and deployment documents MUST say so where they describe them.
+- **FR-019a**: The plan MUST say whether the web development check is needed once or repeatedly. A
+  one-time check MAY be a block the maintainer pastes on the host. For a repeated one, the plan MUST
+  propose how the agent container can run it, including any change to its network limits, for the
+  maintainer to approve.
 
 **CI**
 
@@ -272,7 +286,5 @@ source file. Check its CI time, that it restored `main`'s cache, and that it sav
   keys change its inputs, not its assertions.
 - Dependency updates that heptapedal would benefit from, but does not need for this build, are left
   to the update bot.
-- The development command (User Story 4) may need downloads the agent container does not allow. In
-  that case the maintainer runs that check on the host, from one block to paste.
 - An ordinary pull request is one that changes project code, not the Rust version, the lockfiles or
   the build rules.

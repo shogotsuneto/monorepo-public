@@ -13,13 +13,13 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
-- [ ] Scope is clearly bounded
+- [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
@@ -31,6 +31,7 @@
 
 ## Notes
 
-- Open: one marker, FR-019 (may the container image build stop working until part 3).
+- The one marker (FR-019) was answered by the maintainer: the container image build may stop working
+  until part 3.
 - The spec names Bazel, Cargo and file names: the feature is the repository's build, and these are
   what its users see and what constitution I and II require.
