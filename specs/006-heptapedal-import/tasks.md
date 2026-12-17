@@ -42,7 +42,7 @@ every action the maintainer confirms, or the maintainer; `[maintainer]` the main
   `bazel build --config=lint //...`, push, and open the draft pull request (`gh pr create --base
   main --draft`, body per `.github/pull_request_template.md`, no source location); ask the
   maintainer to approve the spec and plan
-- [ ] T003 [US1] [maintainer] Approve the spec and plan in the pull request
+- [X] T003 [US1] [maintainer] Approve the spec and plan in the pull request
 
 **Checkpoint**: approval is the decision to publish heptapedal's files.
 
