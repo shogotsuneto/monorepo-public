@@ -608,6 +608,28 @@ write_rules "$CASE_DIR/b/two.tsv" "replace${T}baz${T}foo-bar"
 refuse_case 1 "one.tsv line 1" $(private_args) --rules "$CASE_DIR/a/one.tsv" --rules "$CASE_DIR/b/two.tsv"
 assert_no_leak foo-bar
 
+begin_case "Several rule files: a rule matching only inside a file an exclude rule leaves out is accepted"
+make_source
+add_to_source keep.txt "kept" creds/credentials.json "token FAKE-SECRET-xyz789" "hidden-dir/x.txt" "plain"
+make_target
+write_rules "$CASE_DIR/a/secrets.tsv" "replace${T}FAKE-SECRET-xyz789${T}REDACTED" "replace${T}hidden-dir${T}public-dir"
+write_rules "$CASE_DIR/b/rules.tsv" "exclude${T}creds/credentials.json" "exclude${T}hidden-dir/x.txt"
+run_import $(private_args) --rules "$CASE_DIR/a/secrets.tsv" --rules "$CASE_DIR/b/rules.tsv"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_eq "$(grep -E '^(replaced|renamed|excluded): ' projects/demo/ORIGIN)" "excluded: creds/credentials.json
+excluded: public-dir/x.txt" "recorded as excluded only"
+assert_no_leak FAKE-SECRET-xyz789 hidden-dir
+
+begin_case "Several rule files: a rule matching nowhere, left-out files included, is still refused"
+make_source
+add_to_source creds/credentials.json "token FAKE-SECRET-xyz789"
+make_target
+write_rules "$CASE_DIR/a/secrets.tsv" "replace${T}absent-text${T}REDACTED"
+write_rules "$CASE_DIR/b/rules.tsv" "exclude${T}creds/credentials.json"
+refuse_case 1 "secrets.tsv line 1 matches nothing" $(private_args) \
+  --rules "$CASE_DIR/a/secrets.tsv" --rules "$CASE_DIR/b/rules.tsv"
+assert_no_leak absent-text FAKE-SECRET-xyz789
+
 # --- User Story 1: replace a review concern in the copy -----------------------------------------
 
 # Commits exact bytes into the source: put_in_source PATH PRINTF-FORMAT [ARGS...]
@@ -911,10 +933,6 @@ begin_case "Names: a left-out entry recorded under a copied file's name gets ~2"
 make_source
 add_to_source y/example.txt "kept" y/hidden-corp.txt "only-in-the-left-out-file"
 make_target
-# A string only in a left-out file matches nothing in the copy
-write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "exclude${T}y/hidden-corp.txt" \
-  "replace${T}only-in-the-left-out-file${T}gone"
-refuse_case 1 "rules.tsv line 3 matches nothing" $(private_args) --rules "$CASE_DIR/rules.tsv"
 write_rules "$CASE_DIR/rules.tsv" "replace${T}hidden-corp${T}example" "exclude${T}y/hidden-corp.txt"
 run_import $(private_args) --rules "$CASE_DIR/rules.tsv"
 assert_eq "$CODE" 0 "exit code ($ERR)"

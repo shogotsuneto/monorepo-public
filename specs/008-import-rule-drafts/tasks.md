@@ -134,7 +134,7 @@ Repeatable `--rules` and its messages are in Phase 2.
 
 ### Tests first
 
-- [ ] T011 [US2] Add cases to `tools/import/tests/import_test.sh`: a replace rule whose string occurs
+- [X] T011 [US2] Add cases to `tools/import/tests/import_test.sh`: a replace rule whose string occurs
   only in a file an exclude rule leaves out is accepted, and that file is recorded as `excluded:`
   only, not `replaced:`; the same for a string occurring only in the excluded entry's path; a rule
   that matches nowhere, excluded entries included, is still refused (spec Assumptions);
@@ -144,7 +144,7 @@ Repeatable `--rules` and its messages are in Phase 2.
 
 ### Implementation
 
-- [ ] T012 [US2] In `tools/import/import.sh`: when a replace rule matches nothing in the copy, search
+- [X] T012 [US2] In `tools/import/import.sh`: when a replace rule matches nothing in the copy, search
   the entries left out by exclude rules (paths, and blob contents from the bare clone) before
   refusing; record such entries as excluded only (research R8). T011 passes
 

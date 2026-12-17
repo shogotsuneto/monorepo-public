@@ -384,12 +384,14 @@ while IFS= read -r -d '' entry; do
   [ -z "$rw_bad" ] || die "$rw_bad: a rewritten path is not a valid relative path (empty, '.' or '..' component, or leading '/')"
   new=$rw
   e_rep[$n_e]=0
+  e_byrule[$n_e]=0
   why=""
   target=""
   j=0
   while [ "$j" -lt "$exc_n" ]; do
     if [ "${exc_path[$j]}" = "$path" ]; then
       why="excluded by ${exc_line[$j]}"
+      e_byrule[$n_e]=1
       exc_hit[$j]=1
       break
     fi
@@ -526,9 +528,27 @@ PERL
       H) rep_hits[$((num - 1))]=$((rep_hits[$((num - 1))] + id)) ;;
     esac
   done < "$tmp/replaced.out"
+  # A rule whose string occurs only in entries that exclude rules leave out is not refused: an
+  # exclusion accepted later must not require editing the rule (specs/008-import-rule-drafts R8).
+  # Paths were counted above for every entry; here, the contents and symlink targets left out.
+  in_left_out() { # RULE-NUMBER
+    local i=0
+    while [ "$i" -lt "$n_e" ]; do
+      if [ "${e_byrule[$i]}" = 1 ]; then
+        case "${e_mode[$i]}" in
+          100644 | 100755 | 100664 | 120000)
+            src_git cat-file blob "${e_oid[$i]}" > "$tmp/left-out-blob"
+            ! grep -qaF -f "$tmp/rules/$1.s" "$tmp/left-out-blob" || return 0
+            ;;
+        esac
+      fi
+      i=$((i + 1))
+    done
+    return 1
+  }
   i=0
   while [ "$i" -lt "$rep_n" ]; do
-    [ "${rep_hits[$i]}" -gt 0 ] || die "${rep_line[$i]} matches nothing in commit $commit"
+    [ "${rep_hits[$i]}" -gt 0 ] || in_left_out "$((i + 1))" || die "${rep_line[$i]} matches nothing in commit $commit"
     i=$((i + 1))
   done
 fi

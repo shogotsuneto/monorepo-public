@@ -247,6 +247,21 @@ assert_eq "$CODE" 0 "import exit code ($ERR)"
 assert_contains "$ERR" "  blob.bin  (binary, matches secrets.tsv line 2)" "left out"
 assert_no_leak FAKE-SECRET-bin123
 
+begin_case "Draft: a secret in a file the draft excludes is still drafted; the drafts import unchanged"
+make_source
+put_in_source app/credentials.json '{"token": "FAKE-SECRET-cred42"}\n'
+make_target
+d=$(draft_dir)
+run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private --draft-rules "$d"
+assert_eq "$CODE" 0 "exit code ($ERR)"
+assert_contains "$(cat "$d/secrets.tsv")" "replace${T}FAKE-SECRET-cred42${T}REDACTED" "secret rule"
+assert_contains "$(cat "$d/rules.tsv")" "exclude${T}app/credentials.json" "exclusion"
+IMPORT_STDIN=$'yes\n' run_import --source "$SRC" --commit "$SRC_NEW" --name demo --visibility private \
+  --rules "$d/secrets.tsv" --rules "$d/rules.tsv"
+assert_eq "$CODE" 0 "import exit code ($ERR)"
+assert_eq "$(grep -E '^(replaced|renamed|excluded): ' projects/demo/ORIGIN)" "excluded: app/credentials.json" "ORIGIN"
+assert_no_leak FAKE-SECRET-cred42
+
 begin_case "Draft: a path holding the location is shown rewritten in the draft block"
 make_source
 put_in_source "mirror/$PRIV_HOST/$PRIV_OWNER/$PRIV_REPO/notes.md" 'notes\n'
