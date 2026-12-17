@@ -66,6 +66,9 @@ that records what was confirmed is public, so private details are left out of it
 - Q: After implementation, does the agent wait for an answer before marking the pull request ready?
   → A: No. But decisions made during implementation that differ from the plan are also written in the
   pull request, in its description or a comment.
+- Q: Are the defaults listed under Assumptions right? → A: Yes, all of them as listed.
+- Fixed viewpoints: who operates each step, how much is manual, and what is generated or typed were
+  confirmed above. Where secrets pass does not apply: this change handles none.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -199,6 +202,7 @@ by hand is either a review or short reply, or is marked as confirmed manual work
   asking, and wait for the person to confirm or correct them before clarify or plan.
 - **FR-005**: After plan, the agent MUST give a plain summary of the decisions made without asking, in
   the same message that asks for the draft pull request review. Approval of that review confirms them.
+  Questions that clarify left out because of its limit are part of this summary, with the default used.
 - **FR-006**: After implementation, when marking the pull request ready, the agent MUST give the summary
   again, including decisions made during implementation. It does not wait for an answer; the person
   checks the summary at the merge review.
@@ -258,7 +262,7 @@ by hand is either a review or short reply, or is marked as confirmed manual work
 
 ## Assumptions
 
-Defaults the agent chose without asking; to be confirmed by the maintainer (FR-004, applied to this spec):
+Defaults the agent chose without asking; confirmed by the maintainer on 2026-12-17:
 
 - A picture already shared while discussing the issue counts as the picture.
 - The picture comes before the branch, so that a dropped idea uses up no spec number.
