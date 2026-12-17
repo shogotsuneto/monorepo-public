@@ -1,7 +1,8 @@
 # Research: Import heptapedal into `projects/heptapedal/`
 
 The procedure itself, and why it works the way it does, is in
-`specs/005-import-procedure/research.md`. This file records only the decisions particular to
+`specs/005-import-procedure/research.md`, `specs/007-import-replacement/research.md` and
+`specs/008-import-rule-drafts/research.md`. This file records only the decisions particular to
 heptapedal's import, and what they imply.
 
 ## R1. Visibility and history: `private`, `not-reachable`
@@ -44,7 +45,7 @@ heptapedal's import, and what they imply.
 - **Third-party material**: files in the source that carry their own licence terms (fonts, images,
   vendored code) keep them; the root MIT does not relicense another author's work. The review step
   (quickstart step 4) checks for such files among the ones marked binary or large, and anything that
-  may not be published is removed in the source (FR-004).
+  may not be published is left out with an exclude rule in `rules.tsv` (FR-004, R4).
 - **Built artifacts**: a build may pull in material under other licences (dependencies, bundled
   assets). The maintainer stated that heptapedal's built artifacts are not published, so this
   pull request publishes source files only. Whether that holds for later releases is for the
@@ -54,32 +55,48 @@ heptapedal's import, and what they imply.
 - **Alternatives considered**: adding a `LICENSE` in the source before import (options A/B in the
   clarification) — not chosen.
 
-## R4. Reviewing files that may reveal the private source
+## R4. Concerns are fixed in the copy with drafted rules (revised 2026-12-17)
 
-- **Decision**: during the review prompt, every file the procedure marks `names-source` is opened and
-  checked. A file is a problem if it reveals where the source is: its URL, or its host and path
-  (for example a badge, a `repository` field in a manifest, a clone instruction, a CI file). It is
-  removed or rewritten in the source, a new source commit is made, and FR-002 is updated before
-  the import runs again (FR-004).
-- **Rationale**: FR-001 forbids publishing the location, and the procedure already blocks it from
-  `ORIGIN` and the commit message, but only marks copied files for review. It cannot decide alone,
-  because a token such as an account name may legitimately appear elsewhere.
-- **Note**: the procedure leaves the repository name out of its tokens when it equals the project
-  name. A file mentioning only `heptapedal` is not marked and reveals nothing.
-- **Alternatives considered**: rewriting such files in this repository after the import — rejected:
-  the import commit would already publish them, and 005 has no option to drop or edit files.
+- **Decision**: the draft mode (008) writes the rules; they are used as drafted, with `rules.tsv`
+  corrected where needed:
+  - **Scan findings** go to `secrets.tsv` and are replaced by `REDACTED`. A finding that cannot be a
+    rule excludes its file. `secrets.tsv` is never opened or edited.
+  - **The private location's URL forms** (README badges, `Cargo.toml` `repository`, clone
+    instructions) are replaced by this repository's URL, the project's new home.
+  - **Files named like credentials or personal data** are excluded. An exclusion is deleted only
+    after reading the file, when it holds nothing that may not be published; then it is reported
+    (FR-012).
+  - **Single names of the location** (host, owner, repository name) still occurring are noted by
+    file. A rule is added for a name that reveals the source; a name that is public anyway is kept.
+    Either way it is reported.
+  - **Other review concerns** (third-party material, personal data inside an ordinary file) are
+    handled as R3 and the quickstart's review say: a replace or exclude rule added to `rules.tsv`,
+    or the file kept.
+- **Rationale**: publishing cannot be undone, and the maintainer does not expect rule files to be
+  written by hand (2026-12-15). The recorded commit stays fixed, so the approved spec does not change
+  with each concern.
+- **Note**: the procedure's `names-source` marker may still show on files whose URL was replaced,
+  when a single name is left in them; the notes of `rules.tsv` say which files to read.
+- **Alternatives considered**: fixing each concern in the source and importing a new commit (the
+  first version of this spec) — kept as the fallback for what no rule can settle (FR-004).
 
-## R5. Who runs the import, and where
+## R5. Who does what, and where (revised 2026-12-17)
 
-- **Decision**: the maintainer runs it on the host, from the root of a checkout of
-  `feature/006-heptapedal-import`, after approving this spec and plan, and pushes the branch from
-  the host. The agent in the container does not run it and cannot read the source.
-- **Rationale**: 005 FR-022 and the container's token (this repository only). The procedure checks
-  the branch name `feature/006-heptapedal-import` and that `specs/006-heptapedal-import/` exists;
+- **Decision**:
+  - The draft and the corrections are made on the host, from the root of a checkout of
+    `feature/006-heptapedal-import`, by an agent the maintainer confirms action by action, or by the
+    maintainer.
+  - The final import is the maintainer's, in their own terminal, from one command line the agent may
+    prepare.
+  - The maintainer runs the check block (quickstart) and pushes. An agent on the host may push with
+    the maintainer's confirmation.
+  - The agent in the container neither reads the source nor runs the import.
+- **Rationale**: 005 FR-022 and the container's token (this repository only); 008 FR-009 (the person
+  types `yes`). The procedure checks the branch name and that `specs/006-heptapedal-import/` exists;
   both hold on this branch.
 - **Secret scan coverage**: the container's pre-push hook does not run on a host push. The
-  procedure's own scan runs before anything is written, and CI's gitleaks job scans the pushed
-  branch (SC-003).
+  procedure's scan of the result runs before anything is written, and CI's gitleaks job scans the
+  pushed branch (SC-003).
 
 ## R6. The roadmap update comes after the import commit
 
@@ -98,14 +115,33 @@ heptapedal's import, and what they imply.
   `AGENTS.md` or `CLAUDE.md`.
 - **Rationale**: 005 separates import and integration so the copied files are reviewed apart from
   the changes that adapt them. While not yet integrated, only fixes that keep the project
-  publishable are allowed, and those are made in the source before the import (R4).
+  publishable are allowed, and those are made by the rules at the import (R4).
 - **Agent files**: if the source contains `AGENTS.md` or `CLAUDE.md`, an agent working inside
   `projects/heptapedal/` will read them. They are the maintainer's own instructions for that
   project, so this is acceptable until integration decides what to keep; the review step lists them.
 
-## R8. Verifying the copy
+## R8. Verifying the copy (revised 2026-12-17)
 
-- **Decision**: after the import and before the push, the maintainer compares the import commit's
-  tree with the source commit's tree on the host (quickstart step 5). Only `ORIGIN` may differ.
-- **Rationale**: SC-002 needs the source, which only the host can read. The procedure already copies
-  byte for byte from a bare clone; this is an independent check of the first real run.
+- **Decision**: after the import and before the push, a check block pasted on the host (quickstart
+  step 6) compares the import commit with the source commit, entry by entry, from git's objects:
+  - every entry of the project except `ORIGIN` is identical to the source's entry at the same path,
+    or listed as `replaced:` or `renamed:`;
+  - the source's entries without an identical copy at their path are as many as `ORIGIN`'s
+    `renamed:` and `excluded:` lines, plus the `replaced:` paths that kept their name.
+  It also checks the commit's shape (one commit; only `projects/heptapedal/`, `.bazelignore`,
+  `README.md`), the recorded commit ID, and that no URL form of the source's location occurs in the
+  commit. It prints, per single name of the location, how many files of the copy hold it (never the
+  name), so that the person compares the count with what was kept in R4.
+- **Rationale**: SC-002 and SC-006 need the source, which only the host can read. The block runs
+  without opening the draft directory, so an agent may run it too.
+- **Alternatives considered**: `git archive` and `diff -r` (the first version): applies the source's
+  export attributes, and cannot follow renamed or replaced files.
+
+## R9. The draft directory
+
+- **Decision**: `~/import-drafts/heptapedal` (outside every checkout), created by the draft mode. It
+  stays until the pull request merges, then the maintainer deletes it (FR-012). Its files are never
+  committed, attached or quoted.
+- **Rationale**: a re-run (a refused import, a correction found in review) needs the same drafts;
+  after the merge, `secrets.tsv` only keeps real secrets on disk.
+- **Alternatives considered**: deleting it right after the push (maintainer chose after merge).
