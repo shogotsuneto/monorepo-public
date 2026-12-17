@@ -97,7 +97,7 @@ those points appears, and the agent waits.
 
 ### User Story 2 - Confirm what the agent decided without asking (Priority: P1)
 
-After specify, after plan, and before the pull request is marked ready, the agent lists in plain words
+After specify, after plan, and when the pull request is marked ready, the agent lists in plain words
 what it decided without asking. The person sees the choices without reading the formal documents.
 
 **Why this priority**: the picture cannot cover choices that come up only while writing; these are the
@@ -196,7 +196,7 @@ by hand is either a review or short reply, or is marked as confirmed manual work
 - **FR-003**: What the person confirmed MUST be recorded in the spec, in English and without private
   details.
 
-**After specify, after plan, before ready**
+**After specify, after plan, when marked ready**
 
 - **FR-004**: After specify, the agent MUST list in the conversation every default it chose instead of
   asking, and wait for the person to confirm or correct them before clarify or plan.
@@ -224,7 +224,7 @@ by hand is either a review or short reply, or is marked as confirmed manual work
   drafted by a tool or an agent, and the person reviews them and makes small corrections; a spec that
   leaves real manual work to a person says so as an explicit, confirmed decision. It MUST give the
   reason, and its version MUST rise by a MINOR step.
-- **FR-010**: New specs MUST start with a "Who Does What" section covering each step, who does it, by
+- **FR-010**: New specs MUST have a "Who Does What" section, before the user scenarios, covering each step, who does it, by
   hand or automatically, a worked example, and where secrets or private strings pass.
 
 **Placement**
