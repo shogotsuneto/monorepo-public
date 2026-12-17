@@ -1,0 +1,52 @@
+# Customizes Envoy Gateway's managed data plane for Kind: no LoadBalancer (Kind
+# has none), pin the proxy to the ingress-ready node, and bind that node's host
+# :80 so Kind's host :8088 -> node :80 mapping reaches it — the URL stays
+# http://localhost:8088, same as the ingress-nginx path. The StrategicMerge patch
+# adds a hostPort onto Envoy's existing listener port entry; that entry is keyed
+# by containerPort, so `proxy.containerPort` must be the port Envoy actually
+# listens on (Envoy Gateway shifts :80 -> :10080, see values.yaml). No added
+# capability is needed: the container binds the non-privileged 10080, and the
+# node's :80 is a kubelet/CNI hostPort mapping, not a bind by the process.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ .Values.gatewayName }}-proxy
+  namespace: {{ .Release.Namespace }}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+      envoyDeployment:
+        pod:
+          nodeSelector:
+            {{- toYaml .Values.proxy.nodeSelector | nindent 12 }}
+          # Tolerate the control-plane taint so the proxy can run on the
+          # ingress-ready control-plane node (same as the ingress-nginx values).
+          tolerations:
+            - key: node-role.kubernetes.io/control-plane
+              operator: Equal
+              effect: NoSchedule
+            - key: node-role.kubernetes.io/master
+              operator: Equal
+              effect: NoSchedule
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              # hostPort is one-per-node, so a surge pod can't bind :80 while the
+              # old pod still holds it — a rolling update would wedge the new pod
+              # Pending forever. maxSurge:0 frees the old pod first (brief blip on
+              # config/image changes, fine for a dev cluster).
+              strategy:
+                rollingUpdate:
+                  maxSurge: 0
+                  maxUnavailable: 1
+              template:
+                spec:
+                  containers:
+                    - name: envoy
+                      ports:
+                        - containerPort: {{ .Values.proxy.containerPort }}
+                          hostPort: {{ .Values.proxy.hostPort }}

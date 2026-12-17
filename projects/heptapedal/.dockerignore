@@ -1,0 +1,10 @@
+# Keep the build context small and reproducible: never ship host build output or
+# VCS/dev dirs into the app image build (docker/app/Dockerfile builds from the
+# repo root). The container does its own `cargo leptos build` into a fresh target.
+/target
+/.git
+/.direnv
+/deploy
+/docs
+/.github
+/.mcp.json

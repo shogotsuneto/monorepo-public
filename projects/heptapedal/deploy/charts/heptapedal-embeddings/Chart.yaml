@@ -1,0 +1,7 @@
+apiVersion: v2
+name: heptapedal-embeddings
+description: >-
+  Text Embeddings Inference (TEI) serving Heptapedal's embedding model from the model-baked image (docker/embeddings/Dockerfile), so the pod starts with no download. Deployable to a real cluster — replicas, resources (incl. limits), and scheduling are all values — and reused as-is in the local Kind stack. Published to GHCR as an OCI chart alongside the heptapedal-embeddings image.
+type: application
+version: 0.2.1
+appVersion: "1.0"

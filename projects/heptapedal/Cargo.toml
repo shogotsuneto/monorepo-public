@@ -1,0 +1,123 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/app",
+    "crates/frontend",
+    "crates/server",
+    "crates/cli",
+    "crates/agent-auth",
+    "crates/jwks",
+    "crates/smoke",
+]
+
+# Shared dependency versions, referenced from member crates via
+# `<dep> = { workspace = true }`. Keeping the version in one place stops the
+# server / app / cli crates from drifting onto mismatched majors.
+[workspace.dependencies]
+# Core data-layer stack (server-only; never reaches wasm).
+sqlx = { version = "0.8", features = [
+    "postgres",
+    "uuid",
+    "time",
+    "runtime-tokio-native-tls",
+] }
+pgvector = { version = "0.4", features = ["sqlx"] }
+tokio = { version = "1", features = ["full"] }
+# 0.13 puts `.form()` / `.query()` behind features (Turnstile siteverify, the
+# GoTrue `redirect_to` parameter).
+reqwest = { version = "0.13", features = ["json", "form", "query"] }
+
+# Shared across every surface.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# MCP tool input schemas, derived from the tool argument structs (server only).
+# `uuid1` so `Uuid` fields get a schema; rmcp also pulls schemars 1.x (its
+# features union with ours), so both crates see the same derive.
+schemars = { version = "1", features = ["uuid1"] }
+# The MCP protocol/transport surface (server only): the official Rust SDK.
+# `transport-streamable-http-server` is the axum-mountable Streamable HTTP
+# service; `server` + `macros` give the `#[tool]` / `ServerHandler` machinery.
+rmcp = { version = "3", features = [
+    "server",
+    "macros",
+    "transport-streamable-http-server",
+] }
+anyhow = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+time = { version = "0.3", features = ["serde", "serde-well-known", "formatting"] }
+clap = { version = "4", features = ["derive"] }
+
+# Web surface (Leptos full-stack + axum).
+leptos = "0.8"
+leptos_router = "0.8"
+leptos_meta = "0.8"
+leptos_axum = "0.8"
+axum = "0.8"
+axum-extra = { version = "0.12", features = ["cookie"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["fs", "set-header", "trace"] }
+wasm-bindgen = "=0.2.130"
+console_error_panic_hook = "0.1"
+
+# Observability (server only): structured logging via tracing. `env-filter`
+# enables `RUST_LOG`-style directives; `json` adds the machine-readable formatter
+# the server emits off a TTY (queryable in Loki via `| json`); the `fmt`
+# subscriber is on by default.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Auth (web login): verify Supabase-issued JWTs.
+jsonwebtoken = "9"
+# MCP tokens: generate opaque tokens and hash them for storage.
+sha2 = "0.10"
+rand = "0.10"
+base64 = "0.23"
+
+# Agent authorization server (`crates/agent-auth`): its ES256 signing key is
+# loaded with `p256` (PKCS#8 PEM → the public JWK it publishes), and the issuer
+# is validated as a URL.
+p256 = { version = "0.14", features = ["pkcs8", "pem"] }
+url = "2"
+
+# cargo-leptos coordinates the two halves of the build: it compiles
+# `bin-package` with its `ssr` features for the server binary and
+# `lib-package` to wasm with `hydrate` for the browser bundle. The web crate
+# is split into `app` (the UI, dual-target) and `frontend` (the thin wasm
+# cdylib entry) — `lib-package` points at the latter.
+[[workspace.metadata.leptos]]
+name = "hepta"
+bin-package = "hepta-server"
+lib-package = "hepta-frontend"
+site-root = "target/site"
+site-pkg-dir = "pkg"
+# Styling is Tailwind (v4, CSS-first — no JS config; dark mode, content sources,
+# and theme live in `style/input.css`). cargo-leptos auto-downloads the Tailwind
+# CLI (like dart-sass), runs it over this input, and bundles the result as the
+# site css (still content-hashed; `HashedStylesheet` emits the matching URL).
+tailwind-input-file = "style/input.css"
+assets-dir = "public"
+site-addr = "127.0.0.1:3000"
+reload-port = 3001
+browserquery = "defaults"
+# Content-hash the bundled assets (hepta.<hash>.{js,wasm,css}) and record the
+# hash in target/site/hash.txt. cargo-leptos names the files; HydrationScripts
+# reads the hash at runtime to emit matching URLs, so HTML and files stay in
+# sync. Lets a CDN / browser cache /pkg/* as immutable — a new build is a new
+# URL. Works same-origin in this one-binary setup (the binary serves the hashed
+# names straight from site-root).
+hash-files = true
+# The server enables its surfaces via an `ssr` feature; the wasm `hepta-frontend`
+# hard-enables `hydrate` through its dependencies, so it exposes no feature for
+# cargo-leptos to toggle (lib-features stays empty).
+bin-features = ["ssr"]
+bin-default-features = false
+# The binary is named `hepta` (not the package name `hepta-server`); tell
+# cargo-leptos where to find the produced executable.
+bin-exe-name = "hepta"
+lib-features = []
+lib-default-features = false
+
+[profile.release]
+codegen-units = 1
+lto = true

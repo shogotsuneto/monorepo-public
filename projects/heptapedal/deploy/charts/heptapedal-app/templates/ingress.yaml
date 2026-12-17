@@ -1,0 +1,29 @@
+# The single same-origin entry (issue #11's "nginx front", as a Kubernetes
+# Ingress): all paths route to the app, which serves SSR + /api + /mcp and the
+# static bundle itself. No host rule, so it matches http://localhost:8088 (the
+# Kind port-forward). Splitting /pkg/* off to a dedicated static front is the
+# later #11 optimization; today the app self-serves everything.
+#
+# The production DOKS cluster has no Ingress controller (routes with the Gateway
+# API), so it disables this and enables httpRoute.yaml instead — the two are
+# independently switchable.
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "app.fullname" . }}
+                port:
+                  number: {{ .Values.service.port }}
+{{- end }}

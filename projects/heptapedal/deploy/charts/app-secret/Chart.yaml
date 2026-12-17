@@ -1,0 +1,10 @@
+apiVersion: v2
+name: app-secret
+description: >-
+  Creates the app's Secret (DATABASE_URL + Supabase), and with OAUTH=on agent-auth's, for LOCAL development, so the
+  local stack stays fully declarative via helmfile. In production this Secret is
+  provided out-of-band instead (Sealed Secrets / External Secrets Operator / …)
+  and this chart is not used — the app chart only ever consumes the Secret by
+  name, never creates it.
+type: application
+version: 0.1.0

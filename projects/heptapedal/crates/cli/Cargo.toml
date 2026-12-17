@@ -1,0 +1,19 @@
+[package]
+name = "hepta-cli"
+version = "0.1.0"
+edition = "2024"
+
+# The end-to-end exerciser for the core library: CRUD per entity, link / unlink,
+# and cross-entity similarity search. Its subcommands intentionally mirror the
+# planned MCP tools so behaviour verified here transfers to the agent surface.
+[[bin]]
+name = "hepta-cli"
+path = "src/main.rs"
+
+[dependencies]
+hepta-core = { path = "../core" }
+clap = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+uuid = { workspace = true }
+serde_json = { workspace = true }

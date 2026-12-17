@@ -1,0 +1,85 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+
+  // Run by .github/workflows/renovate.yml, the same way heptapedal-infra runs
+  // it; the reasons for each choice that the two share are written up there.
+  // Added after rmcp fell two majors behind (1.7 against 3.8) and MCP
+  // 2026-07-28 shipped without anyone here noticing (issue #110).
+  extends: [
+    "config:recommended",
+    // Cargo.lock is committed; this also refreshes transitive crates, which no
+    // Cargo.toml line would ever propose.
+    ":maintainLockFilesWeekly",
+    ":configMigration",
+    "abandonments:recommended",
+  ],
+
+  // A release is often yanked or followed by a fix within days; nothing here
+  // is urgent enough to take day one.
+  minimumReleaseAge: "3 days",
+
+  // No `schedule`: the workflow's weekly cron is the schedule (see infra's
+  // renovate.json5 for how a second one inside Renovate went wrong).
+  prConcurrentLimit: 5,
+  prHourlyLimit: 0,
+
+  packageRules: [
+    {
+      // What this repository builds and publishes itself. Their versions move
+      // with releases here, not with a registry.
+      matchPackageNames: [
+        "heptapedal/app",
+        "heptapedal/embeddings",
+        "ghcr.io/shogotsuneto/**",
+      ],
+      enabled: false,
+    },
+    {
+      // `pg17` already floats on patches. The next tag is a major Postgres
+      // version, which is a data migration (dump/restore or pg_upgrade) and the
+      // production database's decision, not a bump.
+      matchPackageNames: ["pgvector/pgvector"],
+      enabled: false,
+    },
+    {
+      // GITHUB_TOKEN can't push changes under .github/workflows/, so these are
+      // listed on the dependency dashboard and bumped by hand. Don't tick them
+      // there: the run would build the branch and fail to push it.
+      matchManagers: ["github-actions"],
+      dependencyDashboardApproval: true,
+      groupName: "github actions",
+    },
+    {
+      // Stable crates within their caret range: one lockfile-only PR a week.
+      matchManagers: ["cargo"],
+      matchUpdateTypes: ["minor", "patch"],
+      matchCurrentVersion: "!/^=?0\\./",
+      groupName: "rust crates (non-major)",
+    },
+    {
+      // Leptos moves as a set, and cargo-leptos builds the wasm half with the
+      // wasm-bindgen the lockfile names (pinned exactly in Cargo.toml).
+      matchManagers: ["cargo"],
+      matchPackageNames: [
+        "leptos",
+        "leptos_*",
+        "server_fn",
+        "wasm-bindgen",
+      ],
+      groupName: "leptos",
+    },
+    {
+      // The MCP SDK tracks the MCP spec, so a major here can mean clients have
+      // moved to a protocol revision we don't speak yet. Kept on its own so its
+      // changelog gets read, not skimmed as one of ten.
+      matchManagers: ["cargo"],
+      matchPackageNames: ["rmcp", "rmcp-*"],
+      groupName: "rmcp",
+      prBodyNotes: [
+        "rmcp tracks the MCP specification. Check the changelog for a new protocol revision: ChatGPT and other clients adopt one quickly, and `/mcp` has to keep serving both the new revision and older clients. See issue #110.",
+      ],
+    },
+  ],
+
+  commitMessagePrefix: "chore(deps):",
+}

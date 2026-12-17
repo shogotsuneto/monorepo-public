@@ -1,0 +1,6 @@
+# Kind's kubelets serve their metrics endpoint over a self-signed certificate
+# that metrics-server can't verify against the cluster CA, so it must skip
+# kubelet TLS verification. Safe for a local dev cluster; do not carry this to a
+# real cluster, where the kubelet serving certs should be properly signed.
+args:
+  - --kubelet-insecure-tls

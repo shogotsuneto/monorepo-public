@@ -1,0 +1,108 @@
+# The agent authorization server (crates/agent-auth, issue #84): the OAuth
+# server MCP clients like ChatGPT sign in through. Same image as the app, its
+# own process, Service, host, database, and Secret. Only with `oauth.enabled`.
+{{- if .Values.oauth.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.agentAuth.name }}
+  labels:
+    {{- include "agentAuth.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "agentAuth.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "agentAuth.labels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Nothing here talks to the Kubernetes API: no token to steal.
+      automountServiceAccountToken: false
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: agent-auth
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          command: ["/app/hepta-agent-auth"]
+          ports:
+            - name: http
+              containerPort: 3100
+          # AGENT_AUTH_DATABASE_URL + AGENT_AUTH_SIGNING_KEY from its own
+          # Secret; nothing of the app's Secret except the Supabase URL. As in
+          # the app's Deployment, the Secret is passed whole and the required
+          # keys are also named, so a missing one stops the pod naming the key.
+          envFrom:
+            - secretRef:
+                name: {{ .Values.agentAuth.secretName }}
+          env:
+            {{- range list "AGENT_AUTH_DATABASE_URL" "AGENT_AUTH_SIGNING_KEY" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.agentAuth.secretName }}
+                  key: {{ . }}
+            {{- end }}
+            - name: AGENT_AUTH_ADDR
+              value: "0.0.0.0:3100"
+            - name: AGENT_AUTH_ISSUER
+              value: {{ include "oauth.issuer" . | quote }}
+            - name: AGENT_AUTH_RESOURCE
+              value: {{ include "oauth.resource" . | quote }}
+            - name: AGENT_AUTH_CONSENT_URL
+              value: {{ include "oauth.consentUrl" . | quote }}
+            - name: AGENT_AUTH_ALLOWED_CLIENT_HOSTS
+              value: {{ .Values.agentAuth.allowedClientHosts | quote }}
+            - name: AGENT_AUTH_AUTHORIZE_PER_MINUTE
+              value: {{ .Values.agentAuth.authorizePerMinute | quote }}
+            - name: AGENT_AUTH_TRUSTED_PROXY_HOPS
+              value: {{ .Values.agentAuth.trustedProxyHops | quote }}
+            # The users who may approve are hepta's: the same Supabase project.
+            - name: AGENT_AUTH_SUPABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: SUPABASE_URL
+          # The metadata document needs no database: a plain liveness signal.
+          readinessProbe:
+            httpGet:
+              path: /.well-known/oauth-authorization-server
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /.well-known/oauth-authorization-server
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.agentAuth.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.agentAuth.name }}
+  labels:
+    {{- include "agentAuth.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+  selector:
+    {{- include "agentAuth.selectorLabels" . | nindent 4 }}
+{{- end }}

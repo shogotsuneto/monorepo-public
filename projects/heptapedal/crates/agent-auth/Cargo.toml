@@ -1,0 +1,46 @@
+[package]
+name = "hepta-agent-auth"
+version = "0.1.0"
+edition = "2024"
+
+# The agent authorization server (issue #84): an OAuth 2.1 authorization server
+# that lets MCP clients which only speak OAuth (ChatGPT) obtain access tokens
+# for hepta's `/mcp`. A separate service on its own host, with its own database;
+# it shares no code or tables with `hepta-core` — users are authenticated by
+# Supabase, and hepta only needs to verify the JWTs this service signs.
+[[bin]]
+name = "hepta-agent-auth"
+path = "src/main.rs"
+
+[dependencies]
+axum = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+# Signing: `jsonwebtoken` signs the access tokens; `p256` derives the public
+# JWK from the same PEM; `sha2` + `base64` compute its RFC 7638 thumbprint (kid).
+jsonwebtoken = { workspace = true }
+p256 = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+url = { workspace = true }
+# Supabase's signing keys, for verifying users on the consent API. A
+# domain-free leaf crate, so depending on it couples nothing to hepta.
+hepta-jwks = { path = "../jwks" }
+# Fetching client metadata documents (CIMD).
+reqwest = { workspace = true }
+# This server's own database (pending authorizations, codes, later grants).
+sqlx = { workspace = true }
+# Unguessable authorization ids and codes.
+rand = { workspace = true }
+# Supabase user ids (`sub`), stored on authorization codes.
+uuid = { workspace = true }
+
+[dev-dependencies]
+tower = { workspace = true }
+hepta-jwks = { path = "../jwks", features = ["test-util"] }

@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Cancel superseded runs on the same ref (e.g. rapid PR pushes).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only token: this workflow runs on pull requests and only builds and tests.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    name: fmt · clippy · test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # Stable toolchain with the components/targets the workspace needs. The
+      # web crates are dual-target: `hepta-app` builds native (ssr) and wasm
+      # (hydrate via `hepta-frontend`), so we need the wasm target for the
+      # browser half. No live Postgres / TEI is required — the data layer uses
+      # runtime sqlx queries (no compile-time `query!` macros), so everything
+      # type-checks offline.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      # Native surfaces (core, cli, server, the app's ssr half, and the agent
+      # authorization server with the JWKS crate it shares with the server). `hepta-app`
+      # has no default feature, so its ssr feature is selected explicitly; the
+      # server depends on it with ssr anyway.
+      - name: Clippy (native, ssr)
+        run: >
+          cargo clippy
+          -p hepta-core -p hepta-cli -p hepta-server -p hepta-app
+          -p hepta-agent-auth -p hepta-jwks -p hepta-smoke
+          --features hepta-app/ssr --all-targets -- -D warnings
+
+      # Browser half: the wasm cdylib entry (`hepta-frontend`) pulls `hepta-app`
+      # with its hydrate feature.
+      - name: Clippy (wasm, hydrate)
+        run: cargo clippy -p hepta-frontend --target wasm32-unknown-unknown -- -D warnings
+
+      - name: Test (native)
+        run: >
+          cargo test
+          -p hepta-core -p hepta-cli -p hepta-server -p hepta-app
+          -p hepta-agent-auth -p hepta-jwks
+          --features hepta-app/ssr

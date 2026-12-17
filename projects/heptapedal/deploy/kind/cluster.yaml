@@ -1,0 +1,42 @@
+# Kind (Kubernetes-in-Docker) cluster topology for the local, production-like
+# environment. This file is the *declarative* input to the one imperative step
+# (`kind create cluster`); everything after creation is applied as Helm releases
+# from `deploy/helmfile.yaml.gotmpl` (see deploy/Makefile).
+#
+# Shape mirrors production intent: a control-plane node separate from worker
+# nodes (where workloads schedule). Trim the workers to one — or none — if the
+# laptop is tight; each node is a container.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: hepta-local
+nodes:
+  - role: control-plane
+    # Pin the node image so every machine gets the same Kubernetes version.
+    # For full reproducibility append the digest for this tag from the kind
+    # release notes: `kindest/node:v1.33.1@sha256:<digest>`.
+    image: kindest/node:v1.33.1
+    # Make this node the ingress host: label it so the ingress-nginx controller
+    # (deploy/cluster) schedules here, and forward the host ports below into it
+    # so the cluster is reachable at http://localhost:8088 — the single
+    # same-origin entry that issue #11's "nginx front" becomes in Kubernetes
+    # (an Ingress).
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    # High host ports on purpose: avoid privileged :80/:443 (no root needed) and
+    # sidestep host collisions — :8080 is taken by the dev embeddings server
+    # (docker-compose). The container side stays 80/443 (what ingress listens on).
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 8088
+        protocol: TCP
+      - containerPort: 443
+        hostPort: 8443
+        protocol: TCP
+  - role: worker
+    image: kindest/node:v1.33.1
+  - role: worker
+    image: kindest/node:v1.33.1

@@ -1,0 +1,33 @@
+# Local-dev defaults. This chart is applied into the `gateway` namespace (set by
+# the helmfile release), mirroring production's shared-Gateway shape so the app's
+# httpRoute.parentRefs (name: heptapedal, namespace: gateway) resolve identically.
+
+# The GatewayClass (cluster-scoped) and the Gateway share the `heptapedal` name,
+# matching what the app chart's httpRoute.parentRefs point at in gateway mode.
+gatewayClassName: heptapedal
+gatewayName: heptapedal
+
+# A single plain-HTTP listener on :80 accepting routes from any namespace. Local
+# is http-only (no TLS / cert-manager — the same plain-http path the local stack
+# has always used, cf. the app's cookieSecure:false); production adds the
+# https-apex / https-wildcard listeners on the real Gateway instead.
+listener:
+  name: http
+  port: 80
+
+# Envoy Gateway's data plane. Pinned to the ingress-ready node and binding that
+# node's :80 host port, so Kind's existing host :8088 -> node :80 mapping reaches
+# it (the same trick the ingress-nginx controller uses) — no LoadBalancer (Kind
+# has none) and no cluster recreation.
+proxy:
+  nodeSelector:
+    ingress-ready: "true"
+  # Host port on the ingress-ready node. Kind forwards host :8088 into node :80.
+  hostPort: 80
+  # The port Envoy actually listens on inside the pod for the :80 listener. Envoy
+  # Gateway shifts privileged listener ports by +10000 so the proxy runs non-root
+  # (listener :80 -> container :10080), so the hostPort must target 10080, not 80.
+  # Kept in values in case a future Envoy Gateway changes the shift: read it off
+  # the envoy Deployment (`.spec.template.spec.containers[?(name==envoy)].ports`)
+  # and set it here.
+  containerPort: 10080

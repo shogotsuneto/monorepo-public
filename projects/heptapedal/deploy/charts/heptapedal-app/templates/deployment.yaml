@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "app.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "app.labels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Nothing here talks to the Kubernetes API: no token to steal.
+      automountServiceAccountToken: false
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: app
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+          # The Secret is passed whole (envFrom) so optional extras in it reach
+          # the app, and the keys the app can't run without are also named
+          # one by one below: a missing one then stops the pod at
+          # CreateContainerConfigError, naming the key, instead of the app
+          # failing at startup. LEPTOS_* are baked into the image.
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+          env:
+            {{- range list "DATABASE_URL" "SUPABASE_URL" "SUPABASE_PUBLISHABLE_KEY" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretName }}
+                  key: {{ . }}
+            {{- end }}
+            - name: HEPTA_EMBEDDER_URL
+              value: {{ .Values.embedderUrl | quote }}
+            - name: HEPTA_COOKIE_SECURE
+              value: {{ .Values.cookieSecure | quote }}
+            - name: HEPTA_EMAIL_REDIRECT_BASE
+              value: {{ .Values.emailRedirectBase | quote }}
+            - name: HEPTA_MCP_ALLOWED_HOSTS
+              value: {{ .Values.mcpAllowedHosts | quote }}
+            {{- with .Values.turnstileSiteKey }}
+            # Bot protection on the public auth forms. The site key turns it
+            # on, so the secret key becomes required with it.
+            - name: TURNSTILE_SITE_KEY
+              value: {{ . | quote }}
+            - name: TURNSTILE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretName }}
+                  key: TURNSTILE_SECRET_KEY
+            {{- end }}
+            {{- if .Values.oauth.enabled }}
+            # OAuth for /mcp: the same `oauth` values agent-auth gets, so the
+            # resource (the tokens' aud) and the issuer can't drift apart.
+            - name: HEPTA_MCP_RESOURCE
+              value: {{ include "oauth.resource" . | quote }}
+            - name: HEPTA_AGENT_AUTH_ISSUERS
+              value: {{ prepend .Values.oauth.previousIssuers (include "oauth.issuer" .) | join "," | quote }}
+            # The consent / grants API and the JWKS over the in-cluster
+            # Service: those API routes aren't exposed publicly.
+            - name: HEPTA_AGENT_AUTH_INTERNAL_URL
+              value: "http://{{ .Values.agentAuth.name }}:{{ .Values.service.port }}"
+            {{- end }}
+          # /login is a public SSR page (no DB), so it's a good readiness signal
+          # that the server is up and serving.
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

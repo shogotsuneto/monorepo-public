@@ -1,0 +1,52 @@
+# Applies the SQL migrations before the app rolls out, as a Helm pre-install /
+# pre-upgrade hook (helm waits for it). Uses the app image (which ships sqlx-cli
+# + the migrations) and `sqlx migrate run`, which is idempotent — it tracks
+# applied migrations, so re-running on every upgrade is safe. The DB extensions
+# and app_user already exist (postgres init.sql). `needs` in helmfile.yaml.gotmpl
+# brings up postgres *and the Secret* (a separate release) before this release,
+# so the Secret already exists at pre-install-hook time and the Job can read
+# DATABASE_URL from it. Named with secretKeyRef, so a missing key holds the Job
+# (and with it the whole upgrade) at CreateContainerConfigError, naming the key.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "app.fullname" . }}-migrate
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "app.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Nothing here talks to the Kubernetes API: no token to steal.
+      automountServiceAccountToken: false
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          command: ["sqlx", "migrate", "run", "--source", "/app/migrations"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: DATABASE_URL

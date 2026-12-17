@@ -1,0 +1,173 @@
+# Local-dev defaults for the app. This chart never creates Secrets — it only
+# consumes one by name (see `secretName`), so the secret's provenance is free to
+# vary: a local app-secret chart, Sealed Secrets, External Secrets Operator, …
+
+# Stable resource names ("app").
+fullnameOverride: app
+
+image:
+  repository: heptapedal/app
+  tag: local
+  # Built locally and loaded into the cluster (`make images`), never pulled.
+  pullPolicy: IfNotPresent
+
+# Pull credentials for private image registries, threaded into every pod spec in
+# this chart — both the Deployment and the migrate Job (which runs as a pre-install
+# / pre-upgrade hook, so a missing credential there fails the sync before the app
+# exists, reading as a migration failure rather than a registry one). Empty by
+# default: the local Kind image is built + loaded, never pulled. Production sets
+# the name of a docker-registry Secret sealed onto the cluster, e.g.
+#   imagePullSecrets: [{name: ghcr}]
+imagePullSecrets: []
+
+# Name of the Secret carrying DATABASE_URL + SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY.
+# Created out-of-band: by the `app-secret` chart locally, or by Sealed Secrets /
+# ESO / … in production. The Deployment and migrate Job read it via envFrom.
+secretName: app-secrets
+
+# In-cluster embeddings service DNS (same `hepta` namespace).
+embedderUrl: http://embeddings:80
+
+# Served over plain http through the Kind ingress (http://localhost:8088), so the
+# session cookie must not be marked Secure.
+cookieSecure: false
+
+# This app's public origin (no trailing slash), sent to GoTrue as `redirect_to`
+# so the confirmation / password-reset email links come back here. **Empty by
+# default**: an empty value sends no `redirect_to`, so GoTrue falls back to the
+# Supabase Site URL — the safe default for any real deployment served at that
+# Site URL (a stray localhost value here would break its email links). The local
+# Kind stack, which serves at http://localhost:8088 instead, sets it via the
+# helmfile; a deployment on a different origin sets it to that origin (which must
+# be in the Supabase Redirect URLs allowlist). See docs/supabase-email-templates.md.
+emailRedirectBase: ""
+
+# The deployment's own hostname(s) for the /mcp transport's inbound Host check
+# (comma-separated), added to rmcp's loopback defaults (localhost/127.0.0.1/::1).
+# **Empty by default**: rmcp only accepts loopback out of the box (DNS-rebinding
+# protection), which already covers the local Kind stack's localhost:8088 — but a
+# public deployment must name its host here (e.g. heptapedal.com) or every /mcp
+# request is rejected with "Host header is not allowed". A hostname without a port
+# matches any port. See docs and issue #76.
+mcpAllowedHosts: ""
+
+# Cloudflare Turnstile **site key** (public) for the bot check on the public
+# auth forms (sign up, password reset, login). Sign up and reset make Supabase
+# send a mail through the SMTP provider, so without it a bot can burn the
+# provider's quota.
+# **Empty by default** (no check: local dev). Setting it also requires
+# TURNSTILE_SECRET_KEY in the Secret named by `secretName`; without it the pod
+# stays at CreateContainerConfigError, naming the missing key.
+turnstileSiteKey: ""
+
+# OAuth for /mcp (issue #84, docs/agent-oauth.md), for MCP clients that can't
+# send a PAT header (ChatGPT). **Off by default**; PAT clients work either way.
+# On, the chart also runs the agent authorization server (agent-auth) from the
+# same image, with its own Deployment, Service, route, migrate Job, and Secret
+# (`agentAuth` below), and points the app at it. Both sides read these values,
+# so the token audience and issuer can't drift apart. Example production values:
+#   oauth:
+#     enabled: true
+#     resource: https://heptapedal.com/mcp
+#     issuer: https://agent-auth.heptapedal.com
+oauth:
+  enabled: false
+  # hepta's public /mcp URL, exactly as clients configure it: the tokens' `aud`
+  # (HEPTA_MCP_RESOURCE and AGENT_AUTH_RESOURCE). Its origin also gives the
+  # consent page agent-auth sends users to ({origin}/oauth/consent).
+  resource: ""
+  # agent-auth's public origin (no path): every token's `iss`, and the host its
+  # route serves. Changing it invalidates every connected app, so keep the old
+  # one in `previousIssuers` while clients reconnect.
+  issuer: ""
+  # Earlier issuers /mcp still accepts tokens from (verify only, never
+  # advertised).
+  previousIssuers: []
+
+agentAuth:
+  # Name of its Deployment / Service / route.
+  name: agent-auth
+  # Name of the Secret carrying AGENT_AUTH_DATABASE_URL (its own database and
+  # role, not the app's) and AGENT_AUTH_SIGNING_KEY (an ES256 PKCS#8 PEM).
+  # Created out-of-band, like `secretName`; the Supabase URL is read from the
+  # app's Secret instead (same project).
+  secretName: agent-auth-secrets
+  # CIMD client_id hosts allowed to connect (comma-separated; exact host, or
+  # .domain for subdomains). A refused client's client_id is logged.
+  allowedClientHosts: chatgpt.com,claude.ai
+  # /authorize requests allowed per client address per minute, which is also
+  # the burst. It needs no credentials and does a metadata fetch and a database
+  # write, so it is rate limited; a person signing in uses a handful. 0 = off.
+  authorizePerMinute: 30
+  # How many proxies append the client address to X-Forwarded-For before a
+  # request reaches agent-auth. 1 for an Ingress or a Gateway, which is how this
+  # chart exposes it. Too high lets clients pick their own address; too low
+  # counts every client against the proxy's one address. Its debug log line
+  # "rate limit key" shows the address actually used.
+  trustedProxyHops: 1
+  # Its HTTPRoute (when `httpRoute.enabled`). Empty parentRefs reuse the app's;
+  # set them when the issuer's host is on another listener, e.g.
+  #   parentRefs: [{name: heptapedal, namespace: gateway, sectionName: https-wildcard}]
+  httpRoute:
+    parentRefs: []
+    annotations: {}
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+
+service:
+  port: 80
+
+# Two independently switchable routing surfaces. They are not either/or in the
+# chart — flip each on its own: local Kind exposes the app through the Ingress
+# (its ingress-nginx), while the production DOKS cluster has no Ingress
+# controller and routes with the Gateway API, so it runs httpRoute instead.
+
+# Ingress — the local Kind entry (ingress-nginx). On by default to preserve the
+# local flow; production turns it off (`ingress.enabled: false`).
+ingress:
+  enabled: true
+
+# HTTPRoute (Gateway API) — the production entry. Off by default: local Kind has
+# no Gateway. The chart does NOT create a Gateway; it attaches to a shared one
+# that already exists on the cluster and accepts routes from any namespace, via
+# `parentRefs`. TLS is terminated at that Gateway (cert-manager), so the chart
+# needs no certificate. Kept to the Gateway API **standard channel**
+# (`gateway.networking.k8s.io/v1` HTTPRoute) — DOKS manages the CRDs at v1.2.1
+# standard and rejects experimental types, so no BackendTLSPolicy etc. Example
+# production values (attach to the `heptapedal` Gateway in the `gateway` ns):
+#   httpRoute:
+#     enabled: true
+#     parentRefs:
+#       - name: heptapedal
+#         namespace: gateway
+#         sectionName: https-apex     # or https-wildcard
+#     hostnames: [heptapedal.com]
+httpRoute:
+  enabled: false
+  parentRefs: []
+  hostnames: []
+  annotations: {}
+
+# Least privilege for every pod of this chart (app, agent-auth, and the two
+# migrate Jobs): not root, no capabilities, no privilege escalation, a read-only
+# root filesystem. None of the processes write to disk, so a compromised one
+# can't drop or alter files in its container. The uid is also the image's own
+# `USER`; setting it here keeps older images (built before that) non-root too.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi

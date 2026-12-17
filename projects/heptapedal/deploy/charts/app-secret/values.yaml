@@ -1,0 +1,23 @@
+# Name of the Secret to create — must match the app chart's `secretName`.
+secretName: app-secrets
+
+# In-cluster dev database (app_user). Carries the password, so it lives in the
+# Secret alongside the Supabase config.
+database:
+  url: postgres://app_user:app_password@postgres:5432/hepta
+
+# Supabase auth — injected from the environment at apply time (helmfile), never
+# committed.
+supabase:
+  url: ""
+  publishableKey: ""
+
+# agent-auth's Secret, created only for the local OAUTH=on stack (see
+# deploy/README.md). Its database and role come from the postgres chart's
+# init.sql; the signing key is injected from the environment, never committed.
+agentAuth:
+  enabled: false
+  # Must match the app chart's `agentAuth.secretName`.
+  secretName: agent-auth-secrets
+  databaseUrl: postgres://agent_auth_user:agent_auth_password@postgres:5432/agent_auth
+  signingKey: ""

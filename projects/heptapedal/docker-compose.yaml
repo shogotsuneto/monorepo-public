@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: hepta
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql
+    # Host port overridable (e.g. from .envrc) when 5432 is taken by another
+    # project; DATABASE_URL must then name the same port.
+    ports:
+      - "${HEPTA_PG_PORT:-5432}:5432"
+
+  # Text Embeddings Inference (HuggingFace). No auth — dev only.
+  # Exposes POST /embed returning Vec<Vec<f32>> for the configured model.
+  #
+  # Built from docker/embeddings/Dockerfile, which bakes the model into the image
+  # so there's no startup download and it works offline (the same image is loaded
+  # into the Kind `embeddings` release). TEI's CPU image is x86_64-only, so on
+  # Apple Silicon this runs under Rosetta (Docker Desktop → Settings → General →
+  # "Use Rosetta for x86_64/amd64 emulation on Apple Silicon" must be on); expect
+  # noticeably slower throughput than native arm64, acceptable for dev workloads.
+  embeddings:
+    build:
+      context: ./docker/embeddings
+    image: heptapedal/embeddings:local
+    platform: linux/amd64
+    # Host port overridable like postgres's; HEPTA_EMBEDDER_URL must match.
+    ports:
+      - "${HEPTA_EMBEDDER_PORT:-8080}:80"
+
+volumes:
+  postgres_data:

@@ -1,0 +1,8 @@
+# Where this project came from. Written by tools/import/import.sh (specs/005-import-procedure).
+source: not recorded: private source
+commit: 99bb63657300b453d1bb728e5af6f7d504b87bb8
+imported: 2026-12-17
+history: not readable here
+replaced: crates/agent-auth/src/keys.rs
+replaced: crates/agent-auth/src/supabase.rs
+replaced: crates/server/src/auth/agent.rs

@@ -1,0 +1,46 @@
+# The in-cluster embeddings server (Text Embeddings Inference; the model is baked
+# into the image, so there's nothing to download at startup and no model volume).
+# The committed defaults suit the local Kind stack; a production cluster overrides
+# what it needs (image tag/pullPolicy, resource limits, replicas, scheduling) via
+# its own values — nothing here is hardcoded to local. The publish workflow
+# rewrites image.repository/tag to the GHCR image for the published chart.
+
+# Stable resource names (Service/Deployment "embeddings"), so the app reaches it
+# at a predictable `embeddings.hepta.svc:80`. Keep it unless running >1 instance.
+fullnameOverride: embeddings
+
+replicaCount: 1
+
+image:
+  repository: heptapedal/embeddings
+  tag: local
+  # Local: built + kind-loaded, so it's always present on the node (never pulled).
+  pullPolicy: IfNotPresent
+
+# Pull credentials for private image registries. Empty by default: the local Kind
+# image is built + loaded, never pulled. Production sets the name of a
+# docker-registry Secret sealed onto the cluster, e.g.
+#   imagePullSecrets: [{name: ghcr}]
+imagePullSecrets: []
+
+# Container port TEI listens on.
+port: 80
+
+# Only requests are set by default. TEI's CPU image is x86_64-only, so on an arm64
+# cluster (Kind on Apple Silicon) it runs under emulation, where the model-load
+# allocation is large and spiky and a hard memory limit OOMKills it at startup
+# (even 2Gi) — like docker-compose, which sets none. A native amd64 production
+# cluster should set a memory limit here (the pod is otherwise unbounded):
+#   limits:
+#     memory: 2Gi
+resources:
+  requests:
+    cpu: 250m
+    memory: 1Gi
+
+# Scheduling passthroughs for production. The image is linux/amd64 only, so on a
+# mixed-arch cluster pin it to amd64 nodes, e.g.
+#   nodeSelector: { kubernetes.io/arch: amd64 }
+nodeSelector: {}
+tolerations: []
+affinity: {}

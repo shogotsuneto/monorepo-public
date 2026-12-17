@@ -1,0 +1,24 @@
+[package]
+name = "hepta-jwks"
+version = "0.1.0"
+edition = "2024"
+
+# A cached JWKS: fetching, caching and rotating one issuer's public signing
+# keys. Domain-free on purpose — it knows nothing about hepta's data or about
+# whose tokens it verifies (claim checks stay with each caller) — so both the
+# `hepta` server and the agent authorization server (`hepta-agent-auth`) can
+# depend on it without coupling to each other.
+
+[features]
+# `JwksCache::from_keys`, for tests in dependent crates.
+test-util = []
+
+[dependencies]
+anyhow = { workspace = true }
+jsonwebtoken = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
