@@ -56,7 +56,7 @@ None: the scripts, the tests and their Bazel targets exist.
 
 - [X] T011 [P] In `README.md`, update "Daily use" (the command list; that conversations are shared by all containers while the last one is remembered per worktree) and step 4 of "Worktrees in parallel" (FR-010)
 - [X] T012 Run `bazel test //...` and `bazel build --config=lint //...`, and the launch inside the agent container with the real Claude Code and a fake `devcontainer`: open, send a message, `/clear`, quit, `-c`. Confirm that the conversation files that existed before are still there (FR-008)
-- [ ] T013 Ask the maintainer to run quickstart.md "On the host, with real containers", without recreating containers (FR-011), and that older conversations still open (SC-003); record the result in the pull request
+- [X] T013 Ask the maintainer to run quickstart.md "On the host, with real containers", without recreating containers (FR-011), and that older conversations still open (SC-003); record the result in the pull request
 
 ## Dependencies
 
