@@ -182,16 +182,16 @@ Repeatable `--rules` and its messages are in Phase 2.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T015 [P] In `.claude/settings.json`, add the deny rules `Read(//**/secrets*.tsv)` and
+- [X] T015 [P] In `.claude/settings.json`, add the deny rules `Read(//**/secrets*.tsv)` and
   `Edit(//**/secrets*.tsv)` next to the existing one (FR-009a, research R10)
-- [ ] T016 [P] Update `README.md` "Importing a project": the draft mode, the two files and their
+- [X] T016 [P] Update `README.md` "Importing a project": the draft mode, the two files and their
   roles, the order draft → correct → import, the final import run by the person in their own
   terminal from one line an agent may prepare (secret file first), several `--rules`, with a pointer
   to specs/008-import-rule-drafts/contracts/import-cli.md (FR-009)
-- [ ] T017 [P] Update `AGENTS.md`: agents never open, print or edit a draft secret file
+- [X] T017 [P] Update `AGENTS.md`: agents never open, print or edit a draft secret file
   (`secrets*.tsv`) by any means; agents never pass `--reviewed` or answer the import's prompt for the
   person; the import's final run is the person's (FR-009)
-- [ ] T018 Run `bazel test //tools/import/...` (the portability test included) and fix any bash 4 or
+- [X] T018 Run `bazel test //tools/import/...` (the portability test included) and fix any bash 4 or
   GNU-only construct the changes introduced
 - [ ] T019 Write the manual block in `quickstart.md` "Manual, with the real gitleaks" (the scenario
   described there, ok/FAIL per check, `KEEP=1` keeps the temporary directory) and run it as written

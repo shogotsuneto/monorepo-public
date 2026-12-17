@@ -148,6 +148,11 @@ Run at least both before calling a change done (CI runs the same).
   project"). Each import is its own spec, approved before the files are pushed, and the import itself
   runs on the host (`tools/import/import.sh`): it reads another repository, which the agent
   container's token and rules do not allow. Work on the pushed branch then continues in the container.
+- An agent on the host may run the import's draft mode (`--draft-rules`), read and edit the drafted
+  `rules.tsv`, and prepare the import command. It never opens, prints, copies or edits a drafted
+  secret file (`secrets*.tsv`) by any means: reading it is denied in `.claude/settings.json`, and a
+  shell command could still read it. The final import is the person's: they run it in their own
+  terminal and type `yes`; an agent never passes `--reviewed` or answers the prompt for them.
 - A project not yet integrated (marked in `.bazelignore`, listed in the README) gets no changes other
   than fixes that keep it publishable; its integration, in its own spec, is its next work.
 - Every directory under `projects/` has an `ORIGIN` record; a project created here holds only
