@@ -82,9 +82,9 @@ source.
 
 **Independent Test**: spec.md User Story 3.
 
-- [ ] T011 [US3] [container] `git pull --ff-only`; `bazel test //...` and
+- [X] T011 [US3] [container] `git pull --ff-only`; `bazel test //...` and
   `bazel build --config=lint //...` pass
-- [ ] T012 [US3] [container] Update the Phase 3 row of the roadmap in `README.md`: import done,
+- [X] T012 [US3] [container] Update the Phase 3 row of the roadmap in `README.md`: import done,
   integration next (FR-010, research R6); commit and push
 - [ ] T013 [US3] [container] Confirm CI with `gh pr checks` (SC-003, SC-004); write the pull request
   description: the results of T007–T009 without strings, the corrections reported in T006 by file
