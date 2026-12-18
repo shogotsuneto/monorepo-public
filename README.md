@@ -102,7 +102,7 @@ host instead, use a mode that asks before each action. Why it is built this way:
   its work through pull requests. Your branches are not switched under you, and `bazel-bin` or
   `node_modules` are not overwritten with Linux builds.
 - **Network allowlist.** Outbound connections are limited to the list in
-  `.devcontainer/init-firewall.sh` (Anthropic, OpenAI, GitHub, Bazel, crates, npm, mise, PyPI);
+  `.devcontainer/init-firewall.sh` (Anthropic, OpenAI, GitHub, Bazel, crates, npm, mise, PyPI, Google's container registry);
   anything else is refused at once. Add hosts there when a build needs one.
 - **Connectors off.** claude.ai connectors (Gmail and the like, tied to the account you log in
   with) are disabled in `.devcontainer/managed-settings.json`; their traffic goes through
