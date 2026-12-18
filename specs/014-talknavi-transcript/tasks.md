@@ -27,10 +27,11 @@ their Mac or on the host.
 
 - [ ] T001 Run `/speckit-analyze` on `specs/014-talknavi-transcript/`, fix its findings, push, and
   open the draft pull request
-- [ ] T002 [maintainer] Approve `spec.md` and `plan.md` in the pull request, and answer: may
-  `huggingface.co` be added to `.devcontainer/init-firewall.sh` (research R7: yes, 2026-12-18); will
-  a macOS job be added to `.github/workflows/ci.yml` (research R11: not yet, 2026-12-18). Nothing
-  below starts before the approval, except T043, which the maintainer asked for
+- [ ] T002 [maintainer] Give the go-ahead to start (AGENTS.md, "Talking with the person"): permission
+  to begin, not approval of the documents. Already answered on 2026-12-18: `huggingface.co` may be
+  added to `.devcontainer/init-firewall.sh` (research R7); a macOS job in
+  `.github/workflows/ci.yml` is not added yet (research R11). Nothing below starts before the
+  go-ahead, except T043, which the maintainer asked for
 - [ ] T003 Create `projects/talknavi/` with `README.md`, `LICENSE` (MIT), `ORIGIN`
   (`source: created in this repository`) and the seven crates' `Cargo.toml`, `BUILD.bazel` and empty
   `src/lib.rs` or `src/main.rs` under
@@ -86,7 +87,7 @@ of work").
   against a local test server or a file-backed fetcher. Then implement the download (research R6)
 - [X] T043 Add `huggingface.co` and its file hosts to `.devcontainer/init-firewall.sh` and name
   the group in the root `README.md` (research R7; agreed by the maintainer on 2026-12-18)
-- [ ] T044 [maintainer] Review T043 in the pull request, check the file host with the block the
+- [X] T044 [maintainer] Review T043 in the pull request, check the file host with the block the
   agent gives, and recreate the agent container
 - [ ] T014 After T044: write the pins (revision, size, SHA-256) for
   `tiny`, `base`, `small` and `large-v3-turbo` into `projects/talknavi/crates/recognize/src/model.rs`
