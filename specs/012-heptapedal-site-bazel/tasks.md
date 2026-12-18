@@ -138,8 +138,8 @@ discussed with the maintainer before going on (research R6, R7 alternatives).
 - [X] T025 [P] [US3] Point README "Updating a crate" and `AGENTS.md` "Dependencies and lockfiles" at
   `tools/repo/repin.sh`, and mention the browser universe
 - [X] T026 [P] [US3] Add `wasm-bindgen-cli` to the `leptos` group in `renovate.json5` and correct its
-  comment; check with `renovate-config-validator --strict` (not run in the container: see the pull
-  request)
+  comment; check with `renovate-config-validator --strict` (passed; run at the maintainer's request after
+  the auto-mode check had refused it twice)
 - [X] T027 [US3] Search outside `specs/`, `docker/`, `deploy/` and `.dockerignore` for `cargo-leptos`
   and `cargo leptos`; nothing left (SC-005). `docker/`, `deploy/` and `.dockerignore` stay unchanged
   (FR-015)
