@@ -47,6 +47,10 @@ talknavi transcript — started 2026-12-18 14:00
 **Manual work left to a person**: checking the app on a Mac (build, launch, permission prompts,
 audio capture, a test call). It stays manual because the agent's container runs Linux and has no
 microphone, no display and no macOS. The person confirmed this on 2026-12-18 (see Clarifications).
+Planning made it more specific, to be confirmed with the review of the plan: the checks come in
+three rounds (speed, capture, the whole app), each one paste-in block and a short reply; and two
+changes only the person can make are asked for, allowing a download host in the container's
+firewall and pushing a CI workflow change (plan, research R7 and R11).
 
 **Secrets and private strings**: no secret is used (no account, no API key). The audio and the
 transcript are private: they stay on the person's Mac and never enter this repository, a log that is
