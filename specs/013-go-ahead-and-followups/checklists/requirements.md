@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,6 +31,5 @@
 
 ## Notes
 
-- One marker remains (FR-012): whether the constitution's sentence about the review is amended. It
-  was put to the maintainer when the spec was reported.
+- FR-012's marker was resolved by the maintainer: the constitution's sentence is amended.
 - The spec names the documents that hold the rules, since changing them is the feature.

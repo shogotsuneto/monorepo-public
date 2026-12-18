@@ -33,6 +33,14 @@ the earlier "yes".
 
 **Secrets and private strings**: none
 
+## Clarifications
+
+### Session 2026-12-18
+
+- Q: Is the constitution's sentence about the review amended, or left and read as the go-ahead? → A: Amended.
+- The four viewpoints (who operates, how much is manual, generated or typed inputs, secrets) were
+  settled in the conversation before the spec; "Who Does What" records them. Secrets: none.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Starting implementation takes one short reply (Priority: P1)
@@ -145,11 +153,10 @@ issue exists and the pull request links it.
   checkbox task; the agent opens an issue for it in this repository before marking the pull request
   ready, and links it from the description.
 - **FR-010**: The rules MUST say that the result is written in the issue, which is then closed.
-- **FR-011**: The pull request template and the task template MUST lead to FR-009 without the reader
-  knowing the rule.
-- **FR-012**: The constitution says "A human reviews the spec and the plan before implementation
-  starts." [NEEDS CLARIFICATION: amend this sentence to "a human gives the go-ahead before
-  implementation starts", or leave the constitution as it is and read "reviews" as that go-ahead?]
+- **FR-011**: The pull request template MUST lead to FR-009 without the reader knowing the rule.
+- **FR-012**: The constitution's sentence "A human reviews the spec and the plan before
+  implementation starts" MUST be amended to say that a human gives the go-ahead before
+  implementation starts, and what that go-ahead means.
 - **FR-013**: Every document that describes the workflow (the agents' rules, the container's
   instructions, the README) MUST agree with the above after the change.
 
