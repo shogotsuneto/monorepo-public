@@ -115,5 +115,6 @@ wasm-bindgen command and the repin script are shared tooling at the root, like p
 | Addition | Why needed | Simpler alternative rejected because |
 |---|---|---|
 | A second crate universe with its own lockfiles | compile-time macros must not get the server's features (R1) | one universe: tried, the browser half does not compile; the narrower forms fail inside `crate_universe` |
-| The browser half's dependency names in `MODULE.bazel` too | `crate.from_specs` needs them | reading them from the manifests is the failing option above |
+| The browser half's dependency names in `MODULE.bazel` too | `crate.from_specs` needs them | reading them from the manifests is the failing option above; `//tools/repo:wasm_specs_test` keeps the two lists equal |
+| Macros and build scripts built twice, once per universe (94 crates on the browser side) | the browser universe needs its own macros (R1) | sharing them is the one-universe option above; the cost is cold-build time and cache size only |
 | A crate under `tools/` for the wasm-bindgen command | the command at the library's exact version, one lockfile | the `rules_rust` command is 0.2.121; a prebuilt download writes the version twice |

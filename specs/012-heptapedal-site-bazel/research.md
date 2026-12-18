@@ -30,8 +30,12 @@ and R7.
     `crate_universe` while it resolves the compile-time macros.
 - **Cost**: the browser half's direct dependencies are listed twice, in their `Cargo.toml` (for Cargo
   and IDEs) and as `crate_wasm.spec` lines in `MODULE.bazel`. A missing line fails the build with an
-  unresolved label. Versions are not written there (`"0.8"`-style requirements); they come from
-  `Cargo.lock`.
+  unresolved label, and a second test (`//tools/repo:wasm_specs_test`, added during the review of the
+  plan) compares the names with the crates' `Cargo.toml`: `app`'s non-optional dependencies and
+  `frontend`'s wasm dependencies. Versions are not written there (`"0.8"`-style requirements); they
+  come from `Cargo.lock`. Macros, build scripts and their dependencies (`syn`, `quote`, …) are built
+  for the build machine in both universes: 94 crates on the browser side in the prototype, most of
+  them identical to the root universe's. That is paid once per cold build and then cached.
 - **Updating a crate**: one script, `tools/repo/repin.sh`, runs the existing repin, copies
   `Cargo.lock` to `Cargo.wasm.lock`, and repins again. README "Updating a crate" and the test's
   failure message name it.

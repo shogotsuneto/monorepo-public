@@ -24,7 +24,7 @@ failing on deliberate breaks (quickstart step 3).
 
 - [X] T001 Run `/speckit-analyze` on `specs/012-heptapedal-site-bazel/`, fix its findings, push, and
   open the draft pull request
-- [ ] T002 [maintainer] Approve `spec.md` and `plan.md` in the pull request, and answer whether the
+- [X] T002 [maintainer] Approve `spec.md` and `plan.md` in the pull request, and answer whether the
   agent may read the GitHub release pages of Tailwind and Binaryen and let Bazel download from them
   (research R6, R7). Nothing below starts before the approval
 
@@ -34,24 +34,27 @@ failing on deliberate breaks (quickstart step 3).
 
 **Purpose**: the browser half compiles for wasm under Bazel, with one set of versions.
 
-- [ ] T003 [P] Write `tools/repo/check_wasm_lockfile_test.sh` with small lockfile cases (a package
+- [X] T003 [P] Write `tools/repo/check_wasm_lockfile_test.sh` with small lockfile cases (a package
   missing from `Cargo.lock`, one at another version, `wasm-bindgen` and `wasm-bindgen-cli` at
   different versions, a passing case) and add it to `tools/repo/BUILD.bazel`; see it fail
-- [ ] T004 Implement `tools/repo/check_wasm_lockfile.sh` (data-model.md, "Where a version is written"),
+- [X] T004 Implement `tools/repo/check_wasm_lockfile.sh` (data-model.md, "Where a version is written"),
   with a message naming `tools/repo/repin.sh`, and `//tools/repo:wasm_lockfile_test` running it on
-  the real `Cargo.wasm.lock` and `Cargo.lock`; the cases of T003 pass
-- [ ] T005 Write `tools/repo/repin.sh` (repin, copy `Cargo.lock` to `Cargo.wasm.lock`, repin again)
+  the real `Cargo.wasm.lock` and `Cargo.lock`; the cases of T003 pass. Added during the review of the
+  plan: `tools/repo/check_wasm_specs.sh` with its fixture test, and `//tools/repo:wasm_specs_test`
+  comparing the `crate_wasm.spec` names with the crates' `Cargo.toml` (research R1); and
+  `//tools/repo:wasm_crate_lockfiles_test`, part 1's lockfile comparison on the browser universe
+- [X] T005 Write `tools/repo/repin.sh` (repin, copy `Cargo.lock` to `Cargo.wasm.lock`, repin again)
   (research R1)
-- [ ] T006 Add the wasm target to the Rust toolchain, `bazel_dep(name = "platforms")`, the browser
+- [X] T006 Add the wasm target to the Rust toolchain, `bazel_dep(name = "platforms")`, the browser
   universe `crates_wasm` with one `crate_wasm.spec` per direct dependency of `app` (without `ssr`) and
   `frontend` (wasm), and the `wasm_split_helpers` and `server_fn_macro` annotations, in `MODULE.bazel`
   (research R1, R3, R4), each with a pointer comment
-- [ ] T007 Add `tools/wasm-bindgen/` (`Cargo.toml`, `src/main.rs`, `BUILD.bazel`), the member and the
+- [X] T007 Add `tools/wasm-bindgen/` (`Cargo.toml`, `src/main.rs`, `BUILD.bazel`), the member and the
   `wasm-bindgen-cli` version in the root `Cargo.toml`, and its manifest in `MODULE.bazel` (research R2)
-- [ ] T008 Run `tools/repo/repin.sh`; commit `Cargo.lock`, `cargo-bazel-lock.json`, `Cargo.wasm.lock`,
+- [X] T008 Run `tools/repo/repin.sh`; commit `Cargo.lock`, `cargo-bazel-lock.json`, `Cargo.wasm.lock`,
   `cargo-bazel-lock-wasm.json` and `MODULE.bazel.lock`; check that no existing version in
   `Cargo.lock` changed
-- [ ] T009 Add `app_hydrate` to `projects/heptapedal/crates/app/BUILD.bazel` and the wasm library to
+- [X] T009 Add `app_hydrate` to `projects/heptapedal/crates/app/BUILD.bazel` and the wasm library to
   `projects/heptapedal/crates/frontend/BUILD.bazel`, both wasm-only; set `SERVER_FN_OVERRIDE_KEY` on
   both `app` targets (research R3, R5)
 
@@ -66,18 +69,18 @@ failing on deliberate breaks (quickstart step 3).
 
 **Independent Test**: quickstart steps 1 to 5.
 
-- [ ] T010 [P] [US1] Write `projects/heptapedal/build/check_site_test.sh` with hand-made site
+- [X] T010 [P] [US1] Write `projects/heptapedal/build/check_site_test.sh` with hand-made site
   directories (a missing file, an empty file, a name not in `hash.txt`, a hash that does not match,
   a fourth file in `pkg/`, a passing case); see it fail
-- [ ] T011 [US1] Implement `projects/heptapedal/build/check_site.sh` (contracts/site.md,
+- [X] T011 [US1] Implement `projects/heptapedal/build/check_site.sh` (contracts/site.md,
   `site_test`); T010's cases pass
-- [ ] T012 [US1] Write `projects/heptapedal/build/site.bzl` and `make_site.sh`, and
+- [X] T012 [US1] Write `projects/heptapedal/build/site.bzl` and `make_site.sh`, and
   `projects/heptapedal/build/BUILD.bazel` (research R5), without the stylesheet until T017
-- [ ] T013 [US1] Add `site` and `site_test` to `projects/heptapedal/BUILD.bazel` (contracts/site.md)
-- [ ] T014 [US1] See each check fail on a deliberate break and pass after reverting: a wasm-only compile
+- [X] T013 [US1] Add `site` and `site_test` to `projects/heptapedal/BUILD.bazel` (contracts/site.md)
+- [X] T014 [US1] See each check fail on a deliberate break and pass after reverting: a wasm-only compile
   error in `hydrate` code of `app`; a lint violation in `frontend` and in `hydrate` code of `app`; a
   broken copy step in `make_site.sh`; a version changed in `Cargo.wasm.lock` (quickstart step 3)
-- [ ] T015 [US1] Check quickstart steps 4 and 5: two clean builds give the same `hash.txt`; the server
+- [X] T015 [US1] Check quickstart steps 4 and 5: two clean builds give the same `hash.txt`; the server
   and the wasm name the server functions alike
 
 ---
@@ -87,12 +90,12 @@ failing on deliberate breaks (quickstart step 3).
 **Needs**: T002's permission for GitHub releases. If refused: the stylesheet and the optimizer are
 discussed with the maintainer before going on (research R6, R7 alternatives).
 
-- [ ] T016 [US1] Pin Tailwind's standalone command (latest v4) and Binaryen's release per platform with
+- [X] T016 [US1] Pin Tailwind's standalone command (latest v4) and Binaryen's release per platform with
   `http_file` and SHA-256 in `MODULE.bazel`, with a comment on how to update them (research R6, R7)
-- [ ] T017 [US1] Add the stylesheet step to `site.bzl` and `make_site.sh`, with the crates' sources as
+- [X] T017 [US1] Add the stylesheet step to `site.bzl` and `make_site.sh`, with the crates' sources as
   inputs; `-c opt` adds `wasm-opt -Oz` and `--minify`; extend T010's cases and `check_site.sh` to the
   three files
-- [ ] T018 [US1] Build `-c opt //projects/heptapedal:site`, run the site check on it, and record both
+- [X] T018 [US1] Build `-c opt //projects/heptapedal:site`, run the site check on it, and record both
   builds' file sizes for the pull request (SC-006)
 
 **Checkpoint**: User Story 1 is complete; SC-001 holds.
@@ -105,10 +108,10 @@ discussed with the maintainer before going on (research R6, R7 alternatives).
 
 **Independent Test**: the host check in quickstart.
 
-- [ ] T019 [US2] Write `projects/heptapedal/build/serve.sh` and add `serve` (`sh_binary`) to
+- [X] T019 [US2] Write `projects/heptapedal/build/serve.sh` and add `serve` (`sh_binary`) to
   `projects/heptapedal/BUILD.bazel` (contracts/site.md, research R8); check that `-c dbg` and `-c opt`
   build it too (FR-011)
-- [ ] T020 [US2] Measure the rebuild after a one-line change in a page (quickstart step 7, SC-003) and
+- [X] T020 [US2] Measure the rebuild after a one-line change in a page (quickstart step 7, SC-003) and
   record it
 - [ ] T021 [maintainer] [US2] Paste the host block of quickstart.md on macOS and report the output and
   the page; the agent fixes what it finds (SC-002)
@@ -121,20 +124,21 @@ discussed with the maintainer before going on (research R6, R7 alternatives).
 
 **Independent Test**: SC-005's search; `bazel test //tools/repo:projects_test`.
 
-- [ ] T022 [P] [US3] Remove `[[workspace.metadata.leptos]]` from the root `Cargo.toml`, and the
+- [X] T022 [P] [US3] Remove `[[workspace.metadata.leptos]]` from the root `Cargo.toml`, and the
   `cargo-leptos` wording of `projects/heptapedal/crates/frontend/Cargo.toml`
-- [ ] T023 [P] [US3] Rewrite the web server sections of `projects/heptapedal/README.md` and
+- [X] T023 [P] [US3] Rewrite the web server sections of `projects/heptapedal/README.md` and
   `projects/heptapedal/CLAUDE.md`, `projects/heptapedal/docs/dev-preview.md` and
   `projects/heptapedal/scripts/preview.sh` for `serve`, build modes and an optional watcher; drop the
   manual wasm clippy step (FR-013)
 - [ ] T024 [US3] Remove heptapedal's entry from the README list and update the roadmap row; if the
   list check does not accept an empty list, give it a failing case first in
   `tools/repo/projects_check_test.sh` and then accept it (FR-014)
-- [ ] T025 [P] [US3] Point README "Updating a crate" and `AGENTS.md` "Dependencies and lockfiles" at
+- [X] T025 [P] [US3] Point README "Updating a crate" and `AGENTS.md` "Dependencies and lockfiles" at
   `tools/repo/repin.sh`, and mention the browser universe
-- [ ] T026 [P] [US3] Add `wasm-bindgen-cli` to the `leptos` group in `renovate.json5` and correct its
-  comment; check with `renovate-config-validator --strict`
-- [ ] T027 [US3] Search outside `specs/`, `docker/`, `deploy/` and `.dockerignore` for `cargo-leptos`
+- [X] T026 [P] [US3] Add `wasm-bindgen-cli` to the `leptos` group in `renovate.json5` and correct its
+  comment; check with `renovate-config-validator --strict` (not run in the container: see the pull
+  request)
+- [X] T027 [US3] Search outside `specs/`, `docker/`, `deploy/` and `.dockerignore` for `cargo-leptos`
   and `cargo leptos`; nothing left (SC-005). `docker/`, `deploy/` and `.dockerignore` stay unchanged
   (FR-015)
 
