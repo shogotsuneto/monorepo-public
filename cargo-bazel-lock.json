@@ -1,5 +1,5 @@
 {
-  "checksum": "21a84038e9b916c0d59e9d6a2431e620c557c1a62471ec249dcf25f23191dd22",
+  "checksum": "973f42f009627e281c03bdb0ffe18d58ae6debc52636ea0d0cdbdb82e64fc7b5",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -1513,157 +1513,6 @@
         }
       ],
       "version": "0.11.0"
-    },
-    "audio-codec-algorithms 0.8.1": {
-      "common_attrs": {
-        "edition": "2024"
-      },
-      "library_target_name": "audio_codec_algorithms",
-      "license": "0BSD OR Apache-2.0",
-      "license_file": "LICENSE-0BSD",
-      "license_ids": [
-        "0BSD",
-        "Apache-2.0"
-      ],
-      "name": "audio-codec-algorithms",
-      "package_url": "https://github.com/karip/audio-codec-algorithms",
-      "repository": {
-        "Http": {
-          "sha256": "1254ebf6529f3763c491acfb5ab6e960809e3c75a38584cc664f8c5667fb7107",
-          "url": "https://static.crates.io/crates/audio-codec-algorithms/0.8.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "audio_codec_algorithms",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.8.1"
-    },
-    "audioadapter 5.0.0": {
-      "common_attrs": {
-        "crate_features": [
-          "default"
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "audioadapter",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "audioadapter",
-      "package_url": "https://github.com/HEnquist/audioadapter-rs",
-      "repository": {
-        "Http": {
-          "sha256": "d1292ef9edf681b7426ed089004b021a42896492f58bd0c909ad44e5faec9ac4",
-          "url": "https://static.crates.io/crates/audioadapter/5.0.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "audioadapter",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "5.0.0"
-    },
-    "audioadapter-buffers 5.2.0": {
-      "common_attrs": {
-        "crate_features": [
-          "alloc",
-          "default",
-          "std"
-        ],
-        "deps": [
-          {
-            "id": "audioadapter 5.0.0",
-            "target": "audioadapter"
-          },
-          {
-            "id": "audioadapter-sample 5.2.0",
-            "target": "audioadapter_sample"
-          },
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          }
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "audioadapter_buffers",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "audioadapter-buffers",
-      "package_url": "https://github.com/HEnquist/audioadapter-buffers-rs",
-      "repository": {
-        "Http": {
-          "sha256": "46289a81a3bfa26d0f8b2415f8ca9decde9a66308a150568af5c102381b3c8ce",
-          "url": "https://static.crates.io/crates/audioadapter-buffers/5.2.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "audioadapter_buffers",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "5.2.0"
-    },
-    "audioadapter-sample 5.2.0": {
-      "common_attrs": {
-        "crate_features": [
-          "std"
-        ],
-        "deps": [
-          {
-            "id": "audio-codec-algorithms 0.8.1",
-            "target": "audio_codec_algorithms"
-          },
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          }
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "audioadapter_sample",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "audioadapter-sample",
-      "package_url": "https://github.com/HEnquist/audioadapter-sample-rs",
-      "repository": {
-        "Http": {
-          "sha256": "5258faecf4edbe35ec483bda9b1f7438e6b391891819269c6b5461aeaa0e8d7d",
-          "url": "https://static.crates.io/crates/audioadapter-sample/5.2.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "audioadapter_sample",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "5.2.0"
     },
     "autocfg 1.5.1": {
       "common_attrs": {
@@ -19274,9 +19123,7 @@
     "num-complex 0.4.6": {
       "common_attrs": {
         "crate_features": [
-          "bytemuck",
-          "default",
-          "std"
+          "bytemuck"
         ],
         "deps": [
           {
@@ -19390,9 +19237,7 @@
     "num-integer 0.1.47": {
       "common_attrs": {
         "crate_features": [
-          "default",
-          "i128",
-          "std"
+          "i128"
         ],
         "deps": [
           {
@@ -22878,41 +22723,6 @@
       ],
       "version": "0.3.0"
     },
-    "primal-check 0.3.4": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "num-integer 0.1.47",
-            "target": "num_integer"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "primal_check",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "primal-check",
-      "package_url": "https://github.com/huonw/primal",
-      "repository": {
-        "Http": {
-          "sha256": "dc0d895b311e3af9902528fbb8f928688abbd95872819320517cc24ca6b2bd08",
-          "url": "https://static.crates.io/crates/primal-check/0.3.4/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "primal_check",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.3.4"
-    },
     "primefield 0.14.0": {
       "common_attrs": {
         "deps": [
@@ -24710,43 +24520,6 @@
       ],
       "version": "0.4.4"
     },
-    "realfft 3.5.1": {
-      "common_attrs": {
-        "crate_features": [
-          "default"
-        ],
-        "deps": [
-          {
-            "id": "rustfft 6.4.1",
-            "target": "rustfft"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "realfft",
-      "license": "MIT",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "realfft",
-      "package_url": "https://github.com/HEnquist/realfft",
-      "repository": {
-        "Http": {
-          "sha256": "538895ccf2006b473aafbe8d72770e21038961ab67aae34f3c577485fc703a7d",
-          "url": "https://static.crates.io/crates/realfft/3.5.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "realfft",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "3.5.1"
-    },
     "reborrow 0.5.5": {
       "common_attrs": {
         "crate_features": [
@@ -25940,77 +25713,6 @@
       ],
       "version": "0.13.1"
     },
-    "rubato 5.1.1": {
-      "common_attrs": {
-        "crate_features": [
-          "default",
-          "fft_resampler",
-          "num-complex",
-          "realfft"
-        ],
-        "deps": [
-          {
-            "id": "audioadapter 5.0.0",
-            "target": "audioadapter"
-          },
-          {
-            "id": "audioadapter-buffers 5.2.0",
-            "target": "audioadapter_buffers"
-          },
-          {
-            "id": "num-complex 0.4.6",
-            "target": "num_complex"
-          },
-          {
-            "id": "num-integer 0.1.47",
-            "target": "num_integer"
-          },
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          },
-          {
-            "id": "realfft 3.5.1",
-            "target": "realfft"
-          },
-          {
-            "id": "windowfunctions 0.1.1",
-            "target": "windowfunctions"
-          }
-        ],
-        "edition": "2021",
-        "proc_macro_deps": [
-          {
-            "id": "visibility 0.1.1",
-            "target": "visibility"
-          }
-        ]
-      },
-      "library_target_name": "rubato",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "rubato",
-      "package_url": "https://github.com/HEnquist/rubato",
-      "repository": {
-        "Http": {
-          "sha256": "bea0c5a5abf647b38a9b1965cc00189af6a9988721a04e87a71c1721ea2ebff1",
-          "url": "https://static.crates.io/crates/rubato/5.1.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "rubato",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "5.1.1"
-    },
     "rustc-demangle 0.1.28": {
       "common_attrs": {
         "edition": "2015"
@@ -26107,67 +25809,6 @@
         }
       ],
       "version": "0.4.1"
-    },
-    "rustfft 6.4.1": {
-      "common_attrs": {
-        "crate_features": [
-          "avx",
-          "default",
-          "neon",
-          "sse"
-        ],
-        "deps": [
-          {
-            "id": "num-complex 0.4.6",
-            "target": "num_complex"
-          },
-          {
-            "id": "num-integer 0.1.47",
-            "target": "num_integer"
-          },
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          },
-          {
-            "id": "primal-check 0.3.4",
-            "target": "primal_check"
-          },
-          {
-            "id": "strength_reduce 0.2.4",
-            "target": "strength_reduce"
-          },
-          {
-            "id": "transpose 0.2.3",
-            "target": "transpose"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "rustfft",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "rustfft",
-      "package_url": "https://github.com/ejmahler/RustFFT",
-      "repository": {
-        "Http": {
-          "sha256": "21db5f9893e91f41798c88680037dba611ca6674703c1a18601b01a72c8adb89",
-          "url": "https://static.crates.io/crates/rustfft/6.4.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "rustfft",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "6.4.1"
     },
     "rustix 1.1.6": {
       "build_script_attrs": {},
@@ -30656,35 +30297,6 @@
       ],
       "version": "3.0.0"
     },
-    "strength_reduce 0.2.4": {
-      "common_attrs": {
-        "edition": "2015"
-      },
-      "library_target_name": "strength_reduce",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "strength_reduce",
-      "package_url": "http://github.com/ejmahler/strength_reduce",
-      "repository": {
-        "Http": {
-          "sha256": "fe895eb47f22e2ddd4dabc02bce419d2e643c8e3b585c78158b349195bc24d82",
-          "url": "https://static.crates.io/crates/strength_reduce/0.2.4/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "strength_reduce",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.2.4"
-    },
     "string_cache 0.11.0": {
       "common_attrs": {
         "deps": [
@@ -31629,10 +31241,6 @@
           {
             "id": "anyhow 1.0.105",
             "target": "anyhow"
-          },
-          {
-            "id": "rubato 5.1.1",
-            "target": "rubato"
           },
           {
             "id": "time 0.3.55",
@@ -35031,45 +34639,6 @@
       ],
       "version": "0.3.23"
     },
-    "transpose 0.2.3": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "num-integer 0.1.47",
-            "target": "num_integer"
-          },
-          {
-            "id": "strength_reduce 0.2.4",
-            "target": "strength_reduce"
-          }
-        ],
-        "edition": "2015"
-      },
-      "library_target_name": "transpose",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "transpose",
-      "package_url": "https://github.com/ejmahler/transpose",
-      "repository": {
-        "Http": {
-          "sha256": "1ad61aed86bc3faea4300c7aee358b4c6d0c8d6ccc36524c96e4c92ccf26e77e",
-          "url": "https://static.crates.io/crates/transpose/0.2.3/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "transpose",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.2.3"
-    },
     "tray-icon 0.27.0": {
       "build_script_attrs": {},
       "common_attrs": {
@@ -36414,50 +35983,6 @@
         }
       ],
       "version": "0.9.5"
-    },
-    "visibility 0.1.1": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "proc-macro2 1.0.107",
-            "target": "proc_macro2"
-          },
-          {
-            "id": "quote 1.0.47",
-            "target": "quote"
-          },
-          {
-            "id": "syn 2.0.119",
-            "target": "syn"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "visibility",
-      "license": "Zlib OR MIT OR Apache-2.0",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT",
-        "Zlib"
-      ],
-      "name": "visibility",
-      "package_url": "https://github.com/danielhenrymantilla/visibility.rs",
-      "repository": {
-        "Http": {
-          "sha256": "d674d135b4a8c1d7e813e2f8d1c9a58308aee4a680323066025e53132218bd91",
-          "url": "https://static.crates.io/crates/visibility/0.1.1/download"
-        }
-      },
-      "targets": [
-        {
-          "ProcMacro": {
-            "crate_name": "visibility",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.1.1"
     },
     "vswhom 0.1.0": {
       "common_attrs": {
@@ -38530,40 +38055,6 @@
         }
       ],
       "version": "0.8.1"
-    },
-    "windowfunctions 0.1.1": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "windowfunctions",
-      "license": "MIT",
-      "license_file": "LICENSE.txt",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "windowfunctions",
-      "package_url": "https://github.com/HEnquist/windowfunctions-rs",
-      "repository": {
-        "Http": {
-          "sha256": "90628d739333b7c5d2ee0b70210b97b8cddc38440c682c96fd9e2c24c2db5f3a",
-          "url": "https://static.crates.io/crates/windowfunctions/0.1.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windowfunctions",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.1.1"
     },
     "windows 0.62.2": {
       "common_attrs": {
@@ -41698,7 +41189,6 @@
     "rand 0.10.5",
     "reqwest 0.13.5",
     "rmcp 3.12.1",
-    "rubato 5.1.1",
     "schemars 1.2.3",
     "serde 1.0.230",
     "serde_json 1.0.157",

@@ -12,5 +12,4 @@ path = "src/lib.rs"
 
 [dependencies]
 anyhow = { workspace = true }
-rubato = { workspace = true }
 time = { workspace = true, features = ["local-offset", "macros"] }

@@ -52,23 +52,23 @@ of work").
 
 ### Core types and the line stream
 
-- [ ] T006 [P] Test first, in `projects/talknavi/crates/core/src/line.rs`: `Source` maps to
+- [X] T006 [P] Test first, in `projects/talknavi/crates/core/src/line.rs`: `Source` maps to
   `Speaker`; `TranscriptLine.text` is rejected when empty and has line breaks turned into spaces;
   `TranscriptLine.sequence` counts from 1 (data-model.md: `Speaker`, `TranscriptLine.text`,
   `TranscriptLine.sequence`). Then implement `Source`, `Speaker`, `SourceState`, `TranscriptLine`
-- [ ] T007 [P] Test first, in `projects/talknavi/crates/core/src/stream.rs`: two subscribers each
+- [X] T007 [P] Test first, in `projects/talknavi/crates/core/src/stream.rs`: two subscribers each
   receive every line in order; a dropped or slow subscriber does not block `publish` (contracts/parts.md,
   FR-022, SC-008). Then implement `LineStream`
-- [ ] T008 [P] Test first, in `projects/talknavi/crates/core/src/resample.rs`: a 48 kHz stereo tone
+- [X] T008 [P] Test first, in `projects/talknavi/crates/core/src/resample.rs`: a 48 kHz stereo tone
   becomes 16 kHz mono of the same length in time and the same pitch. Then implement with `rubato`
   (research R9)
-- [ ] T009 Test first, in `projects/talknavi/crates/core/src/cutter.rs`, on audio generated in the
+- [X] T009 Test first, in `projects/talknavi/crates/core/src/cutter.rs`, on audio generated in the
   test: silence gives no utterance; a burst gives one with the right start; 0.6 s of silence ends
   it; a 40 s burst is cut into parts of at most 25 s; a 0.2 s click is dropped (data-model.md:
   `Utterance.samples`, `Utterance.started`; FR-007, FR-008). Then implement the cutter (research R9)
-- [ ] T010 Define the `Recognizer` trait and a scripted implementation for tests in
+- [X] T010 Define the `Recognizer` trait and a scripted implementation for tests in
   `projects/talknavi/crates/core/src/recognizer.rs` (contracts/parts.md)
-- [ ] T011 Test first, in `projects/talknavi/crates/core/src/pipeline.rs`: generated audio for two
+- [X] T011 Test first, in `projects/talknavi/crates/core/src/pipeline.rs`: generated audio for two
   sources, through cutters and the scripted recogniser, gives lines with the right speaker, start
   time and `sequence` in completion order (data-model.md: `TranscriptLine.speaker`,
   `TranscriptLine.started`, `TranscriptLine.sequence`); waiting utterances are taken oldest start first; a `None`
