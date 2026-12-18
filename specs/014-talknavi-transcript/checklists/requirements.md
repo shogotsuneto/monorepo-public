@@ -35,5 +35,5 @@
   or framework. FR-023 and FR-025 refer to the repository's test command and layout, which are
   constraints of this repository, not design choices of the feature.
 - SC-003 is a person's judgement, recorded in the hand checklist (FR-024); the other criteria are counted.
-- The manual checks on a Mac are stated as told to the person, not yet confirmed: to settle in
-  `/speckit-clarify` together with the four viewpoints.
+- The manual checks on a Mac and the four viewpoints (who operates, how much is manual, generated or
+  typed inputs, secrets) were confirmed by the person; see the spec's Clarifications.

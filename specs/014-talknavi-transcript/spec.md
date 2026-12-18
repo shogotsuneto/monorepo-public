@@ -46,13 +46,34 @@ talknavi transcript — started 2026-12-18 14:00
 
 **Manual work left to a person**: checking the app on a Mac (build, launch, permission prompts,
 audio capture, a test call). It stays manual because the agent's container runs Linux and has no
-microphone, no display and no macOS. The person was told this before the spec was written; it is
-confirmed in clarification.
+microphone, no display and no macOS. The person confirmed this on 2026-12-18 (see Clarifications).
 
 **Secrets and private strings**: no secret is used (no account, no API key). The audio and the
 transcript are private: they stay on the person's Mac and never enter this repository, a log that is
 shared, or a network connection. Audio used in the repository's tests is made for that purpose and
 contains nothing private.
+
+## Clarifications
+
+### Session 2026-12-18
+
+No question was open after the person reviewed the defaults listed under Assumptions; what they
+confirmed in the conversation is recorded here.
+
+- Q: When only one of the two permissions is granted, should a session start? → A: Yes. The granted
+  source is transcribed and the app says how to grant the other; with neither, no session starts
+  (FR-020). The alternative, refusing to start until both are granted, was explained and not chosen.
+- Q: Are the defaults under Assumptions accepted? → A: Yes, as listed, including headphones, "other"
+  being everything the computer plays, automatic language detection, English app texts, the fixed
+  transcript folder, and checks on a Mac done by hand.
+- Q: Who operates each step? → A: The person runs the app on their Mac; the agent in the container
+  writes and tests what runs on Linux. No step is done by an agent on the host.
+- Q: How much is manual? → A: In use: starting the app, the two permission prompts once, agreeing to
+  the model download once, Start and Stop. While building: the checks on a Mac, from the agent's checklist.
+- Q: Which inputs are generated and which are typed? → A: The person types nothing. The hand
+  checklist and the test audio are produced by the agent; the person reviews them.
+- Q: Where do secrets or private strings pass? → A: No secret exists. Audio and transcripts stay on
+  the Mac and are never sent, logged for sharing, or committed.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -209,8 +230,9 @@ reach a working session; then restart it and check that nothing is asked again.
 
 - **FR-019**: Before downloading the model, the app MUST state what is downloaded, from where and
   how large it is; it MUST show progress, and MUST verify the download before using it.
-- **FR-020**: When a permission is missing, the app MUST say which source is affected and how to
-  grant it, and MUST still transcribe the other source.
+- **FR-020**: When one permission is missing, the app MUST say which source is affected and how to
+  grant it, and MUST still transcribe the other source. When both are missing, it MUST explain what
+  is missing and MUST NOT start a session.
 - **FR-021**: A failure during a session (a device lost, the file not writable, recognition failing)
   MUST be shown in the window in plain words, and MUST NOT silently stop the transcript.
 
@@ -263,7 +285,7 @@ reach a working session; then restart it and check that nothing is asked again.
 
 ## Assumptions
 
-Defaults chosen without asking; each can be changed in clarification.
+Defaults chosen without asking, then accepted by the person on 2026-12-18 (see Clarifications).
 
 - **Who uses it**: one person, on their own Mac, built from this repository. No installer, signing,
   notarisation or automatic update in this slice.
