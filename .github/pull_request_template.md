@@ -35,3 +35,9 @@ for a change without a spec.
 ## Verified
 
 ## Not verified
+
+<!--
+Work that can only be done after the merge (a measurement on main, a check on the next
+pull request) is an issue, opened before this pull request is marked ready and linked
+here (AGENTS.md, "Development workflow"). Its result goes into the issue, not into the spec.
+-->

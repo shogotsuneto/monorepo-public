@@ -1,12 +1,11 @@
 <!--
 Sync Impact Report
-- Version: 2.1.0 → 2.2.0 (MINOR: "Roles of People and Agents" expanded)
-- Expanded: Roles of People and Agents (inputs a person would write are drafted by a tool or an agent;
-  manual work left to a person is an explicit, confirmed decision)
-- Templates: the spec template gains "Who Does What" through the project override
-  (.specify/templates/overrides/spec-template.md); plan and tasks templates unaffected
+- Version: 2.2.0 → 2.3.0 (MINOR: a rule of "Development Workflow" materially changed)
+- Changed: Development Workflow (a human gives the go-ahead before implementation starts; it is
+  permission to start, not approval of the spec or the plan)
+- Templates: spec, plan and tasks templates unaffected
 - Follow-up: AGENTS.md, README.md, .devcontainer/agent-bootstrap.md and the pull request template
-  updated in the same change (specs/010-shared-picture)
+  updated in the same change (specs/013-go-ahead-and-followups)
 -->
 # monorepo-public Constitution
 
@@ -132,7 +131,9 @@ Every change goes through Spec Kit: specify → clarify → plan → tasks → a
 Small changes are not exempt unless a human asks for the exception below; otherwise their spec and
 plan are simply short.
 
-- A human reviews the spec and the plan before implementation starts.
+- A human gives the go-ahead before implementation starts. It is permission to start, not approval
+  of the spec or the plan: every decision in them stays open to change, and they are a record, not an
+  agreement.
 - Ambiguity is never filled in by guessing; what cannot be decided stays in the spec as open.
 - `specs/` is a record per feature and is not rewritten after merge. A changed requirement gets a new spec.
 - Only the Spec Kit extensions and presets bundled with the CLI are used.
@@ -192,4 +193,4 @@ spent on judging a draft.
 - The plan's Constitution Check and the pull request review confirm a change follows these
   principles. A plan that must deviate states why, and why a simpler compliant alternative was rejected.
 
-**Version**: 2.2.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-17
+**Version**: 2.3.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-18
