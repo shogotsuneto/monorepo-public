@@ -157,8 +157,8 @@ The workflow file does not change: both commands are already in CI.
 
 | What | Time |
 |---|---|
-| `bazel test //...`, no cache at all (part 1: 164 s) | 224 s, without the stylesheet |
-| `bazel build --config=lint //...` afterwards | 5 s |
+| `bazel test //...`, no cache at all (part 1: 164 s) | 224 s, without the stylesheet; 227 s with everything, at the end |
+| `bazel build --config=lint //...` afterwards | 5 s; 6 s at the end |
 | after a one-line change in `app`: wasm, server | 5 s, 18 s |
 | wasm-bindgen | 3 s |
 | `-c opt` wasm, warm | 38 s |

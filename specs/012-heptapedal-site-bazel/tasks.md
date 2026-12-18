@@ -113,8 +113,9 @@ discussed with the maintainer before going on (research R6, R7 alternatives).
   build it too (FR-011)
 - [X] T020 [US2] Measure the rebuild after a one-line change in a page (quickstart step 7, SC-003) and
   record it
-- [ ] T021 [maintainer] [US2] Paste the host block of quickstart.md on macOS and report the output and
-  the page; the agent fixes what it finds (SC-002)
+- [X] T021 [maintainer] [US2] Paste the host block of quickstart.md on macOS and report the output and
+  the page; the agent fixes what it finds (SC-002). Found and fixed: rustc's strip on the build
+  machine's side on macOS (research R13); then the three files answered 200 and the page worked
 
 ---
 
@@ -130,9 +131,10 @@ discussed with the maintainer before going on (research R6, R7 alternatives).
   `projects/heptapedal/CLAUDE.md`, `projects/heptapedal/docs/dev-preview.md` and
   `projects/heptapedal/scripts/preview.sh` for `serve`, build modes and an optional watcher; drop the
   manual wasm clippy step (FR-013)
-- [ ] T024 [US3] Remove heptapedal's entry from the README list and update the roadmap row; if the
+- [X] T024 [US3] Remove heptapedal's entry from the README list and update the roadmap row; if the
   list check does not accept an empty list, give it a failing case first in
-  `tools/repo/projects_check_test.sh` and then accept it (FR-014)
+  `tools/repo/projects_check_test.sh` and then accept it (FR-014). The check already accepts an
+  empty list (its fixtures start from one), so no case was added
 - [X] T025 [P] [US3] Point README "Updating a crate" and `AGENTS.md` "Dependencies and lockfiles" at
   `tools/repo/repin.sh`, and mention the browser universe
 - [X] T026 [P] [US3] Add `wasm-bindgen-cli` to the `leptos` group in `renovate.json5` and correct its
@@ -146,9 +148,9 @@ discussed with the maintainer before going on (research R6, R7 alternatives).
 
 ## Phase 7: Polish
 
-- [ ] T028 Run `bazel test //...` and `bazel build --config=lint //...` from a clean cache and record
+- [X] T028 Run `bazel test //...` and `bazel build --config=lint //...` from a clean cache and record
   the times (research R10); check pointer comments and relative links
-- [ ] T029 Confirm `tasks.md` matches what was done; write the pull request description with the
+- [X] T029 Confirm `tasks.md` matches what was done; write the pull request description with the
   container's and CI's times, the sizes, "Changed from the plan", and the decisions made without
   asking; mark it ready
 - [ ] T030 After the merge: the next ordinary pull request's CI time with `main`'s cache (SC-004); if
