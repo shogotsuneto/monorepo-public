@@ -175,9 +175,10 @@ and checked first (plan, "Order of work").
   `huggingface.co` and the hosts its large files are served from. The agent wrote the change; the
   maintainer reviews it in the pull request and recreates the container, since the firewall is part
   of the image.
-- **The file hosts are a guess until the container is recreated**: `cas-bridge.xethub.hf.co` and
-  `cdn-lfs.hf.co` could not be checked from inside. The checklist the maintainer follows prints the
-  real host first; the list is corrected if it differs.
+- **The file host**: `huggingface.co` redirects a model file to `us.aws.cdn.hf.co` (seen by the
+  maintainer on the host, 2026-12-18, for `openai/whisper-tiny`). The agent's first guesses
+  (`cas-bridge.xethub.hf.co`, `cdn-lfs.hf.co`) were wrong and are not in the list. The host may
+  differ by region or by repository; a refused download names the host to add.
 - **A limit**: the firewall allows addresses resolved at start, and these hosts sit behind a content
   network whose addresses change. A download that is refused later is fixed by restarting the
   container (the script's own note). Bazel keeps downloaded files in its repository cache, so the

@@ -25,8 +25,8 @@ DOMAINS=(
   # PyPI (the Spec Kit CLI, installed by mise's pypi backend when .mise.toml differs from the image)
   pypi.org files.pythonhosted.org
   # Hugging Face: speech models for talknavi's recognition test and their checksums
-  # (specs/014-talknavi-transcript/research.md, R7). Large files are served from the second and third.
-  huggingface.co cas-bridge.xethub.hf.co cdn-lfs.hf.co
+  # (specs/014-talknavi-transcript/research.md, R7). Large files are served from the second.
+  huggingface.co us.aws.cdn.hf.co
 )
 
 # Start from scratch (idempotent: runs on every start). Keep Docker's NAT rules for its internal DNS.
