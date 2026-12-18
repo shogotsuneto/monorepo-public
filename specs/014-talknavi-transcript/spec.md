@@ -323,4 +323,6 @@ Defaults chosen without asking, then accepted by the person on 2026-12-18 (see C
 
 **Out of scope, planned as later specs**: telling apart the participants on the other side;
 summaries; explaining or searching technical terms; suggesting what to say; recognition by a cloud
-service; several panels arranged side by side or as a HUD; other operating systems.
+service; several panels arranged side by side or as a HUD; other operating systems. Linux and
+Windows are in view (said by the person on 2026-12-18): nothing is built for them in this slice, but
+choices that would close them off are avoided.

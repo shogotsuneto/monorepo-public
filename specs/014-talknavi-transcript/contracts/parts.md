@@ -39,15 +39,32 @@ pub fn open(source: Source, sink: Sender<Chunk>) -> Result<Capture, CaptureError
 `Chunk` is samples with their sample rate and channel count, as the device delivers them; `core`
 resamples. Dropping `Capture` stops the device. Off macOS, `open` returns `CaptureError::Unsupported`.
 
+## The app and the window (`view` defines; `shell` carries; `ui` shows)
+
+The window has no logic of its own: it sends commands and shows what events tell it.
+
+| Direction | Name | Payload (`view`) |
+|---|---|---|
+| window → app | `start`, `stop` | none; the reply is the new `SessionView` |
+| window → app | `agree_download` | none |
+| window → app | `reveal` | none; shows the transcript file in the file manager |
+| window → app | `probe` | none; runs the 10 s probe |
+| app → window | `line` | `LineView`: time as text, speaker, text, sequence |
+| app → window | `state` | `SessionView`: session state, each source's state, first-use step, download progress, the file's location, a failure in plain words |
+
+A later panel is a new set of events on the same carrier. Payloads are `serde` types; a change that
+removes or renames a field is noted in the pull request.
+
 ## Commands
 
 | Command | Where | What it does |
 |---|---|---|
-| `bazel run //projects/talknavi:run` | Mac | builds and signs `talknavi.app`, opens it |
-| `bazel run //projects/talknavi/crates/app -- transcribe [--model NAME] FILE.wav` | Mac, container | recognises a WAV file through the same cutter and recogniser as the app; prints the lines, then the audio's length, the time taken and their ratio. Downloads the model after asking, if missing |
-| `probe`, chosen in the app's first window or by `open talknavi.app --args probe` | Mac | opens both sources for 10 s and shows each one's level and state; recognises nothing, writes nothing |
+| `bazel run //projects/talknavi:run` | Mac | builds the front end and the shell, assembles and signs `talknavi.app`, opens it |
+| `bazel run //projects/talknavi/crates/app:transcribe -- [--model NAME] FILE.wav` | Mac, container | recognises a WAV file through the same cutter and recogniser as the app; prints the lines, then the audio's length, the time taken and their ratio. Downloads the model after asking, if missing |
+| "Probe" in the window, or `open talknavi.app --args probe` | Mac | opens both sources for 10 s and shows each one's level and state; recognises nothing, writes nothing |
+| `projects/talknavi/build/check-macos.sh` | container | type-checks the macOS-only crates with Cargo (research R11); a convenience, not a check Bazel runs |
 
-`transcribe` and `probe` exist for the hand checks (research R12) and stay as diagnostic tools.
+`transcribe` and the probe exist for the hand checks (research R12) and stay as diagnostic tools.
 
 Exit codes of `transcribe`: 0 done; 1 the file cannot be read or is not WAV; 2 the model is missing
 and the download was declined or failed.

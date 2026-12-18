@@ -1,20 +1,28 @@
 # Research: talknavi — live transcript with "me" and "other"
 
-Tried in a throwaway work tree before this plan was written (agent container, Linux arm64): a crate
-depending on the GUI, recognition and capture libraries below. "Tried" means built or checked there.
-Nothing was run on a Mac, and no model was downloaded: `huggingface.co` is not reachable from the
-container (R7). What only a Mac can show is listed in R12 and checked first (plan, "Order of work").
+Tried in two throwaway work trees before this plan was written (agent container, Linux arm64): one
+with egui, the recognition and the capture libraries; a second with Tauri, after the person asked
+for the window toolkits to be compared and said that Linux and Windows are in view (R2). "Tried"
+means built or checked there. Nothing was run on a Mac, and no model was downloaded:
+`huggingface.co` is not reachable from the container (R7). What only a Mac can show is listed in R12
+and checked first (plan, "Order of work").
 
 ## R1. Parts and how they are joined
 
-- **Decision**: four crates under `projects/talknavi/crates/`.
+- **Decision**: seven crates under `projects/talknavi/crates/`.
   - `core`: the types (`Source`, `Speaker`, `TranscriptLine`), the line stream, the cutting of audio
     into utterances, resampling, the transcript file, and the `Recognizer` trait. No audio device, no
     model, no window.
   - `recognize`: one `Recognizer`, the Whisper model (R3), and the model's download (R6).
   - `capture`: the microphone and the computer's audio (R4). Real on macOS; elsewhere it reports
     "not supported on this system".
-  - `app`: the window (R2) and two commands for checks, `transcribe` and `probe` (contracts/parts.md).
+  - `app`: what the window drives, without a window: the session, the first-use steps, and the
+    `transcribe` command (contracts/parts.md). Builds and tests on Linux.
+  - `view`: the messages between the app and the window, and the window's state (which lines are
+    shown, follow-newest or scrolled back, the status texts). Plain Rust with `serde` only, so it
+    compiles natively for tests and for the browser side.
+  - `ui`: the window's content, in Leptos, compiled to wasm (R2).
+  - `shell`: the Tauri program that opens the window, loads `ui`, and connects it to `app` (R2).
 - **The join**: every consumer reads `TranscriptLine`s from the line stream. The window and the file
   writer are two subscribers of equal standing; a later feature (summary, term lookup) is a third
   subscriber and a new view, with no change to capture or recognition (FR-022, SC-008). A test
@@ -23,26 +31,67 @@ container (R7). What only a Mac can show is listed in R12 and checked first (pla
   source cuts utterances; one recognition thread takes utterances from both; the stream fans lines
   out. `std::sync::mpsc` is enough; no async runtime is added for this.
 - **Alternatives**: one crate with modules (the boundary a later feature must respect would be a
-  convention only); a plugin interface with dynamic loading (nothing needs it yet).
+  convention only, and the browser side cannot share a crate with code that needs audio libraries);
+  a plugin interface with dynamic loading (nothing needs it yet).
 
-## R2. The window: egui (`eframe` 0.38)
+## R2. The window: Tauri 2 with a Leptos front end
 
-- **Decision**: `eframe`/`egui` with its default renderer (wgpu, Metal on macOS). The window is
-  always on top through `ViewportBuilder::with_always_on_top`.
-- **Why**: pure Rust, one process, no web view, no JavaScript toolchain; it builds under Bazel like
-  any crate. Immediate-mode drawing suits a list that grows several times a minute. Its
-  `system_fonts` feature (on by default) finds a font for Japanese text.
-- **Tried**: builds under Bazel on Linux together with R3's crates (a 78 MB debug binary); checks for
-  `aarch64-apple-darwin` (R11). Not run: the container has no display.
-- **Later needs**: several panels are several egui viewports or panes; a HUD is a borderless,
-  transparent viewport. Both exist in egui; neither is built now.
-- **Alternatives**: Tauri (a web view and a JavaScript bundle: a second toolchain under Bazel, for a
-  window with a list and a button); iced (comparable, smaller ecosystem for always-on-top and
-  transparent windows); native AppKit through `objc2` (most control, cannot be built or tested off a
-  Mac at all).
-- **What is tested without a Mac**: the window's state (which lines are shown, follow-newest or
-  scrolled back, the status texts) is a plain struct in `app`, tested without drawing. Drawing is
-  checked by hand.
+- **Decision**: Tauri 2.13 opens the window, a web view of the operating system (WKWebView on
+  macOS). Its content is a Leptos app compiled to wasm, the technique heptapedal's site already
+  uses. The window is always on top through the window's `alwaysOnTop` setting.
+- **How it was chosen**: the first draft of this plan chose egui, partly because it builds under
+  Bazel on Linux as well. The person asked for a comparison, said that Linux and Windows are in
+  view, and said that ease under Bazel is not to be a reason. Without that reason:
+
+  | | egui | iced | Tauri | Slint | gpui | AppKit direct |
+  |---|---|---|---|---|---|---|
+  | macOS, Windows, Linux | yes | yes | yes | yes | yes (Windows recent) | macOS only |
+  | written in | Rust | Rust | HTML/CSS with JS or Rust (wasm) | its own language and Rust | Rust | Rust over Objective-C APIs |
+  | always on top, transparent, click-through | yes | yes | yes | yes | to check | yes |
+  | styled text, Markdown (summaries later) | add-on | add-on | native to the web | add-on | add-on | yes |
+  | Japanese input | works, rough | good | best | good | good | best |
+  | maturity | pre-1.0, steady | pre-1.0, changing | stable (2.x) | stable (1.x) | pre-1.0, little documentation | — |
+
+  Tauri is ahead where this product is going: text with structure (summaries, explanations with
+  links), a styled HUD, text input for search, and three operating systems. Only egui and Tauri were
+  tried; the other columns are from documentation and general knowledge.
+- **Front end**: Leptos (Rust to wasm), chosen by the person over plain HTML/JS and a JS framework:
+  one language, and the repository already builds Leptos for the browser
+  (specs/012-heptapedal-site-bazel).
+- **Tried**:
+  - a minimal Tauri app (a command, an event, an always-on-top window, embedded content)
+    type-checks for `aarch64-apple-darwin` from Linux with Cargo (R11);
+  - with it in the workspace, `bazel build //...` on Linux still passes, the shell being marked
+    macOS-only; `Cargo.lock` goes from 539 to 728 packages for Tauri alone;
+  - `tauri::generate_context!` needs an icon file (`icons/icon.png`) even with bundling off.
+- **Not tried**: the shell's build under Bazel. It cannot be built in the container at all: on Linux
+  Tauri needs WebKitGTK, which neither the container nor CI has, and the container cannot link for
+  macOS. Its first real build is on the person's Mac, or in CI's macOS job if that is added (R11).
+- **Under Bazel** (design, to be proven on a Mac):
+  - `shell` is a `rust_binary` with a `cargo_build_script` (`tauri_build::build()`); the
+    configuration, capabilities and icon are declared as data of both;
+  - the `custom-protocol` feature is on, so the content is embedded in the binary and no development
+    server is involved; the Tauri command-line tool is not used;
+  - the content's directory is a build output, not a source directory, so its path is given through
+    Tauri's `TAURI_CONFIG` variable (a JSON override of `build.frontendDist`), set on both the build
+    script and the compile;
+  - a small rule in the project runs the repository's wasm-bindgen command on `ui` and lays out
+    `index.html`, the script and the wasm; heptapedal's site rule is not reused, because it is
+    private to that project and does more (Tailwind, hashed names).
+- **Leptos without a server**: `ui` uses `leptos::mount::mount_to_body`. The browser-side crate
+  universe gives `leptos` the `hydrate` feature only, for heptapedal. Read in Leptos 0.8.23's
+  source: the `csr` feature differs from `hydrate` for this use by one warning printed in debug
+  builds. So `ui` uses the universe as it is, with that warning; heptapedal's build is not touched.
+  `ui`'s other browser crates (`js-sys`, `web-sys`, `serde-wasm-bindgen`, `wasm-bindgen-futures`) are
+  added to the universe's list, and `//tools/repo:wasm_specs_test` is extended to read `ui`'s manifest.
+- **Between the app and the window**: Tauri commands (`start`, `stop`, `reveal`, `agree_download`,
+  `probe`) and events (`line`, `state`). Their payloads are the types in `view`. The window holds no
+  logic of its own beyond `view`'s state.
+- **Linux and Windows later**: the web view is WebView2 on Windows (part of the system) and
+  WebKitGTK on Linux (a system package, weaker in speed and transparency). The Linux port's spec
+  adds WebKitGTK to the container and CI; until then the shell is built for macOS only.
+- **Costs accepted**: a boundary between the app and the window (messages instead of calls); the
+  shell and the window's drawing are not built or tested off a Mac in this slice.
 
 ## R3. Speech recognition: Whisper through `candle` 0.11
 
@@ -54,7 +103,7 @@ container (R7). What only a Mac can show is listed in R12 and checked first (pla
 - **Why**: pure Rust, so the same code builds under Bazel on Linux and macOS with no C++ build, and
   the recognition path can be tested in the container and CI (FR-023).
 - **Tried**: builds under Bazel on Linux; checks for macOS with `metal` and `accelerate` (R11).
-  `Cargo.lock` grows from 539 to 882 packages (R2's and R4's crates included); no existing version changes.
+  No existing version changes in `Cargo.lock`.
 - **A build failure and its fix (tried)**: `gemm-f16` 0.19 does not compile unoptimised on arm64
   Linux ("instruction requires: fullfp16"), with Cargo as well. Compiled optimised it does, so
   `MODULE.bazel` annotates that crate with `-Copt-level=3`, for the main crate universe only.
@@ -143,8 +192,11 @@ container (R7). What only a Mac can show is listed in R12 and checked first (pla
   container). Depends on R7.
 - **Japanese** is checked by hand: no public-domain Japanese recording with a stable address was
   identified, and the person's own voice is not put in a public repository.
-- **Window state** (`app`): the view state struct (R2).
-- **Not covered**: capture, drawing, the permission prompts, the app bundle: the hand checklist (R12).
+- **The app without a window** (`app`): the session and the first-use steps, with a capture stub and
+  the scripted recogniser.
+- **Window state** (`view`): tested natively.
+- **Not covered**: capture, the shell, `ui`'s drawing, the permission prompts, the app bundle: the
+  hand checklist (R12). `ui` is compiled for wasm and linted in CI; it is not run there.
 
 ## R9. Cutting utterances, and the order of lines
 
@@ -175,21 +227,27 @@ container (R7). What only a Mac can show is listed in R12 and checked first (pla
   gained an assumption for it. An alternative without the prompt is a folder in the home directory.
 - **"Reveal"** (FR-014) runs `open -R <file>`.
 
-## R11. Checking macOS code from Linux
+## R11. Checking macOS code without a Mac
 
-- **Finding (tried)**: `cargo check --target aarch64-apple-darwin` passes for the prototype with
-  `cpal`, `eframe` and candle's `metal` and `accelerate` features, in 32 s. These crates bind macOS
-  through pure Rust, so type-checking needs no Apple SDK; only linking does.
-- **Decision**: the agent uses it while writing `capture` and other macOS-only code. It is a
-  convenience (constitution I): the reference stays Bazel on a Mac.
-- **A macOS job in CI** is proposed so that Bazel is that reference for every push, not only when
-  the person builds: `bazel test` and the lint build for `//projects/talknavi/...` on GitHub's
-  arm64 macOS runner. It changes `.github/workflows/ci.yml`, which the maintainer pushes; the agent
-  supplies the diff. Without it, macOS-only code is compiled only by the person.
+- **With Cargo (tried)**: `cargo check --target aarch64-apple-darwin` passes for `cpal` and candle's
+  `metal` and `accelerate` features as they are, and for Tauri once a stub stands in for the C
+  compiler: one of Tauri's dependencies compiles a small Objective-C file, which Linux's compiler
+  cannot, and type-checking does not need its result. A script in the project,
+  `build/check-macos.sh`, runs the check with the stub.
+- **Decision**: the agent uses it while writing `capture` and `shell`. It is a convenience
+  (constitution I): it type-checks, it does not link, and it is not Bazel.
+- **With Bazel (tried, not possible)**: building for a macOS platform from Linux with a stub C
+  toolchain and only the lint step. It fails: `rules_rust` builds that Objective-C dependency for
+  the build machine as well, where the stub does not apply. Not pursued.
+- **A macOS job in CI** is therefore the only way for Bazel to build the shell without the person's
+  Mac: `bazel test` and the lint build for `//projects/talknavi/...` on GitHub's arm64 macOS runner.
+  It changes `.github/workflows/ci.yml`, which the maintainer pushes; the agent supplies the diff.
+  With Tauri it matters more than before: without it, every Bazel problem in the shell costs the
+  person a round trip.
 
 ## R12. The app bundle, and what only a Mac can show
 
-- **Decision**: a small rule in `projects/talknavi/build/` assembles `talknavi.app` (the binary and
+- **Decision**: a small rule in `projects/talknavi/build/` assembles `talknavi.app` (the shell's binary and
   an `Info.plist` with `NSMicrophoneUsageDescription` and `NSAudioCaptureUsageDescription`) and
   signs it ad hoc with the system's `codesign`. `bazel run //projects/talknavi:run` opens it. The
   targets are marked macOS-only, so `//...` on Linux skips them.
@@ -200,11 +258,13 @@ container (R7). What only a Mac can show is listed in R12 and checked first (pla
   The way out is a hermetic signing tool, when one is needed for distribution.
 - **Known limit**: an ad hoc signature changes with every build, so macOS may ask for the
   permissions again after a rebuild. A stable local signing identity is the person's choice later.
-- **Alternatives**: `rules_apple` (a large rule set for one plist and one copy); embedding the plist
-  in the binary (does not change which app is responsible).
+- **Alternatives**: Tauri's own bundler (it is part of its command-line tool, which drives Cargo, not
+  Bazel); `rules_apple` (a large rule set for one plist and one copy); embedding the plist in the
+  binary (does not change which app is responsible).
 - **Checked on the Mac, in this order** (quickstart):
-  1. *Build and speed*: the project builds under Bazel on macOS; `transcribe` on a recording, with
-     each model, prints its speed. Decides R3 and R5.
+  1. *Build and speed*: the project builds under Bazel on macOS, including a shell that shows an
+     empty window (proves R2's Bazel design); `transcribe` on a recording, with each model, prints
+     its speed. Decides R3 and R5.
   2. *Capture and permissions*: `probe`, started from the bundle, shows both sources' levels; what
      happens when each permission is refused. **Open**: macOS has no public call that tells whether
      system-audio capture was refused; a refused tap is expected to deliver silence. If so, the app
@@ -220,5 +280,5 @@ container (R7). What only a Mac can show is listed in R12 and checked first (pla
 - New crates are workspace members and `MODULE.bazel` manifests; versions are written only in the
   root `Cargo.toml`; `tools/repo/repin.sh` refreshes the lockfiles.
 - Targets are visible inside `//projects/talknavi` only.
-- CI: the cold build grows by about 340 packages. Its time and the cache's size (limit 3 GB,
+- CI: the cold build grows by several hundred packages (candle, Tauri). Its time and the cache's size (limit 3 GB,
   specs/009-heptapedal-bazel-build/research.md R8) are measured on the pull request and reported.

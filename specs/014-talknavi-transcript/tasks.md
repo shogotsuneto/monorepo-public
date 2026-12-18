@@ -31,17 +31,21 @@ their Mac or on the host.
   `huggingface.co` be added to `.devcontainer/init-firewall.sh` (research R7); will a macOS job be
   added to `.github/workflows/ci.yml` (research R11). Nothing below starts before the approval
 - [ ] T003 Create `projects/talknavi/` with `README.md`, `LICENSE` (MIT), `ORIGIN`
-  (`source: created in this repository`) and the four crates' `Cargo.toml`, `BUILD.bazel` and empty
-  `src/lib.rs` or `src/main.rs` under `projects/talknavi/crates/{core,recognize,capture,app}/`
-  (research R1, R13; FR-025); targets visible to `//projects/talknavi:__subpackages__`
-- [ ] T004 Add the new versions and the four members to the root `Cargo.toml`, the four manifests
-  and the `gemm-f16` annotation to `MODULE.bazel` (research R3), run `tools/repo/repin.sh`, and
-  commit every lockfile; `bazel test //...` and the lint build pass on the empty crates
+  (`source: created in this repository`) and the seven crates' `Cargo.toml`, `BUILD.bazel` and empty
+  `src/lib.rs` or `src/main.rs` under
+  `projects/talknavi/crates/{core,recognize,capture,app,view,ui,shell}/` (research R1, R13;
+  FR-025); targets visible to `//projects/talknavi:__subpackages__`; `shell` marked macOS-only and
+  `ui` wasm-only
+- [ ] T004 Add the new versions and the members to the root `Cargo.toml`; the manifests, the
+  `gemm-f16` annotation (research R3) and `ui`'s browser-side crate names to `MODULE.bazel`; extend
+  `tools/repo/check_wasm_specs.sh` and its test to read `projects/talknavi/crates/ui/Cargo.toml`
+  (research R2); run `tools/repo/repin.sh` and commit every lockfile; `bazel test //...` and the
+  lint build pass on the empty crates
 - [ ] T005 [P] Add `projects/talknavi/` to the project list in the root `README.md`
 
 ## Phase 2: Foundational (blocks every user story)
 
-**Purpose**: the parts every story reads from, and the two facts only a Mac can give (plan, "Order
+**Purpose**: the parts every story reads from, and the facts only a Mac can give (plan, "Order
 of work").
 
 ### Core types and the line stream
@@ -87,39 +91,51 @@ of work").
   `samples/jfk.wav` to `MODULE.bazel`, and the recognition test in
   `projects/talknavi/crates/recognize/tests/jfk.rs` (the known sentence comes out; research R8; FR-023);
   add `-Copt-level=3` annotations for the candle crates if the test is too slow (research R3)
-- [ ] T016 Implement `transcribe [--model NAME] FILE.wav` in `projects/talknavi/crates/app/src/main.rs`
-  and `projects/talknavi/crates/app/src/transcribe.rs`, with its exit codes and the printed speed
+- [ ] T016 Implement `transcribe [--model NAME] FILE.wav` in
+  `projects/talknavi/crates/app/src/bin/transcribe.rs`, with its exit codes and the printed speed
   (contracts/parts.md); a test runs it with the scripted recogniser on a generated WAV file
+- [ ] T042 [P] The smallest shell, to prove research R2's Bazel design: in
+  `projects/talknavi/crates/view/src/lib.rs` the `LineView` type; in
+  `projects/talknavi/crates/ui/src/lib.rs`, `projects/talknavi/crates/ui/index.html` and
+  `projects/talknavi/crates/ui/style.css` a page that shows the lines it receives; in
+  `projects/talknavi/build/frontend.bzl` and `projects/talknavi/build/make_frontend.sh` the rule
+  that runs wasm-bindgen and lays the page out; in `projects/talknavi/crates/shell/` the Tauri
+  program (`tauri.conf.json`, `capabilities/default.json`, `icons/icon.png`, `build.rs`,
+  `src/main.rs`) that opens an always-on-top window and sends one line; and
+  `projects/talknavi/build/check-macos.sh` (research R11), which must pass
+- [ ] T021 [P] Write the bundle rule and `run` target in `projects/talknavi/build/app_bundle.bzl`,
+  `projects/talknavi/build/bundle.sh`, `projects/talknavi/build/Info.plist`,
+  `projects/talknavi/build/BUILD.bazel` and `projects/talknavi/BUILD.bazel`, macOS only, signing
+  with `codesign` in a local action (research R12)
 - [ ] T017 Write "Round 1" of `projects/talknavi/docs/mac-checklist.md`: one paste-in block, what to
   expect, what to report (quickstart; FR-024, FR-006)
-- [ ] T018 [maintainer] Mac check 1: run Round 1 and report the build result and the speed per model
-- [ ] T019 Record T018's result in the pull request and decide the model, or the fallback engine
-  (research R3, R5); a change from the plan goes under "Changed from the plan"
+- [ ] T018 [maintainer] Mac check 1: run Round 1 and report the build result, what the window shows,
+  and the speed per model
+- [ ] T019 Record T018's result in the pull request; fix the shell's build if it failed, and decide
+  the model, or the fallback engine (research R2, R3, R5); a change from the plan goes under
+  "Changed from the plan"
 
-### Capture, the bundle, and Mac check 2
+### Capture, and Mac check 2
 
 - [ ] T020 Implement `open(source, sink)` in `projects/talknavi/crates/capture/src/lib.rs` and
   `projects/talknavi/crates/capture/src/macos.rs` with `cpal`: the default input for the microphone,
   the default output as loopback for the computer's audio, reopening once when the device is lost;
   `CaptureError::Unsupported` off macOS, with a test of that (research R4, contracts/parts.md; FR-003).
-  Checked with `cargo check --target aarch64-apple-darwin` (research R11)
-- [ ] T021 [P] Write the bundle rule and `run` target in `projects/talknavi/build/app_bundle.bzl`,
-  `projects/talknavi/build/bundle.sh`, `projects/talknavi/build/Info.plist`,
-  `projects/talknavi/build/BUILD.bazel` and `projects/talknavi/BUILD.bazel`, macOS only, signing
-  with `codesign` in a local action (research R12)
-- [ ] T022 Implement `probe` in `projects/talknavi/crates/app/src/probe.rs`: both sources for 10 s,
-  each one's level and `SourceState`, including the microphone's permission through AVFoundation
-  (contracts/parts.md, data-model.md: `SourceState`)
+  Checked with `projects/talknavi/build/check-macos.sh` (research R11)
+- [ ] T022 Implement the probe in `projects/talknavi/crates/app/src/probe.rs` (both sources for
+  10 s, each one's level and `SourceState`, including the microphone's permission through
+  AVFoundation), its `probe` command in `projects/talknavi/crates/shell/src/main.rs` and its view in
+  `projects/talknavi/crates/ui/src/probe.rs` (contracts/parts.md, data-model.md: `SourceState`)
 - [ ] T023 Write "Round 2" of `projects/talknavi/docs/mac-checklist.md`, including refusing each
   permission in turn
 - [ ] T024 [maintainer] Mac check 2: run Round 2 and report the levels and what a refused permission shows
 - [ ] T025 Record T024's result; settle how a refused system-audio permission is detected and shown,
   and update `spec.md` FR-020 if the finding of research R12 holds
-- [ ] T026 [maintainer] If agreed in T002: push the macOS job to `.github/workflows/ci.yml` from the
-  diff the agent supplies in the pull request (research R11)
+- [ ] T026 [maintainer] If agreed in T002, and best before T042: push the macOS job to
+  `.github/workflows/ci.yml` from the diff the agent supplies in the pull request (research R11)
 
-**Checkpoint**: lines come out of audio on Linux in tests; on the Mac the engine is fast enough and
-both sources deliver sound.
+**Checkpoint**: lines come out of audio on Linux in tests; on the Mac the shell builds and opens,
+the engine is fast enough and both sources deliver sound.
 
 ## Phase 3: User Story 1 — See what is being said, as it is said (P1) 🎯 MVP
 
@@ -133,13 +149,15 @@ appear with the right label.
   exists outside `Running` (data-model.md: `Session` states, `Session.sources`; FR-001, FR-004,
   FR-020). Then implement the session, wiring `capture`, the pipeline and the recogniser; the model
   is loaded when the app starts, not at Start, so that a session begins at once (SC-005)
-- [ ] T028 [US1] Test first, in `projects/talknavi/crates/app/src/view.rs`: lines are added in
+- [ ] T028 [US1] Test first, in `projects/talknavi/crates/view/src/state.rs`: lines are added in
   order; the view follows the newest line unless scrolled back, and "jump to newest" restores it;
-  the status text for each `SourceState` (FR-002, FR-011, FR-021). Then implement the view state
-- [ ] T029 [US1] Implement the window in `projects/talknavi/crates/app/src/window.rs`: always on
-  top, movable and resizable, the Start/Stop control, the per-source status, the line list, failures
-  shown in plain words (FR-010, FR-021, research R2); only the visible rows are drawn, so a
-  two-hour list stays responsive (SC-007)
+  the status text for each `SourceState` (data-model.md: `LineView`, `SessionView`, `following`;
+  FR-002, FR-011, FR-021). Then implement `SessionView` and the window state
+- [ ] T029 [US1] Implement the window: the `start` and `stop` commands and the `line` and `state`
+  events in `projects/talknavi/crates/shell/src/main.rs` (contracts/parts.md), and in
+  `projects/talknavi/crates/ui/src/lib.rs` and `projects/talknavi/crates/ui/style.css` the
+  Start/Stop control, the per-source status, the line list and failures in plain words; always on
+  top, movable and resizable (FR-010, FR-021, research R2); a two-hour list stays responsive (SC-007)
 - [ ] T030 [US1] Handle a device change and a source failing during a session: `SourceState::Failed`
   shown, the other source continues; after the Mac sleeps the session continues or is shown as
   stopped, with the file intact (spec edge cases, FR-021), with a test in
@@ -161,8 +179,9 @@ appear with the right label.
 - [ ] T032 [US2] In `projects/talknavi/crates/app/src/session.rs`: on Stop, end capture, recognise
   waiting utterances, then mark the file complete and set `Session.ended` (data-model.md:
   `Session.ended`); test that lines produced after Stop reach the file (US2 scenario 1)
-- [ ] T033 [US2] In `projects/talknavi/crates/app/src/window.rs`: after Stop show the file's
-  location and a "Reveal" action (`open -R`), and show a write failure at once (FR-014, FR-021)
+- [ ] T033 [US2] After Stop show the file's location and a "Reveal" action in
+  `projects/talknavi/crates/ui/src/lib.rs`, with the `reveal` command (`open -R`) in
+  `projects/talknavi/crates/shell/src/main.rs`, and show a write failure at once (FR-014, FR-021)
 
 ## Phase 5: User Story 3 — First use without surprises (P3)
 
@@ -174,7 +193,8 @@ restart and nothing is asked.
 - [ ] T034 [US3] Test first, in `projects/talknavi/crates/app/src/first_use.rs`: the steps shown for
   each combination of `Model` state and `SourceState`; the download starts only after agreeing; Start
   is available at once when everything is ready (US3 scenarios 1, 2, 5). Then implement the state
-- [ ] T035 [US3] In `projects/talknavi/crates/app/src/window.rs`: the first-use view — what is
+- [ ] T035 [US3] In `projects/talknavi/crates/ui/src/first_use.rs`, with the `agree_download`
+  command in `projects/talknavi/crates/shell/src/main.rs`: the first-use view — what is
   downloaded, from where, its size, progress, resume; which permission is missing and how to grant
   it, with the result of T025 for the computer's audio (FR-019, FR-020)
 - [ ] T036 [US3] Test in `projects/talknavi/crates/recognize/src/model.rs` that with the model
@@ -198,7 +218,8 @@ restart and nothing is asked.
 
 - Phase 1 → Phase 2 → Phases 3 to 5 → Phase 6. T002 gates everything after it.
 - In Phase 2: T006–T008 in parallel; T009, T010 → T011; T012, T013 → T014 → T015; T016 needs T011
-  and T012; T018 needs T016 and T017; T020–T022 → T024.
+  and T012; T042 and T021 need only T004; T018 needs T016, T042, T021 and T017; T020, T022 → T024.
+  (T042 was added when the window toolkit changed; its number is out of sequence.)
 - T014 and T015 wait for the `huggingface.co` answer; everything else in Phase 2 proceeds without it
   using the scripted recogniser.
 - US1 needs Phase 2. US2's T031 needs only T007 and can be done early; T032 and T033 need US1. US3
@@ -207,12 +228,12 @@ restart and nothing is asked.
 
 ### Parallel opportunities
 
-- T006, T007, T008; T021 beside T020; T031 beside Phase 3; T037 beside T038.
+- T006, T007, T008; T042 and T021 beside the recognition tasks; T031 beside Phase 3; T037 beside T038.
 
 ## Implementation Strategy
 
-Risk first, then MVP: Phase 2 ends with the two Mac checks that decide the engine and the capture
-method. US1 alone is then a usable transcript window; US2 adds the file; US3 makes first use clear.
+Risk first, then MVP: Phase 2 holds the two Mac checks that prove the shell's build and decide the
+engine and the capture method. US1 alone is then a usable transcript window; US2 adds the file; US3 makes first use clear.
 If Mac check 1 fails for every model, work stops at T019 for a decision on the engine before any
 window code is written.
 

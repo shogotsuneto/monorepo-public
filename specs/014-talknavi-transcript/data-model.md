@@ -1,6 +1,6 @@
 # Data Model: talknavi — live transcript with "me" and "other"
 
-Types live in `projects/talknavi/crates/core` unless noted. Nothing here is stored except the
+Types live in `projects/talknavi/crates/core` unless noted; `Session` is in `app`. Nothing here is stored except the
 transcript file and the model files.
 
 ## Source
@@ -72,6 +72,15 @@ in this slice: the window and the transcript file. See [contracts/parts.md](cont
 | `name` | one of `tiny`, `base`, `small`, `large-v3-turbo`; the app uses the one research R5 names |
 | `files` | for each of `config.json`, `tokenizer.json`, `model.safetensors`: address at a pinned revision, size, SHA-256 |
 | state on disk | `Missing`, `Partial(bytes)`, `Ready` (all files present under their final names, checksums verified at download) |
+
+## LineView and SessionView (in `view`)
+
+What the window is told ([contracts/parts.md](contracts/parts.md)). `LineView` is a
+`TranscriptLine` with its time already written as text. `SessionView` carries the session's state,
+each `SourceState`, the first-use step, download progress, the file's location and at most one
+failure message. The window's own state is which lines it holds, and `following`: true while the
+newest line is kept visible, false once the person scrolls back, true again on "jump to newest"
+(FR-011).
 
 ## Transcript file
 
