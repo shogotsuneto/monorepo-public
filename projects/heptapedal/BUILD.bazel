@@ -1,0 +1,39 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//projects/heptapedal/build:site.bzl", "leptos_site")
+
+# The site the server serves: bazel-bin/projects/heptapedal/site/ and hash.txt
+# (specs/012-heptapedal-site-bazel/contracts/site.md).
+leptos_site(
+    name = "site",
+    assets = ["public/favicon.svg"],
+    lint = ["//projects/heptapedal/crates/app:app_hydrate"],
+    output_name = "hepta",
+    stylesheet = "style/input.css",
+    wasm = "//projects/heptapedal/crates/frontend",
+)
+
+sh_test(
+    name = "site_test",
+    size = "small",
+    srcs = ["//projects/heptapedal/build:check_site.sh"],
+    # The test runs in its runfiles, where the outputs of :site sit at these paths.
+    args = [
+        "projects/heptapedal/site",
+        "projects/heptapedal/hash.txt",
+        "hepta",
+        "favicon.svg",
+    ],
+    data = [":site"],
+)
+
+# `bazel run //projects/heptapedal:serve`: builds the server and the site, and starts the server on
+# http://127.0.0.1:3000 with the environment of the shell (contracts/site.md).
+sh_binary(
+    name = "serve",
+    srcs = ["//projects/heptapedal/build:serve.sh"],
+    data = [
+        ":site",
+        "//projects/heptapedal/crates/server:hepta",
+    ],
+)

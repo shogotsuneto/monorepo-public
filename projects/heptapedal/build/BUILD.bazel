@@ -1,0 +1,77 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# How heptapedal's site is built (specs/012-heptapedal-site-bazel): the leptos_site rule (site.bzl),
+# its action, the site check, and the commands it runs, chosen for the build machine.
+
+sh_binary(
+    name = "make_site",
+    srcs = ["make_site.sh"],
+)
+
+exports_files(
+    [
+        "check_site.sh",
+        "serve.sh",
+    ],
+    visibility = ["//projects/heptapedal:__pkg__"],
+)
+
+sh_test(
+    name = "check_site_test",
+    size = "small",
+    srcs = ["check_site_test.sh"],
+    args = ["$(rootpath check_site.sh)"],
+    data = ["check_site.sh"],
+)
+
+# The machines a site can be built on (root MODULE.bazel pins one command each).
+config_setting(
+    name = "macos_arm64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "linux_arm64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "linux_x64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+_NO_COMMAND = "No Tailwind or Binaryen is pinned for this machine: add it to the root MODULE.bazel."
+
+alias(
+    name = "tailwindcss",
+    actual = select(
+        {
+            ":linux_arm64": "@tailwindcss_linux_arm64//file",
+            ":linux_x64": "@tailwindcss_linux_x64//file",
+            ":macos_arm64": "@tailwindcss_macos_arm64//file",
+        },
+        no_match_error = _NO_COMMAND,
+    ),
+)
+
+alias(
+    name = "wasm_opt",
+    actual = select(
+        {
+            ":linux_arm64": "@binaryen_linux_arm64//:wasm_opt",
+            ":linux_x64": "@binaryen_linux_x64//:wasm_opt",
+            ":macos_arm64": "@binaryen_macos_arm64//:wasm_opt",
+        },
+        no_match_error = _NO_COMMAND,
+    ),
+)
