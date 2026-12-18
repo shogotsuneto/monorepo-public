@@ -5,6 +5,8 @@ module(name = "monorepo_public")
 
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "rules_oci", version = "2.3.5")
+bazel_dep(name = "rules_pkg", version = "1.4.0")
 bazel_dep(name = "rules_shell", version = "0.6.1")
 
 # --- Rust toolchain: one version for every project (keep .mise.toml in step;
@@ -39,6 +41,7 @@ crate.from_cargo(
         "//projects/heptapedal/crates/jwks:Cargo.toml",
         "//projects/heptapedal/crates/server:Cargo.toml",
         "//projects/heptapedal/crates/smoke:Cargo.toml",
+        "//tools/sqlx:Cargo.toml",
         "//tools/wasm-bindgen:Cargo.toml",
     ],
     supported_platform_triples = [
@@ -156,3 +159,16 @@ http_archive(
     strip_prefix = "binaryen-version_134.a",
     url = "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz",
 )
+
+# --- heptapedal's application image (specs/015-heptapedal-image-bazel) ---
+oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
+oci.pull(
+    name = "distroless_cc",
+    digest = "sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a",
+    image = "gcr.io/distroless/cc-debian13",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64/v8",
+    ],
+)
+use_repo(oci, "distroless_cc", "distroless_cc_linux_amd64", "distroless_cc_linux_arm64_v8")

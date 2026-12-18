@@ -1,5 +1,9 @@
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//projects/heptapedal/build:opt.bzl", "opt_files")
 load("//projects/heptapedal/build:site.bzl", "leptos_site")
 
 # The site the server serves: bazel-bin/projects/heptapedal/site/ and hash.txt
@@ -36,4 +40,126 @@ sh_binary(
         ":site",
         "//projects/heptapedal/crates/server:hepta",
     ],
+)
+
+# --- The application image (specs/015-heptapedal-image-bazel/contracts/image.md) ---
+#
+# One image runs the server, the agent authorization server and the migrations. It holds Linux
+# programs, so it is built only on Linux; on macOS the deploy Makefile runs this build in a Linux
+# container (research.md, R6).
+LINUX_ONLY = ["@platforms//os:linux"]
+
+# Built with -c opt whatever the build's own mode (research.md, R4).
+opt_files(
+    name = "programs_opt",
+    srcs = [
+        "//projects/heptapedal/crates/agent-auth:hepta-agent-auth",
+        "//projects/heptapedal/crates/server:hepta",
+    ],
+    target_compatible_with = LINUX_ONLY,
+)
+
+opt_files(
+    name = "sqlx_opt",
+    srcs = ["//tools/sqlx"],
+    target_compatible_with = LINUX_ONLY,
+)
+
+# The site directory and hash.txt: the server reads hash.txt from beside its own file.
+opt_files(
+    name = "site_opt",
+    srcs = [":site"],
+    target_compatible_with = LINUX_ONLY,
+)
+
+pkg_files(
+    name = "programs_files",
+    srcs = [":programs_opt"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "app",
+)
+
+pkg_files(
+    name = "sqlx_files",
+    srcs = [":sqlx_opt"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "usr/local/bin",
+)
+
+pkg_files(
+    name = "site_files",
+    srcs = [":site_opt"],
+    prefix = "app",
+)
+
+pkg_files(
+    name = "migrations_files",
+    srcs = glob(["migrations/*.sql"]),
+    prefix = "app/migrations",
+)
+
+pkg_files(
+    name = "agent_auth_migrations_files",
+    srcs = ["//projects/heptapedal/crates/agent-auth:migrations"],
+    prefix = "app/agent-auth/migrations",
+)
+
+pkg_tar(
+    name = "image_layer",
+    srcs = [
+        ":agent_auth_migrations_files",
+        ":migrations_files",
+        ":programs_files",
+        ":site_files",
+        ":sqlx_files",
+    ],
+    target_compatible_with = LINUX_ONLY,
+)
+
+oci_image(
+    name = "image",
+    # Debian 13: the programs need a newer C library than Debian 12 has (research.md, R2).
+    base = "@distroless_cc",
+    cmd = ["/app/hepta"],
+    # What the root Cargo.toml's cargo-leptos settings used to say; the server reads these instead.
+    env = {
+        "LEPTOS_ENV": "PROD",
+        "LEPTOS_HASH_FILES": "true",
+        "LEPTOS_OUTPUT_NAME": "hepta",
+        "LEPTOS_SITE_ADDR": "0.0.0.0:3000",
+        "LEPTOS_SITE_PKG_DIR": "pkg",
+        "LEPTOS_SITE_ROOT": "site",
+    },
+    exposed_ports = ["3000/tcp"],
+    tars = [":image_layer"],
+    target_compatible_with = LINUX_ONLY,
+    # Numeric, so that Kubernetes' runAsNonRoot can verify it; the chart sets the same.
+    user = "10001:10001",
+    workdir = "/app",
+)
+
+# The archive `kind load image-archive` and `docker load` take:
+#   bazel build //projects/heptapedal:image_load --output_groups=tarball
+oci_load(
+    name = "image_load",
+    image = ":image",
+    repo_tags = ["heptapedal/app:local"],
+    target_compatible_with = LINUX_ONLY,
+)
+
+sh_test(
+    name = "image_test",
+    size = "medium",
+    srcs = ["//projects/heptapedal/build:check_image.sh"],
+    args = [
+        "$(rootpath :image)",
+        "$(rootpath //projects/heptapedal/build:check_site.sh)",
+        "hepta",
+        "--start",
+    ],
+    data = [
+        ":image",
+        "//projects/heptapedal/build:check_site.sh",
+    ],
+    target_compatible_with = LINUX_ONLY,
 )
