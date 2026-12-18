@@ -186,3 +186,18 @@ The workflow file does not change: both commands are already in CI.
   `wasm-bindgen-cli`, so the library and the command move together.
 - Kept for part 3: `docker/`, `deploy/`, `.dockerignore`, whose `cargo-leptos` lines describe the
   image build, already marked as not building here.
+
+## R13. macOS: no strip on the build machine's side (found in the host check)
+
+- Found: the first macOS build (macOS 27.2, Apple clang 21, ld-27200) failed in a tool of rules_rust itself,
+  built on the build machine's side: `thiserror` could not load its proc macro (`E0463: can't find
+  crate for thiserror_impl`). That side is always built with `-c opt`, where rules_rust passes
+  `-Cstrip=debuginfo`, which on macOS runs Xcode's `strip` on the proc macro library.
+- Narrowed on the host: the `.rustc` section is kept and has the same size; `-dead_strip` alone does
+  not break it; `-Cstrip=none` with `opt` builds; `-Cstrip=debuginfo` with `fastbuild` fails.
+- Decision: `build:macos --@rules_rust//rust/settings:extra_exec_rustc_flags=-Cstrip=none` in
+  `.bazelrc`, with `--enable_platform_specific_config`. Only the build machine's side on macOS
+  changes; Linux, CI and the browser bundle are untouched.
+- Rejected: `strip_level` on `rust.toolchain` (changes every target and platform, including release
+  binaries on Linux); `--host_compilation_mode=fastbuild` (slower proc macros and build scripts for
+  every build); `user.bazelrc` (each person would have to find this out again).
