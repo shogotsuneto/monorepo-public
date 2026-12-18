@@ -39,6 +39,13 @@ crate.from_cargo(
         "//projects/heptapedal/crates/jwks:Cargo.toml",
         "//projects/heptapedal/crates/server:Cargo.toml",
         "//projects/heptapedal/crates/smoke:Cargo.toml",
+        "//projects/talknavi/crates/app:Cargo.toml",
+        "//projects/talknavi/crates/capture:Cargo.toml",
+        "//projects/talknavi/crates/core:Cargo.toml",
+        "//projects/talknavi/crates/recognize:Cargo.toml",
+        "//projects/talknavi/crates/shell:Cargo.toml",
+        "//projects/talknavi/crates/ui:Cargo.toml",
+        "//projects/talknavi/crates/view:Cargo.toml",
         "//tools/wasm-bindgen:Cargo.toml",
     ],
     supported_platform_triples = [
@@ -56,9 +63,17 @@ crate.annotation(
     crate = "server_fn_macro",
     rustc_env = {"SERVER_FN_OVERRIDE_KEY": "set"},
 )
+# Does not compile unoptimised on arm64 Linux ("instruction requires: fullfp16"), with Cargo as
+# well; optimised it does (specs/014-talknavi-transcript/research.md, R3).
+crate.annotation(
+    crate = "gemm-f16",
+    repositories = ["crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
 use_repo(crate, "crates")
 
-# --- The browser half's external crates: a universe of their own. Macros run on the build machine
+# --- The browser half's external crates (heptapedal's site, talknavi's window): a universe of their
+# own. Macros run on the build machine
 # even for a wasm build, so in one universe the browser half would get the server's features
 # (`ssr`). Only names and features are written here: the versions come from Cargo.lock, which
 # tools/repo/repin.sh copies to Cargo.wasm.lock. //tools/repo:wasm_specs_test checks the names
@@ -66,12 +81,15 @@ use_repo(crate, "crates")
 # (specs/012-heptapedal-site-bazel/research.md, R1) ---
 crate_wasm = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 crate_wasm.spec(package = "console_error_panic_hook", version = "0.1", repositories = ["crates_wasm"])
+crate_wasm.spec(package = "js-sys", version = "0.3", repositories = ["crates_wasm"])
 crate_wasm.spec(package = "leptos", version = "0.8", features = ["hydrate"], repositories = ["crates_wasm"])
 crate_wasm.spec(package = "leptos_meta", version = "0.8", repositories = ["crates_wasm"])
 crate_wasm.spec(package = "leptos_router", version = "0.8", repositories = ["crates_wasm"])
 crate_wasm.spec(package = "serde", version = "1", features = ["derive"], repositories = ["crates_wasm"])
+crate_wasm.spec(package = "serde_json", version = "1", repositories = ["crates_wasm"])
 crate_wasm.spec(package = "uuid", version = "1", features = ["serde"], repositories = ["crates_wasm"])
 crate_wasm.spec(package = "wasm-bindgen", version = "=0.2.130", repositories = ["crates_wasm"])
+crate_wasm.spec(package = "wasm-bindgen-futures", version = "0.4", repositories = ["crates_wasm"])
 crate_wasm.from_specs(
     name = "crates_wasm",
     cargo_lockfile = "//:Cargo.wasm.lock",

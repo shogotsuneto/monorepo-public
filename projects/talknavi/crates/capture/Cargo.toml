@@ -1,0 +1,18 @@
+[package]
+name = "talknavi-capture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The microphone and the computer's audio. Real on macOS; elsewhere `open` reports that the system
+# is not supported (specs/014-talknavi-transcript/research.md, R4).
+[lib]
+name = "talknavi_capture"
+path = "src/lib.rs"
+
+[dependencies]
+talknavi-core = { path = "../core" }
+
+# cpal links ALSA on Linux, which neither the agent container nor CI provides.
+[target.'cfg(target_os = "macos")'.dependencies]
+cpal = { workspace = true }

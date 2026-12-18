@@ -1,0 +1,29 @@
+load("@rules_rust//rust:defs.bzl", "rust_shared_library")
+
+# crate_universe reads the manifest (root MODULE.bazel).
+exports_files([
+    "Cargo.toml",
+    "index.html",
+    "style.css",
+])
+
+# The window's content, for wasm only; //projects/talknavi:frontend lays it out for the shell
+# (specs/014-talknavi-transcript/research.md, R2).
+rust_shared_library(
+    name = "ui",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "talknavi_ui",
+    edition = "2024",
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+    visibility = ["//projects/talknavi:__subpackages__"],
+    deps = [
+        "//projects/talknavi/crates/view:view_wasm",
+        "@crates_wasm//:console_error_panic_hook",
+        "@crates_wasm//:js-sys",
+        "@crates_wasm//:leptos",
+        "@crates_wasm//:serde",
+        "@crates_wasm//:serde_json",
+        "@crates_wasm//:wasm-bindgen",
+        "@crates_wasm//:wasm-bindgen-futures",
+    ],
+)

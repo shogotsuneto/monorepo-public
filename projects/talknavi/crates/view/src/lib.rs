@@ -1,0 +1,1 @@
+//! talknavi's `view` crate (specs/014-talknavi-transcript/research.md, R1).

@@ -25,25 +25,25 @@ their Mac or on the host.
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `/speckit-analyze` on `specs/014-talknavi-transcript/`, fix its findings, push, and
+- [X] T001 Run `/speckit-analyze` on `specs/014-talknavi-transcript/`, fix its findings, push, and
   open the draft pull request
-- [ ] T002 [maintainer] Give the go-ahead to start (AGENTS.md, "Talking with the person"): permission
+- [X] T002 [maintainer] Give the go-ahead to start (AGENTS.md, "Talking with the person"): permission
   to begin, not approval of the documents. Already answered on 2026-12-18: `huggingface.co` may be
   added to `.devcontainer/init-firewall.sh` (research R7); a macOS job in
   `.github/workflows/ci.yml` is not added yet (research R11). Nothing below starts before the
   go-ahead, except T043, which the maintainer asked for
-- [ ] T003 Create `projects/talknavi/` with `README.md`, `LICENSE` (MIT), `ORIGIN`
+- [X] T003 Create `projects/talknavi/` with `README.md`, `LICENSE` (MIT), `ORIGIN`
   (`source: created in this repository`) and the seven crates' `Cargo.toml`, `BUILD.bazel` and empty
   `src/lib.rs` or `src/main.rs` under
   `projects/talknavi/crates/{core,recognize,capture,app,view,ui,shell}/` (research R1, R13;
   FR-025); targets visible to `//projects/talknavi:__subpackages__`; `shell` marked macOS-only and
   `ui` wasm-only
-- [ ] T004 Add the new versions and the members to the root `Cargo.toml`; the manifests, the
+- [X] T004 Add the new versions and the members to the root `Cargo.toml`; the manifests, the
   `gemm-f16` annotation (research R3) and `ui`'s browser-side crate names to `MODULE.bazel`; extend
   `tools/repo/check_wasm_specs.sh` and its test to read `projects/talknavi/crates/ui/Cargo.toml`
   (research R2); run `tools/repo/repin.sh` and commit every lockfile; `bazel test //...` and the
   lint build pass on the empty crates
-- [ ] T005 [P] Add `projects/talknavi/` to the project list in the root `README.md`
+- [X] T005 [P] Add `projects/talknavi/` to the project list in the root `README.md`
 
 ## Phase 2: Foundational (blocks every user story)
 

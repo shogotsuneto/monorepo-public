@@ -1,0 +1,16 @@
+[package]
+name = "talknavi-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Types, the line stream, cutting audio into utterances, resampling and the transcript file. No audio
+# device, no model, no window (specs/014-talknavi-transcript/research.md, R1).
+[lib]
+name = "talknavi_core"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+rubato = { workspace = true }
+time = { workspace = true, features = ["local-offset", "macros"] }
