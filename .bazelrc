@@ -1,6 +1,13 @@
 common --enable_bzlmod
 
 build --incompatible_strict_action_env
+
+# macOS: on the build machine's side, keep rustc from stripping. In -c opt (always the case on that
+# side) rules_rust passes -Cstrip=debuginfo; on macOS (Apple ld-27200) stripped proc macros can no
+# longer be read ("can't find crate"). See specs/012-heptapedal-site-bazel/research.md (R13).
+common --enable_platform_specific_config
+build:macos --@rules_rust//rust/settings:extra_exec_rustc_flags=-Cstrip=none
+
 test --test_output=errors
 
 # clippy and rustfmt as part of the build: bazel build --config=lint //...

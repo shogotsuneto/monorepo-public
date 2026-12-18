@@ -200,10 +200,11 @@ Run at least both before calling a change done (CI runs the same).
 One version of each external dependency for the whole repository (constitution II).
 
 - Rust: add to the root `Cargo.toml` `[workspace.dependencies]`; in crates write `foo.workspace = true`;
-  then `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`, which refreshes `Cargo.lock` and
-  `cargo-bazel-lock.json`. A new crate of ours also goes into `MODULE.bazel` (`manifests`). On an
-  update bot's crate pull request, CI fails until this command is run on its branch and the lockfile
-  committed.
+  then `tools/repo/repin.sh`, which refreshes `Cargo.lock`, `Cargo.wasm.lock` and their
+  `cargo-bazel-lock*.json`. A new crate of ours also goes into `MODULE.bazel` (`manifests`). A dependency
+  of a crate built for the browser also goes into `MODULE.bazel` as a `crate_wasm.spec` (name and
+  features; README "Updating a crate"). On an update bot's crate pull request, CI fails until the
+  script is run on its branch and the lockfiles committed.
 - Tools: pin in `.mise.toml`; tools only the agent container needs, in `.mise.agent.toml`. Bazel modules and toolchains: `MODULE.bazel`.
 - The Rust version is written twice, in `.mise.toml` (IDE/cargo) and `MODULE.bazel` (Bazel); a test keeps them equal.
 - Finish with `bazel build //...` to refresh `MODULE.bazel.lock`, and commit every lockfile.

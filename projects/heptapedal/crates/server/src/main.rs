@@ -264,7 +264,7 @@ async fn main() -> anyhow::Result<()> {
 /// The formatter is chosen for where the logs are going: **JSON** off a TTY (in
 /// the container, where Alloy ships stdout to Loki and each line becomes a
 /// queryable object via `| json`), **pretty text** on a TTY (a `docker compose`
-/// or `cargo leptos watch` terminal, where JSON is a step backwards). Override
+/// or `bazel run` terminal, where JSON is a step backwards). Override
 /// with `LOG_FORMAT=json|pretty`. The JSON formatter includes the current span
 /// and span list, so the per-request `http_request` span's fields (`trace_id`,
 /// `route`, `status`, …) ride along on every event. (issue #62 step 1)

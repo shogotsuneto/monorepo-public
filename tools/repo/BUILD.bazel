@@ -189,3 +189,68 @@ sh_test(
         "//:cargo-bazel-lock.json",
     ],
 )
+
+sh_test(
+    name = "wasm_crate_lockfiles_test",
+    size = "small",
+    srcs = ["compare_crate_lockfiles.sh"],
+    args = [
+        "$(rootpath //:Cargo.wasm.lock)",
+        "$(rootpath //:cargo-bazel-lock-wasm.json)",
+    ],
+    data = [
+        "//:Cargo.wasm.lock",
+        "//:cargo-bazel-lock-wasm.json",
+    ],
+)
+
+# The browser-only crate universe (specs/012-heptapedal-site-bazel/research.md, R1): two tools, each
+# with a test on fixtures and a test on this repository.
+#   check_wasm_lockfile.sh   Cargo.wasm.lock holds versions of Cargo.lock; wasm-bindgen's command is
+#                            at the library's version
+#   check_wasm_specs.sh      MODULE.bazel's crate_wasm.spec names the browser half's dependencies
+sh_test(
+    name = "check_wasm_lockfile_test",
+    size = "small",
+    srcs = ["check_wasm_lockfile_test.sh"],
+    args = ["$(rootpath check_wasm_lockfile.sh)"],
+    data = ["check_wasm_lockfile.sh"],
+)
+
+sh_test(
+    name = "wasm_lockfile_test",
+    size = "small",
+    srcs = ["check_wasm_lockfile.sh"],
+    args = [
+        "$(rootpath //:Cargo.lock)",
+        "$(rootpath //:Cargo.wasm.lock)",
+    ],
+    data = [
+        "//:Cargo.lock",
+        "//:Cargo.wasm.lock",
+    ],
+)
+
+sh_test(
+    name = "check_wasm_specs_test",
+    size = "small",
+    srcs = ["check_wasm_specs_test.sh"],
+    args = ["$(rootpath check_wasm_specs.sh)"],
+    data = ["check_wasm_specs.sh"],
+)
+
+sh_test(
+    name = "wasm_specs_test",
+    size = "small",
+    srcs = ["check_wasm_specs.sh"],
+    args = [
+        "$(rootpath //:MODULE.bazel)",
+        "$(rootpath //projects/heptapedal/crates/app:Cargo.toml)",
+        "$(rootpath //projects/heptapedal/crates/frontend:Cargo.toml)",
+    ],
+    data = [
+        "//:MODULE.bazel",
+        "//projects/heptapedal/crates/app:Cargo.toml",
+        "//projects/heptapedal/crates/frontend:Cargo.toml",
+    ],
+)

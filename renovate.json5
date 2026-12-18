@@ -49,8 +49,8 @@
       groupName: "github actions",
     },
 
-    // Crates. Renovate cannot refresh cargo-bazel-lock.json, so CI fails on these pull requests until
-    // someone does (README "Updating a crate").
+    // Crates. Renovate cannot refresh the cargo-bazel-lock files, so CI fails on these pull requests
+    // until someone runs tools/repo/repin.sh (README "Updating a crate").
     {
       // Stable crates within their caret range: one lockfile-only pull request.
       matchManagers: ["cargo"],
@@ -59,10 +59,10 @@
       groupName: "rust crates (non-major)",
     },
     {
-      // Leptos moves as a set, and cargo-leptos builds the browser bundle with the wasm-bindgen the
-      // lockfile names (pinned exactly in Cargo.toml).
+      // Leptos moves as a set, and the wasm-bindgen command must stay at the library's exact version
+      // (both pinned in Cargo.toml; //tools/repo:wasm_lockfile_test checks them).
       matchManagers: ["cargo"],
-      matchPackageNames: ["leptos", "leptos_*", "server_fn", "wasm-bindgen"],
+      matchPackageNames: ["leptos", "leptos_*", "server_fn", "wasm-bindgen", "wasm-bindgen-cli"],
       groupName: "leptos",
     },
     {

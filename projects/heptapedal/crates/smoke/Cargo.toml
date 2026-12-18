@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 # Smoke tests: black-box checks of a *running* deployment, chosen by
-# `HEPTA_TEST_URL` (local `cargo leptos watch`, the Kind stack, production).
+# `HEPTA_TEST_URL` (local `bazel run //projects/heptapedal:serve`, the Kind stack, production).
 # They speak only HTTP and MCP: no dependency on any other crate here, and no
 # knowledge of how the web UI is built. Browser tests of the UI are a different
 # suite ("e2e"); the line between the two is drawn at the top of

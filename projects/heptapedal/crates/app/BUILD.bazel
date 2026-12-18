@@ -4,7 +4,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 # crate_universe reads the manifest (root MODULE.bazel).
 exports_files(["Cargo.toml"])
 
-# The server half. The browser half (`hydrate`) joins Bazel with part 2 of the integration.
+# The server half.
 rust_library(
     name = "app",
     srcs = glob(["src/**/*.rs"]),
@@ -13,6 +13,9 @@ rust_library(
     crate_name = "app",
     edition = "2024",
     proc_macro_deps = all_crate_deps(proc_macro = True),
+    # Server functions are named after this key, the same in both halves
+    # (specs/012-heptapedal-site-bazel/research.md, R3).
+    rustc_env = {"SERVER_FN_OVERRIDE_KEY": "hepta-app"},
     version = "0.1.0",
     visibility = ["//projects/heptapedal:__subpackages__"],
     deps = all_crate_deps(normal = True) + ["//projects/heptapedal/crates/core"],
@@ -30,4 +33,26 @@ rust_test(
     crate_features = ["ssr"],
     proc_macro_deps = all_crate_deps(proc_macro_dev = True),
     deps = all_crate_deps(normal_dev = True),
+)
+
+# The browser half, for wasm only, from the browser-only crate universe (root MODULE.bazel,
+# crates_wasm): its dependencies are this crate's non-optional ones, which //tools/repo:wasm_specs_test
+# keeps in step with crate_wasm.spec (specs/012-heptapedal-site-bazel/research.md, R1).
+rust_library(
+    name = "app_hydrate",
+    srcs = glob(["src/**/*.rs"]),
+    crate_features = ["hydrate"],
+    crate_name = "app",
+    edition = "2024",
+    rustc_env = {"SERVER_FN_OVERRIDE_KEY": "hepta-app"},
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+    version = "0.1.0",
+    visibility = ["//projects/heptapedal:__subpackages__"],
+    deps = [
+        "@crates_wasm//:leptos",
+        "@crates_wasm//:leptos_meta",
+        "@crates_wasm//:leptos_router",
+        "@crates_wasm//:serde",
+        "@crates_wasm//:uuid",
+    ],
 )

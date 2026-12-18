@@ -3,6 +3,7 @@ module(name = "monorepo_public")
 # Every version in this file is the single version for the whole repository
 # (constitution II). Renovate proposes updates.
 
+bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_rust", version = "0.75.0")
 bazel_dep(name = "rules_shell", version = "0.6.1")
 
@@ -11,6 +12,8 @@ bazel_dep(name = "rules_shell", version = "0.6.1")
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(
     edition = "2024",
+    # heptapedal's browser half (specs/012-heptapedal-site-bazel).
+    extra_target_triples = ["wasm32-unknown-unknown"],
     versions = ["1.96.0"],
 )
 use_repo(rust, "rust_toolchains")
@@ -18,7 +21,7 @@ use_repo(rust, "rust_toolchains")
 register_toolchains("@rust_toolchains//:all")
 
 # --- External crates, from the root Cargo workspace. After changing a version, or a crate's
-# dependencies: `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`, and commit the lockfiles
+# dependencies: `tools/repo/repin.sh`, and commit the lockfiles
 # (specs/009-heptapedal-bazel-build/research.md, R1) ---
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 crate.from_cargo(
@@ -36,6 +39,7 @@ crate.from_cargo(
         "//projects/heptapedal/crates/jwks:Cargo.toml",
         "//projects/heptapedal/crates/server:Cargo.toml",
         "//projects/heptapedal/crates/smoke:Cargo.toml",
+        "//tools/wasm-bindgen:Cargo.toml",
     ],
     supported_platform_triples = [
         "aarch64-apple-darwin",
@@ -43,4 +47,112 @@ crate.from_cargo(
         "x86_64-unknown-linux-gnu",
     ],
 )
+
+# `#[server]` names each server function after a hash of its crate's directory, which differs between
+# Bazel's sandboxes; with this variable set, the name comes from the key the crate sets instead
+# (SERVER_FN_OVERRIDE_KEY on both app targets), so the server and the browser agree
+# (specs/012-heptapedal-site-bazel/research.md, R3).
+crate.annotation(
+    crate = "server_fn_macro",
+    rustc_env = {"SERVER_FN_OVERRIDE_KEY": "set"},
+)
 use_repo(crate, "crates")
+
+# --- The browser half's external crates: a universe of their own. Macros run on the build machine
+# even for a wasm build, so in one universe the browser half would get the server's features
+# (`ssr`). Only names and features are written here: the versions come from Cargo.lock, which
+# tools/repo/repin.sh copies to Cargo.wasm.lock. //tools/repo:wasm_specs_test checks the names
+# against the crates' Cargo.toml, //tools/repo:wasm_lockfile_test the versions
+# (specs/012-heptapedal-site-bazel/research.md, R1) ---
+crate_wasm = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate_wasm.spec(package = "console_error_panic_hook", version = "0.1", repositories = ["crates_wasm"])
+crate_wasm.spec(package = "leptos", version = "0.8", features = ["hydrate"], repositories = ["crates_wasm"])
+crate_wasm.spec(package = "leptos_meta", version = "0.8", repositories = ["crates_wasm"])
+crate_wasm.spec(package = "leptos_router", version = "0.8", repositories = ["crates_wasm"])
+crate_wasm.spec(package = "serde", version = "1", features = ["derive"], repositories = ["crates_wasm"])
+crate_wasm.spec(package = "uuid", version = "1", features = ["serde"], repositories = ["crates_wasm"])
+crate_wasm.spec(package = "wasm-bindgen", version = "=0.2.130", repositories = ["crates_wasm"])
+crate_wasm.from_specs(
+    name = "crates_wasm",
+    cargo_lockfile = "//:Cargo.wasm.lock",
+    lockfile = "//:cargo-bazel-lock-wasm.json",
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-unknown-linux-gnu",
+        "wasm32-unknown-unknown",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+
+# Its macro reads CARGO_MANIFEST_PATH, which Cargo sets and Bazel does not
+# (specs/012-heptapedal-site-bazel/research.md, R4).
+crate_wasm.annotation(
+    crate = "wasm_split_helpers",
+    repositories = ["crates_wasm"],
+    rustc_env = {"CARGO_MANIFEST_PATH": "wasm_split_helpers/Cargo.toml"},
+)
+use_repo(crate_wasm, "crates_wasm")
+
+# --- Prebuilt commands for heptapedal's site, one per build machine (macOS on Apple silicon, Linux on
+# arm64 and x86-64), pinned by SHA-256; //projects/heptapedal/build picks the one for the machine
+# (specs/012-heptapedal-site-bazel/research.md, R6 and R7). Renovate does not see them. To update:
+# take the new release's assets and checksums from GitHub (the `digest` of each asset in
+# `gh api repos/<owner>/<repo>/releases/latest`), and change the version, URLs and sha256 together ---
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+# Tailwind CSS, standalone command (tailwindlabs/tailwindcss), v4.3.5
+http_file(
+    name = "tailwindcss_macos_arm64",
+    executable = True,
+    sha256 = "f3f4f5d1727e2b693b8f1c9a1492b5dd87008c86ea286bee1589cb458e6235fc",
+    url = "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-macos-arm64",
+)
+
+http_file(
+    name = "tailwindcss_linux_arm64",
+    executable = True,
+    sha256 = "ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad",
+    url = "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-arm64",
+)
+
+http_file(
+    name = "tailwindcss_linux_x64",
+    executable = True,
+    sha256 = "e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc",
+    url = "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-x64",
+)
+
+# Binaryen (WebAssembly/binaryen), version_134.a: only wasm-opt is used, in -c opt builds. The macOS
+# archive's wasm-opt loads the library next to it, so the whole archive is kept.
+_BINARYEN_BUILD = """filegroup(
+    name = "wasm_opt",
+    srcs = ["bin/wasm-opt"] + glob(["lib/**"]),
+    visibility = ["//visibility:public"],
+)
+"""
+
+http_archive(
+    name = "binaryen_macos_arm64",
+    build_file_content = _BINARYEN_BUILD,
+    sha256 = "59b85a599916ea2956cf2cd83d7daf26911b3aa695c2102bb1daf39b818d732c",
+    strip_prefix = "binaryen-version_134.a",
+    url = "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-arm64-macos.tar.gz",
+)
+
+http_archive(
+    name = "binaryen_linux_arm64",
+    build_file_content = _BINARYEN_BUILD,
+    sha256 = "9dee1c7735f4aaff2a18bd62b6087147f49dff66e709de436ffa7560a208c4df",
+    strip_prefix = "binaryen-version_134.a",
+    url = "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-aarch64-linux.tar.gz",
+)
+
+http_archive(
+    name = "binaryen_linux_x64",
+    build_file_content = _BINARYEN_BUILD,
+    sha256 = "1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd",
+    strip_prefix = "binaryen-version_134.a",
+    url = "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz",
+)

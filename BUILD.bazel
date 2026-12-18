@@ -17,6 +17,8 @@ exports_files(
 exports_files([
     "Cargo.lock",
     "Cargo.toml",
+    "Cargo.wasm.lock",
+    "cargo-bazel-lock-wasm.json",
     "cargo-bazel-lock.json",
 ])
 

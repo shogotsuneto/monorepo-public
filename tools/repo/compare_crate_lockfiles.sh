@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The tool: checks that Cargo.lock and cargo-bazel-lock.json hold the same crates.
+# The tool: checks that a Cargo lockfile and its crate_universe lockfile hold the same crates
+# (Cargo.lock and cargo-bazel-lock.json; Cargo.wasm.lock and cargo-bazel-lock-wasm.json).
 #
 #   compare_crate_lockfiles.sh CARGO_LOCK CARGO_BAZEL_LOCK
 #
@@ -23,12 +24,12 @@ if [[ -z "$in_cargo" || -z "$in_bazel" ]]; then
 fi
 
 different=$(
-  LC_ALL=C comm -23 <(echo "$in_cargo") <(echo "$in_bazel") | sed 's/$/: only in Cargo.lock/'
-  LC_ALL=C comm -13 <(echo "$in_cargo") <(echo "$in_bazel") | sed 's/$/: only in cargo-bazel-lock.json/'
+  LC_ALL=C comm -23 <(echo "$in_cargo") <(echo "$in_bazel") | sed "s/$/: only in $(basename "$1")/"
+  LC_ALL=C comm -13 <(echo "$in_cargo") <(echo "$in_bazel") | sed "s/$/: only in $(basename "$2")/"
 )
 if [[ -n "$different" ]]; then
   echo "$different"
-  echo "FAIL: the lockfiles differ. Run \`CARGO_BAZEL_REPIN=1 bazel build --nobuild //...\` and commit both." >&2
+  echo "FAIL: the lockfiles differ. Run \`tools/repo/repin.sh\` and commit the lockfiles." >&2
   exit 1
 fi
 echo "OK: $(wc -l <<< "$in_cargo" | tr -d ' ') crates"

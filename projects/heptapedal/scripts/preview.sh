@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Boot the local stack + web server for a browser preview of the web UI.
 # One command: Postgres (pgvector) + TEI embeddings via docker compose,
-# migrations, then `cargo leptos watch` on http://127.0.0.1:3000.
+# migrations, then `bazel run //projects/heptapedal:serve` on http://127.0.0.1:3000.
 #
-# Prereqs (one-time): docker, sqlx-cli, cargo-leptos, the wasm32 target, and a
+# Prereqs (one-time): docker, sqlx-cli, Bazel (mise), and a
 # configured .envrc (copy from .envrc.example, then `direnv allow`). See
 # docs/dev-preview.md.
 set -euo pipefail
@@ -26,8 +26,6 @@ done
 echo "› applying migrations…"
 sqlx migrate run
 
-echo "› starting the web server on http://127.0.0.1:3000 (Ctrl-C to stop)…"
-# From the repository root, where its settings are until Bazel builds the browser bundle
-# (specs/009-heptapedal-bazel-build).
-cd ../..
-exec cargo leptos watch
+echo "› building and starting the web server on http://127.0.0.1:3000 (Ctrl-C to stop)…"
+# No watch mode: after a change, stop it and run this again (specs/012-heptapedal-site-bazel).
+exec bazel run //projects/heptapedal:serve

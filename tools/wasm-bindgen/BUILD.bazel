@@ -1,0 +1,16 @@
+load("@crates//:defs.bzl", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+
+# crate_universe reads the manifest (root MODULE.bazel).
+exports_files(["Cargo.toml"])
+
+# The wasm-bindgen command (specs/012-heptapedal-site-bazel/research.md, R2).
+rust_binary(
+    name = "wasm-bindgen",
+    srcs = ["src/main.rs"],
+    # Without it, the crate would be named after the target, `wasm_bindgen`, like the library.
+    crate_name = "wasm_bindgen_tool",
+    edition = "2024",
+    visibility = ["//visibility:public"],
+    deps = all_crate_deps(normal = True),
+)

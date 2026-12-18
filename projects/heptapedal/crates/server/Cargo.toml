@@ -3,7 +3,7 @@ name = "hepta-server"
 version = "0.1.0"
 edition = "2024"
 
-# The core service binary (cargo-leptos `bin-package`). It hosts every
+# The core service binary (`bazel run //projects/heptapedal:serve` runs it). It hosts every
 # server-side surface on one axum router:
 #   - web  : Leptos SSR routes (rendered from `hepta-app`)
 #   - api  : HTTP API (stub today; thin adapter over `hepta-core`)
@@ -51,10 +51,9 @@ schemars = { workspace = true }
 
 [features]
 default = ["ssr"]
-# cargo-leptos builds the binary with `--no-default-features --features ssr`
-# (see `bin-features` in the workspace metadata). The server's surfaces are
-# enabled unconditionally via its dependencies, so this feature exists only to
-# satisfy that build invocation.
+# The server's surfaces are enabled unconditionally via its dependencies, so
+# this feature only names the server half, as the app crate's `ssr` does; Bazel
+# builds the binary with it (`crates/server/BUILD.bazel`).
 ssr = []
 
 [dev-dependencies]

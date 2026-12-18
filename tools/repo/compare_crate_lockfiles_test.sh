@@ -48,7 +48,7 @@ expect "the same crates, in any order" 0 "OK"
 cargo_lock "app 0.1.0" "serde 1.0.2"; bazel_lock "app 0.1.0" "serde 1.0.1"
 expect "a version updated only in Cargo.lock" 1 "serde 1.0.2: only in Cargo.lock"
 expect "the version Bazel still uses is named" 1 "serde 1.0.1: only in cargo-bazel-lock.json"
-expect "the fix is named" 1 "CARGO_BAZEL_REPIN=1 bazel build --nobuild //..."
+expect "the fix is named" 1 "tools/repo/repin.sh"
 
 cargo_lock "app 0.1.0" "serde 1.0.1" "new 0.1.0"; bazel_lock "app 0.1.0" "serde 1.0.1"
 expect "a crate added only to Cargo.lock" 1 "new 0.1.0: only in Cargo.lock"

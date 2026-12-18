@@ -79,7 +79,7 @@ use ui::{Button, NavLink, Page};
 /// `App` in place.
 ///
 /// The stylesheet link lives here (not in [`App`]) via `HashedStylesheet`,
-/// which reads the css content hash from cargo-leptos's `hash.txt` and emits
+/// which reads the css content hash from the site's `hash.txt` and emits
 /// `/pkg/hepta.<hash>.css`. Plain `leptos_meta::Stylesheet` can't do that and
 /// would 404 against the hashed filename under the `hash-files` build.
 pub fn shell(options: LeptosOptions) -> impl IntoView {

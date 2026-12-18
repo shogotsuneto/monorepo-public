@@ -11,8 +11,8 @@ Commands run in `projects/heptapedal/`.
 - Docker (Desktop), with Rosetta amd64 emulation on for the TEI image (Apple
   Silicon — see `docker-compose.yaml`).
 - `cargo install sqlx-cli --no-default-features --features postgres`
-- `cargo install cargo-leptos --locked` and, inside this repository,
-  `rustup target add wasm32-unknown-unknown` (once per Rust version)
+- Bazel (through `mise`, as for the rest of the repository); it brings the Rust toolchain,
+  wasm-bindgen, Tailwind and wasm-opt itself
 - `cp .envrc.example .envrc`, fill it in, then `direnv allow` (or `source .envrc`).
 - The dev/test account (below) filled into `.envrc`.
 
@@ -23,7 +23,7 @@ scripts/preview.sh
 ```
 
 Brings up Postgres + TEI embeddings (docker compose), applies migrations, and
-starts `cargo leptos watch`. Open **http://127.0.0.1:3000**. Stop with Ctrl-C;
+starts `bazel run //projects/heptapedal:serve`. Open **http://127.0.0.1:3000**. Stop with Ctrl-C;
 tear the stack down with `docker compose down` (add `-v` to also wipe the DB).
 
 ## The dev/test account

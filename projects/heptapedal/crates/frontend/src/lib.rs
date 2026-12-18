@@ -1,4 +1,4 @@
-//! Wasm entry point for the browser bundle (cargo-leptos `lib-package`).
+//! Wasm entry point for the browser bundle (`//projects/heptapedal:site` builds it).
 //!
 //! This is intentionally tiny: it exposes the `#[wasm_bindgen]` `hydrate`
 //! function that the generated `HydrationScripts` call once the bundle loads,

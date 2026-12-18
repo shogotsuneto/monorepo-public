@@ -156,26 +156,21 @@ and the MCP side doesn't need one.
 Heptapedal is one project of a monorepo. Issue numbers in its documents and code are those of the
 repository it was imported from (`ORIGIN`).
 
-- **Checks**: Bazel builds, tests and lints the native crates. CI runs the same two commands for the
-  whole repository. The Rust toolchain and every crate come with the build.
+- **Checks**: Bazel builds, tests and lints the whole project, the browser half included: `bazel test`
+  builds the site (the wasm bundle, its script and the stylesheet) and checks it. CI runs the same two
+  commands for the whole repository. The Rust toolchain, every crate, wasm-bindgen, Tailwind and
+  wasm-opt come with the build.
 
   ```bash
   bazel test //projects/heptapedal/...
-  bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt
-  ```
-
-- **Not under Bazel yet**: the browser bundle (`crates/frontend`, the `hydrate` half of `crates/app`,
-  and the styles). `cargo leptos` builds it, as described below. After a change to those crates or
-  their dependencies, check it by hand; CI does not:
-
-  ```bash
-  cargo clippy --locked -p hepta-frontend --target wasm32-unknown-unknown -- -D warnings
+  bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt, both halves
   ```
 
 - **Not available yet**: the application's container image (`docker/app/Dockerfile`) cannot be built
   from this repository, and neither can the local Kubernetes setup that builds it
   ([`deploy/README.md`](deploy/README.md)). No release is made from here.
-- **Versions**: crate versions, `Cargo.lock` and the cargo-leptos settings are in the repository's root.
+- **Versions**: crate versions and the lockfiles are in the repository's root; after changing one, run
+  `tools/repo/repin.sh` (root `README.md`, "Updating a crate").
 
 ## Local development
 
@@ -243,27 +238,32 @@ curl -s http://localhost:8080/embed \
 
 ### Run the web server
 
-The web surface is a Leptos full-stack app, built with
-[`cargo-leptos`](https://github.com/leptos-rs/cargo-leptos):
+The web surface is a Leptos full-stack app. Bazel builds the server and the site (the wasm bundle,
+its script and the stylesheet), then starts the server:
 
 ```bash
-rustup target add wasm32-unknown-unknown          # once per Rust version
-cargo install cargo-leptos --locked               # one-time
-
-cargo leptos --manifest-path ../../Cargo.toml watch   # http://127.0.0.1:3000
+bazel run //projects/heptapedal:serve          # http://127.0.0.1:3000
 ```
 
-Run `rustup target add` inside this repository: it applies to the Rust version active there, which is
-the one in the root `.mise.toml`. If the build says `can't find crate for core`, the target is missing
-for that version. (`--manifest-path` rather than `cd ../..`, because direnv would unload `.envrc`.)
+The server takes its environment from the shell (`.envrc`: `DATABASE_URL`, `SUPABASE_*`, `RUST_LOG`,
+…). The site's own settings (`LEPTOS_SITE_ADDR` and the others in
+[`contracts/site.md`](../../specs/012-heptapedal-site-bazel/contracts/site.md)) have defaults that a
+variable set in the shell overrides. Arguments after `--` go to the server.
+
+- **Build modes**: the default build is unoptimized and the quickest to rebuild; `-c dbg` adds debug
+  information; `-c opt` is the release-like build (optimized wasm, minified stylesheet), for example
+  `bazel run -c opt //projects/heptapedal:serve`.
+- **After a change**: stop the server (Ctrl-C), run the command again, and reload the browser. Bazel
+  rebuilds only what changed (about 10 to 20 seconds after a one-line change in a page). There is no
+  watch mode; a file watcher such as `watchexec` can wrap the command if you want one.
 
 For a one-command preview (stack + migrations + server) and how to browser-check
 the UI against a dedicated dev account, see
 [`docs/dev-preview.md`](docs/dev-preview.md) (`scripts/preview.sh`).
 
-Styling is [Tailwind CSS](https://tailwindcss.com) v4 (`style/input.css`);
-cargo-leptos auto-downloads the Tailwind CLI and runs it as part of the build,
-so there's nothing extra to install (no Node). Repeated utility runs are reused
+Styling is [Tailwind CSS](https://tailwindcss.com) v4 (`style/input.css`); the
+build runs Tailwind's standalone command, pinned in the root `MODULE.bazel`, so
+there's nothing extra to install (no Node). Repeated utility runs are reused
 through Rust — Leptos components and class constants in `crates/app/src/ui.rs` —
 rather than `@apply` "semantic classes" in CSS. Dark mode is class-based and
 follows your OS preference by default, with a toggle in the header.
@@ -318,9 +318,9 @@ public REST API is not built yet.
 
 > A plain `cargo build --workspace` builds only the server half: `hepta-app` is
 > dual-target, `hepta-frontend` is empty outside wasm, and neither the browser
-> bundle nor the styles are made. Use `cargo leptos` to run the web UI.
+> bundle nor the styles are made. Use `bazel run //projects/heptapedal:serve` to run the web UI.
 
-The server logs via [`tracing`] (to the `cargo leptos watch` terminal): a
+The server logs via [`tracing`] (to the terminal of `bazel run`): a
 startup line, per-request access logs across every surface (method, path,
 status, latency) from one top-level `TraceLayer`, MCP auth outcomes, and rmcp's
 own protocol events. Tune verbosity with `RUST_LOG` (e.g.
