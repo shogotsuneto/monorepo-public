@@ -71,7 +71,8 @@ written.
 
 **Worked example**: from the project's app and browser-entry code, its style input and its static
 files, one build command produces a site directory: `pkg/hepta.<hash>.js`, `pkg/hepta.<hash>.wasm`,
-`pkg/hepta.<hash>.css` (one hash for the three), `favicon.svg`, and `hash.txt` holding that hash. The
+`pkg/hepta.<hash>.css` (each with the hash of its own contents) and `favicon.svg`, and next to it
+`hash.txt` holding the three hashes. The
 server started on that directory serves the login page, and the browser loads the three files with
 status 200 and shows no error in its console. After a one-line change to a page, the same command
 rebuilds and the change shows after a manual browser reload.
@@ -151,6 +152,9 @@ run `cargo-leptos`; none remain. The list check passes with the entry removed.
 
 - The browser-side helper tool's version differs from the version of its library in the lockfile: the
   build fails with a message naming both, instead of producing files that fail in the browser.
+- The server and the browser half disagree on the names of server functions (found while planning:
+  the names depended on the build directory): every call from the browser would fail. The names
+  must not depend on where the build runs.
 - A crate update changes that library's version (for example by the update bot): the same failure
   shows in CI until the tool's pin is changed with it.
 - A tool download is refused by the agent container's network limits: the agent reports the domain to
@@ -173,6 +177,8 @@ run `cargo-leptos`; none remain. The list check passes with the entry removed.
   server reads today.
 - **FR-002**: File names and `hash.txt` MUST agree: the server MUST emit links to files that exist in
   the built directory.
+- **FR-002a**: The server and the browser half MUST use the same names for server functions, and the
+  same sources MUST give the same bundle on every build, wherever it runs.
 - **FR-003**: The stylesheet MUST be produced from the project's style input over the same sources as
   today, so the same classes are present.
 - **FR-004**: Every tool the build downloads MUST be pinned to one version with a checksum (constitution
