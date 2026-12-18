@@ -96,7 +96,7 @@ of work").
   `samples/jfk.wav` to `MODULE.bazel`, and the recognition test in
   `projects/talknavi/crates/recognize/tests/jfk.rs` (the known sentence comes out; research R8; FR-023);
   add `-Copt-level=3` annotations for the candle crates if the test is too slow (research R3)
-- [ ] T016 Implement `transcribe [--model NAME] FILE.wav` in
+- [X] T016 Implement `transcribe [--model NAME] FILE.wav` in
   `projects/talknavi/crates/app/src/bin/transcribe.rs`, with its exit codes and the printed speed
   (contracts/parts.md); a test runs it with the scripted recogniser on a generated WAV file
 - [ ] T042 [P] The smallest shell, to prove research R2's Bazel design: in
