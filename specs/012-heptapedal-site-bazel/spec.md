@@ -51,6 +51,14 @@ written.
   and releases build. Automatic rebuild on save is not provided now; if needed later, a file watcher
   can be pinned and run around the Bazel command (restarts only; the browser is reloaded by hand).
 
+### Session 2026-12-18 (clarify)
+
+- Q: Does CI also build and check the release-like build (`-c opt`, with the browser files
+  optimized)? → A: No. CI builds the default, unoptimized build only. The release-like build is built
+  and checked once in the agent container within this spec, and recorded in the pull request. It goes
+  into CI with releases (part 3), or when the end-to-end tests planned later choose which build they
+  run against; the default build's site is usable as their input.
+
 ## Who Does What *(mandatory)*
 
 | Step | Who | By hand or automatic |
@@ -172,11 +180,12 @@ run `cargo-leptos`; none remain. The list check passes with the entry removed.
 - **FR-005**: The browser-side helper tool's version MUST equal its library's version in the lockfile;
   a mismatch MUST fail the build or a test with a clear message.
 - **FR-006**: The release-like build (`-c opt`) MUST produce optimized browser files; the default build
-  need not.
+  need not. CI runs the default build only; the release-like build is built and its bundle checked
+  once in the agent container within this spec, with the result recorded in the pull request.
 
 **Checks**
 
-- **FR-007**: `bazel test //...` MUST build the bundle and check that every expected file exists, is
+- **FR-007**: `bazel test //...` MUST build the bundle (default build) and check that every expected file exists, is
   not empty, and matches `hash.txt`.
 - **FR-008**: The lint build MUST cover the browser-only code (clippy for the WebAssembly target), and
   formatting checks MUST cover the browser entry crate.
@@ -224,6 +233,8 @@ run `cargo-leptos`; none remain. The list check passes with the entry removed.
   restarted the server within 60 seconds (measured and recorded in the plan and the pull request).
 - **SC-004**: An ordinary pull request's CI, with `main`'s cache, stays under 10 minutes.
 - **SC-005**: No instruction to run `cargo-leptos` remains outside `specs/` and part 3's files.
+- **SC-006**: The release-like build's bundle passes the same check once in the agent container, and
+  its file sizes are recorded next to the default build's in the pull request.
 
 ## Assumptions
 
@@ -235,7 +246,8 @@ run `cargo-leptos`; none remain. The list check passes with the entry removed.
 - The 60-second target in SC-003 is the agent's default for "fast enough to check an agent's work"; the
   comparison measured 17 s for the server alone.
 - The release-like optimization of the browser files runs only with `-c opt`, keeping default builds
-  and CI faster.
+  and CI faster (confirmed in clarify).
+- The site from the default build is a complete, working site, so later end-to-end tests can use it.
 - Database setup for local runs (Postgres in Docker, migrations) stays as today.
 - Pinned tools are updated the way the repository updates tool versions; where the update bot cannot
   update one, the document next to its pin says how.
