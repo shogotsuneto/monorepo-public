@@ -77,7 +77,7 @@ whatever `AGENT_BRANCH` or the container's current branch is. (Spec Kit creates 
 current HEAD, so move first; otherwise the new branch is stacked on the previous feature's.)
 
 Before the steps below, share the picture of the change in the conversation and wait for the answer
-(`AGENTS.md`, "Confirming with the person"). No branch or file is created before that.
+(`AGENTS.md`, "Talking with the person"). No branch or file is created before that.
 
 1. If `AGENT_BRANCH` has the form `feature/NNN-<slug>` and `specs/NNN-<slug>/` does not exist yet,
    the human prepared that branch for this feature. Write the spec on it instead of creating a new

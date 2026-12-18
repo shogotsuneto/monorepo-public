@@ -33,8 +33,8 @@ two exceptions:
 - Documentation-only changes and minor fixes a human asks to make without a spec: see "Changes
   without a spec" below.
 
-1. First share a picture of the change in the conversation ("Confirming with the person" below). Then
-   `/speckit-specify` writes the spec, and you list the defaults you chose. It creates a
+1. First share a picture of the change in the conversation ("Talking with the person" below). Then
+   `/speckit-specify` writes the spec; the defaults you chose are its Assumptions. It creates a
    `feature/NNN-<slug>` branch and `specs/NNN-<slug>/`. Push right away with
    `git push -u origin HEAD` to claim the number against parallel work.
    Put the project name in the slug when the change concerns one project (for example `004-heptapedal-import`).
@@ -42,46 +42,60 @@ two exceptions:
    ambiguities in by guessing; leave undecided points in the spec as open.
 3. `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze`. Fix the inconsistencies analyze finds
    before moving on.
-4. Open a draft pull request and ask a human to review the spec and plan, listing the decisions you made
-   without asking. Do not implement before approval.
+4. Open a draft pull request and ask a human for the go-ahead ("Talking with the person" below). Do
+   not implement before it.
 5. `/speckit-implement`. Afterwards run the checks under "Build and test", and confirm `tasks.md`
    matches what was implemented.
-6. Mark the pull request ready for review, with the list of decisions brought up to date. Its description
-   follows `.github/pull_request_template.md`, including what changed from the plan.
+6. Mark the pull request ready for review. Its description follows `.github/pull_request_template.md`:
+   the decisions you made without asking, what changed from the plan, and an issue for each piece of
+   work that can only be done after the merge.
 
 - When `AGENTS.md` and the constitution disagree, ask a human.
+- Work that can only be done after the merge (a measurement on `main`, a check on the next pull
+  request) is not a task with a checkbox: merged specs are not edited, so the box would never be
+  checked. `tasks.md` names it in a plain line. Before marking the pull request ready, open an issue
+  for it in this repository and link it under "Not verified". Whoever does the work writes the result
+  in the issue and closes it. If you cannot open the issue, give the person its title and text.
 
-### Confirming with the person
+### Talking with the person
 
-The documents are formal, and what was never said in plain words goes unnoticed. At these moments,
-speak in the conversation, in the person's language, short and without jargon:
+The documents are formal, and what was never said in plain words goes unnoticed. Speak in the
+conversation, in the person's language, short and without jargon. Three things wait for an answer;
+nothing else does.
 
-- **Before the spec (wait for the answer)**: the first time a change goes to `/speckit-specify`, before
+- **The picture, before the spec**: the first time a change goes to `/speckit-specify`, before
   creating a branch or any file, share a picture of it: who does each step, by hand or automatically;
-  a worked example of what goes in and comes out; what the person sees. The person confirms it,
+  a worked example of what goes in and comes out; what the person sees. The person says to go on,
   discusses it, or says to go straight to the spec (which skips only the picture). A picture already
-  shared while discussing the change counts. Do not save it as a file; record what was confirmed in
-  the spec, in English, without private details.
-- **After `/speckit-specify` (wait for the answer)**: list every default you chose instead of asking
-  (the spec's Assumptions). What changes what a person does or sees comes first. Correct the spec
-  before going on.
-- **In `/speckit-clarify`**: settle these four viewpoints whenever they apply, on top of the skill's
-  limit of five questions (this rule wins over the limit). Do not ask again what a person has
-  confirmed; say in one line which do not apply.
+  shared while discussing the change counts. Do not save it as a file; record it in the spec, in
+  English, without private details.
+- **Questions**: what you cannot decide, you ask, in `/speckit-clarify` or whenever it comes up.
+  Clarify settles these four viewpoints whenever they apply, on top of the skill's limit of five
+  questions (this rule wins over the limit). Do not ask again what the person already said; say in
+  one line which do not apply.
   - who operates each step (a person, an agent in the container, an agent on the host);
   - how much of it is manual;
   - which inputs are generated and which are typed;
   - where secrets or private strings pass.
-- **After `/speckit-plan`**: in the message that asks for the draft pull request review, list the
-  decisions you made without asking, including questions clarify left out and the default used.
-  Approval of the review confirms them.
-- **When marking the pull request ready (do not wait)**: give that list again, with the decisions made
-  during implementation. Those that differ from the plan also go in the pull request, under "Changed
-  from the plan": what the plan said, what was done instead, and why. For a change made after that,
-  update the section and add a comment as well.
+- **The go-ahead, before implementing**: with the draft pull request open, say in a few lines what is
+  about to be built and ask whether you may start. Do not ask the person to read or approve the spec
+  and the plan, and do not list decisions for them to confirm.
 
-Silence is not a yes. If there is nothing to list, say so in one line. Never ask for a secret in the
-conversation. (Why these moments: `specs/010-shared-picture/`.)
+**What an answer means.** "Go on" and the go-ahead are permission to continue, nothing more. They are
+not approval of the picture, the spec, the plan or any decision, and they do not mean the person read
+anything. Every decision stays open: the person may overturn any of them at any time, also after it
+is implemented, and redoing the work is an accepted cost. Never answer an objection with what was
+approved, agreed or written down. The spec, the plan and the pull request are a record for finding
+out why something is as it is; they are not an agreement that protects whoever implemented.
+
+**Records, without waiting.** Defaults you chose go into the spec's Assumptions; decisions made while
+planning, with the alternatives, into `research.md`; the pull request description lists the decisions
+you made without asking, and under "Changed from the plan" what the plan said, what was done instead,
+and why. For a change made after the pull request is ready, update the section and add a comment as
+well. In the conversation, a line or two on what changes what the person does or sees is enough.
+
+Silence is not a go-ahead. Never ask for a secret in the conversation. (Why: `specs/010-shared-picture/`,
+`specs/013-go-ahead-and-followups/`.)
 
 ### Changes without a spec (when a human asks)
 
