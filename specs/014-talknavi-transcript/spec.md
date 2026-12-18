@@ -199,8 +199,9 @@ reach a working session; then restart it and check that nothing is asked again.
 - **FR-007**: Speech longer than 30 seconds without a pause MUST appear in parts instead of waiting
   for its end.
 - **FR-008**: The app MUST NOT add lines while a source is silent.
-- **FR-009**: Speech from the two sources at the same time MUST produce separate lines, ordered by
-  the time the speech began.
+- **FR-009**: Speech from the two sources at the same time MUST produce separate lines. Lines are
+  kept in the order they are completed, and each carries the time its speech began; a line is never
+  held back to wait for another source (see plan, research R9).
 
 **Window**
 
@@ -303,6 +304,9 @@ Defaults chosen without asking, then accepted by the person on 2026-12-18 (see C
   date and time; plain text as in the worked example. Not configurable in this slice.
 - **Model**: one model, chosen in the plan for a balance of speed and accuracy on the supported
   Macs; the size is told before the download. Choosing among models is left to a later spec.
+- **A third prompt** (added in planning): macOS may ask once for access to the Documents folder
+  when the first transcript is written. It is separate from the two audio permissions; if refused,
+  the app reports that the file cannot be written (FR-021) and keeps showing lines.
 - **Window**: one window holding the transcript and the Start/Stop control. It is an ordinary
   window to screen sharing: hiding it from a shared screen is out of scope.
 - **Line length and timing**: a line ends at a pause; the exact pause length and the 30-second limit
