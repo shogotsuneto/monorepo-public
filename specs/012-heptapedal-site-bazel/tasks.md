@@ -22,7 +22,7 @@ failing on deliberate breaks (quickstart step 3).
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `/speckit-analyze` on `specs/012-heptapedal-site-bazel/`, fix its findings, push, and
+- [X] T001 Run `/speckit-analyze` on `specs/012-heptapedal-site-bazel/`, fix its findings, push, and
   open the draft pull request
 - [ ] T002 [maintainer] Approve `spec.md` and `plan.md` in the pull request, and answer whether the
   agent may read the GitHub release pages of Tailwind and Binaryen and let Bazel download from them
