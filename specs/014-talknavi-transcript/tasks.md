@@ -77,11 +77,11 @@ of work").
 
 ### Recognition, and Mac check 1
 
-- [ ] T012 Implement Whisper behind `Recognizer` in `projects/talknavi/crates/recognize/src/whisper.rs`
+- [X] T012 Implement Whisper behind `Recognizer` in `projects/talknavi/crates/recognize/src/whisper.rs`
   with candle (`metal` and `accelerate` on macOS), greedy decoding, language detection and the
   "no speech" threshold, crediting candle's example (research R3, R9); mel filters computed in
   `projects/talknavi/crates/recognize/src/mel.rs`, with a test of their shape and sum
-- [ ] T013 Test first, in `projects/talknavi/crates/recognize/src/model.rs`: a file with a wrong
+- [X] T013 Test first, in `projects/talknavi/crates/recognize/src/model.rs`: a file with a wrong
   checksum is refused and not left under its final name; a partial file is resumed; `Model` state is
   `Missing`, `Partial` or `Ready` (data-model.md: `Model.files`, `Model` state on disk; FR-019),
   against a local test server or a file-backed fetcher. Then implement the download (research R6)
@@ -89,10 +89,10 @@ of work").
   the group in the root `README.md` (research R7; agreed by the maintainer on 2026-12-18)
 - [X] T044 [maintainer] Review T043 in the pull request, check the file host with the block the
   agent gives, and recreate the agent container
-- [ ] T014 After T044: write the pins (revision, size, SHA-256) for
+- [X] T014 After T044: write the pins (revision, size, SHA-256) for
   `tiny`, `base`, `small` and `large-v3-turbo` into `projects/talknavi/crates/recognize/src/model.rs`
   (data-model.md: `Model.name`, `Model.files`)
-- [ ] T015 After T014: add `http_file`s for the `tiny` model and
+- [X] T015 After T014: add `http_file`s for the `tiny` model and
   `samples/jfk.wav` to `MODULE.bazel`, and the recognition test in
   `projects/talknavi/crates/recognize/tests/jfk.rs` (the known sentence comes out; research R8; FR-023);
   add `-Copt-level=3` annotations for the candle crates if the test is too slow (research R3)

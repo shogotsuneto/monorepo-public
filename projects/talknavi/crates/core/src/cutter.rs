@@ -128,8 +128,11 @@ impl Cutter {
         let loud = level > (self.noise_floor * self.config.floor_ratio).max(self.config.min_level);
 
         let Some(open) = &mut self.open else {
-            // The floor follows the level while nobody speaks…
-            self.noise_floor = 0.95 * self.noise_floor + 0.05 * level;
+            // The floor follows the level while nobody speaks. The frames that are about to start
+            // an utterance are not the room: they must not raise it…
+            if !loud {
+                self.noise_floor = 0.95 * self.noise_floor + 0.05 * level;
+            }
             self.loud_run = if loud { self.loud_run + 1 } else { 0 };
             self.recent.push_back(frame.to_vec());
             while self.recent.len() > self.config.margin_frames.max(self.config.start_frames) {
@@ -321,6 +324,20 @@ pub(crate) mod tests {
             "{}",
             seconds(cuts[0].samples.len())
         );
+    }
+
+    #[test]
+    fn soft_speech_after_a_loud_start_stays_in_the_utterance() {
+        // Over a room at 0.01, a loud word and then two seconds five times softer, without a pause.
+        let mut audio = burst(5.0, 0.01);
+        let speech = [burst(0.4, 0.4), burst(2.0, 0.08)].concat();
+        for (n, s) in speech.iter().enumerate() {
+            audio[SAMPLE_RATE as usize + n] += s;
+        }
+        let cuts = cut(&audio);
+        assert_eq!(cuts.len(), 1);
+        let length = seconds(cuts[0].samples.len());
+        assert!((2.4..=3.0).contains(&length), "lasts {length}");
     }
 
     #[test]

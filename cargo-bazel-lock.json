@@ -1,5 +1,5 @@
 {
-  "checksum": "973f42f009627e281c03bdb0ffe18d58ae6debc52636ea0d0cdbdb82e64fc7b5",
+  "checksum": "c2fe68cafa898e4b07c2f076e4a936857181d7a0d1ee95f27498f115fbee3552",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -3141,7 +3141,10 @@
             ]
           }
         },
-        "edition": "2021"
+        "edition": "2021",
+        "rustc_flags": [
+          "-Copt-level=3"
+        ]
       },
       "library_target_name": "candle_core",
       "license": "MIT OR Apache-2.0",
@@ -3299,7 +3302,10 @@
             ]
           }
         },
-        "edition": "2021"
+        "edition": "2021",
+        "rustc_flags": [
+          "-Copt-level=3"
+        ]
       },
       "library_target_name": "candle_nn",
       "license": "MIT OR Apache-2.0",
@@ -3395,7 +3401,10 @@
             ]
           }
         },
-        "edition": "2021"
+        "edition": "2021",
+        "rustc_flags": [
+          "-Copt-level=3"
+        ]
       },
       "library_target_name": "candle_transformers",
       "license": "MIT OR Apache-2.0",
@@ -10558,6 +10567,9 @@
             "id": "seq-macro 0.3.6",
             "target": "seq_macro"
           }
+        ],
+        "rustc_flags": [
+          "-Copt-level=3"
         ]
       },
       "library_target_name": "gemm",
@@ -10622,6 +10634,9 @@
             "id": "seq-macro 0.3.6",
             "target": "seq_macro"
           }
+        ],
+        "rustc_flags": [
+          "-Copt-level=3"
         ]
       },
       "library_target_name": "gemm_c32",
@@ -10686,6 +10701,9 @@
             "id": "seq-macro 0.3.6",
             "target": "seq_macro"
           }
+        ],
+        "rustc_flags": [
+          "-Copt-level=3"
         ]
       },
       "library_target_name": "gemm_c64",
@@ -10784,6 +10802,9 @@
             "id": "seq-macro 0.3.6",
             "target": "seq_macro"
           }
+        ],
+        "rustc_flags": [
+          "-Copt-level=3"
         ]
       },
       "library_target_name": "gemm_common",
@@ -10927,6 +10948,9 @@
             "id": "seq-macro 0.3.6",
             "target": "seq_macro"
           }
+        ],
+        "rustc_flags": [
+          "-Copt-level=3"
         ]
       },
       "library_target_name": "gemm_f32",
@@ -10991,6 +11015,9 @@
             "id": "seq-macro 0.3.6",
             "target": "seq_macro"
           }
+        ],
+        "rustc_flags": [
+          "-Copt-level=3"
         ]
       },
       "library_target_name": "gemm_f64",

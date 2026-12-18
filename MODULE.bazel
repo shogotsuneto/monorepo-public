@@ -63,13 +63,29 @@ crate.annotation(
     crate = "server_fn_macro",
     rustc_env = {"SERVER_FN_OVERRIDE_KEY": "set"},
 )
-# Does not compile unoptimised on arm64 Linux ("instruction requires: fullfp16"), with Cargo as
-# well; optimised it does (specs/014-talknavi-transcript/research.md, R3).
-crate.annotation(
-    crate = "gemm-f16",
-    repositories = ["crates"],
-    rustc_flags = ["-Copt-level=3"],
-)
+# Speech recognition is arithmetic in these crates: always optimised, so that the recognition test
+# and a debug build of talknavi run at a usable speed (the test: 9 s against 99 s). gemm-f16
+# also does not compile unoptimised on arm64 Linux ("instruction requires: fullfp16"), with Cargo
+# as well (specs/014-talknavi-transcript/research.md, R3).
+[
+    crate.annotation(
+        crate = name,
+        repositories = ["crates"],
+        rustc_flags = ["-Copt-level=3"],
+    )
+    for name in [
+        "candle-core",
+        "candle-nn",
+        "candle-transformers",
+        "gemm",
+        "gemm-c32",
+        "gemm-c64",
+        "gemm-common",
+        "gemm-f16",
+        "gemm-f32",
+        "gemm-f64",
+    ]
+]
 use_repo(crate, "crates")
 
 # --- The browser half's external crates (heptapedal's site, talknavi's window): a universe of their
@@ -173,4 +189,38 @@ http_archive(
     sha256 = "1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd",
     strip_prefix = "binaryen-version_134.a",
     url = "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz",
+)
+
+# --- talknavi's recognition test: the smallest Whisper model and a short public recording, not
+# committed (specs/014-talknavi-transcript/research.md, R8). The checksums are also the app's
+# (projects/talknavi/crates/recognize/src/model.rs).
+_WHISPER_TINY = "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/"
+
+http_file(
+    name = "whisper_tiny_config",
+    downloaded_file_path = "config.json",
+    sha256 = "ffdccec4f3211f4c63310f2b7098f309fe70f3952cedc5e4d11e43f5b2379b98",
+    url = _WHISPER_TINY + "config.json",
+)
+
+http_file(
+    name = "whisper_tiny_tokenizer",
+    downloaded_file_path = "tokenizer.json",
+    sha256 = "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
+    url = _WHISPER_TINY + "tokenizer.json",
+)
+
+http_file(
+    name = "whisper_tiny_weights",
+    downloaded_file_path = "model.safetensors",
+    sha256 = "7ebd0e69e78190ffe1438491fa05cc1f5c1aa3a4c4db3bc1723adbb551ea2395",
+    url = _WHISPER_TINY + "model.safetensors",
+)
+
+# A 1961 speech by a US president (public domain), 11 seconds, from the whisper.cpp repository.
+http_file(
+    name = "jfk_wav",
+    downloaded_file_path = "jfk.wav",
+    sha256 = "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+    url = "https://raw.githubusercontent.com/ggerganov/whisper.cpp/master/samples/jfk.wav",
 )
