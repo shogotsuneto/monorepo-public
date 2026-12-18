@@ -1,0 +1,16 @@
+# The sqlx command, built from crates.io at the version of the sqlx library (root Cargo.toml), for
+# heptapedal's application image (specs/015-heptapedal-image-bazel/research.md).
+[package]
+name = "sqlx-tool"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "sqlx"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+sqlx-cli = { workspace = true }
+tokio = { workspace = true }
