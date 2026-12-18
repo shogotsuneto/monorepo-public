@@ -1,0 +1,14 @@
+# The wasm-bindgen command, built from crates.io at the version of the wasm-bindgen library (root
+# Cargo.toml), for //projects/heptapedal:site (specs/012-heptapedal-site-bazel/research.md, R2).
+[package]
+name = "wasm-bindgen-tool"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "wasm-bindgen"
+path = "src/main.rs"
+
+[dependencies]
+wasm-bindgen-cli = { workspace = true }
