@@ -96,48 +96,6 @@ base64 = "0.23"
 p256 = { version = "0.14", features = ["pkcs8", "pem"] }
 url = "2"
 
-# Temporary (specs/009-heptapedal-bazel-build): heptapedal's settings for `cargo leptos`, which reads
-# them only from the workspace root. They go when Bazel builds the browser bundle, part 2 of the
-# project's integration. Paths are relative to this file.
-#
-# cargo-leptos coordinates the two halves of the build: it compiles
-# `bin-package` with its `ssr` features for the server binary and
-# `lib-package` to wasm with `hydrate` for the browser bundle. The web crate
-# is split into `app` (the UI, dual-target) and `frontend` (the thin wasm
-# cdylib entry) — `lib-package` points at the latter.
-[[workspace.metadata.leptos]]
-name = "hepta"
-bin-package = "hepta-server"
-lib-package = "hepta-frontend"
-site-root = "target/site"
-site-pkg-dir = "pkg"
-# Styling is Tailwind (v4, CSS-first — no JS config; dark mode, content sources,
-# and theme live in its `style/input.css`). cargo-leptos auto-downloads the Tailwind
-# CLI (like dart-sass), runs it over this input, and bundles the result as the
-# site css (still content-hashed; `HashedStylesheet` emits the matching URL).
-tailwind-input-file = "projects/heptapedal/style/input.css"
-assets-dir = "projects/heptapedal/public"
-site-addr = "127.0.0.1:3000"
-reload-port = 3001
-browserquery = "defaults"
-# Content-hash the bundled assets (hepta.<hash>.{js,wasm,css}) and record the
-# hash in target/site/hash.txt. cargo-leptos names the files; HydrationScripts
-# reads the hash at runtime to emit matching URLs, so HTML and files stay in
-# sync. Lets a CDN / browser cache /pkg/* as immutable — a new build is a new
-# URL. Works same-origin in this one-binary setup (the binary serves the hashed
-# names straight from site-root).
-hash-files = true
-# The server enables its surfaces via an `ssr` feature; the wasm `hepta-frontend`
-# hard-enables `hydrate` through its dependencies, so it exposes no feature for
-# cargo-leptos to toggle (lib-features stays empty).
-bin-features = ["ssr"]
-bin-default-features = false
-# The binary is named `hepta` (not the package name `hepta-server`); tell
-# cargo-leptos where to find the produced executable.
-bin-exe-name = "hepta"
-lib-features = []
-lib-default-features = false
-
 [profile.release]
 codegen-units = 1
 lto = true

@@ -2,8 +2,7 @@
 # `bazel run //projects/heptapedal:serve`: starts the server with the site Bazel built
 # (specs/012-heptapedal-site-bazel/contracts/site.md). Bazel runs it in its runfiles, where the
 # server and the site sit at the paths below. A variable already set in the shell wins; everything
-# else (DATABASE_URL, RUST_LOG, …) comes from the shell, as with cargo-leptos. Arguments go to the
-# server.
+# else (DATABASE_URL, RUST_LOG, …) comes from the shell. Arguments go to the server.
 set -euo pipefail
 here=$PWD
 

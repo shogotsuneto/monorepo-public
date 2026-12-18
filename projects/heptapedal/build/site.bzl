@@ -1,4 +1,4 @@
-"""The site of a Leptos app, as cargo-leptos used to build it (specs/012-heptapedal-site-bazel).
+"""The site of a Leptos app: wasm, script, stylesheet and hash.txt (specs/012-heptapedal-site-bazel).
 
 leptos_site compiles the browser half for wasm, runs wasm-bindgen and Tailwind, names the files after
 their contents, and writes hash.txt for the server (contracts/site.md). The lint aspects run on the

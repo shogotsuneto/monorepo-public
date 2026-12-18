@@ -36,6 +36,7 @@ orca.yaml                 Orca's archive hook (cleans up a removed worktree's co
 MODULE.bazel              Bazel modules and toolchains (one version each)
 Cargo.toml                the Cargo workspace: every Rust crate, and every external crate's version
 Cargo.lock, cargo-bazel-lock.json   its lockfiles, for Cargo and for Bazel
+Cargo.wasm.lock, cargo-bazel-lock-wasm.json   the same for crates built for the browser (copied, not edited)
 .bazelignore              directories Bazel skips: projects imported whose integration has not started
 .mise.toml                developer tool versions
 .mise.agent.toml          agent tool versions (Node, gh, Claude Code, Codex), read by the agent image only
@@ -73,15 +74,21 @@ Every external crate's version is in the root `Cargo.toml`, and nowhere else. Af
 version there, or a crate's dependencies in its own `Cargo.toml`:
 
 ```sh
-CARGO_BAZEL_REPIN=1 bazel build --nobuild //...   # refreshes Cargo.lock and cargo-bazel-lock.json
+tools/repo/repin.sh   # refreshes Cargo.lock, Cargo.wasm.lock and both cargo-bazel-lock files
 ```
 
-Commit the lockfiles with the change; CI fails on a stale one. `CARGO_BAZEL_REPIN=<crate>` also moves
-that crate to its newest allowed version.
+Commit the lockfiles with the change; CI fails on a stale one.
+
+Crates built for the browser (heptapedal's `frontend`, and its `app` without `ssr`) take their
+external crates from a crate universe of their own, because macros run on the build machine and
+would otherwise carry the server's features. Its dependencies are named again in `MODULE.bazel`
+(`crate_wasm.spec`, names and features only); its versions are those of `Cargo.lock`, which the script
+copies to `Cargo.wasm.lock`. Tests check both. Why:
+[research.md](specs/012-heptapedal-site-bazel/research.md) (R1).
 
 **Renovate's crate pull requests need this too.** Renovate updates `Cargo.toml` and `Cargo.lock` but
-cannot run Bazel, so CI fails until a person or an agent runs the command on the pull request's
-branch and pushes `cargo-bazel-lock.json`. Why:
+cannot run Bazel, so CI fails until a person or an agent runs the script on the pull request's
+branch and pushes the lockfiles. Why:
 [research.md](specs/009-heptapedal-bazel-build/research.md) (R1).
 
 ## Coding agents in containers
@@ -420,7 +427,7 @@ readable here. Details are in [`AGENTS.md`](AGENTS.md) ("Decisions and how to fi
 | — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
 | 1 | Agent environment: isolated Dev Container per worktree, Orca integration ([specs/003-agent-environment](specs/003-agent-environment/)) | done |
 | 2 | Import procedure: files only into `projects/<name>/`, pre-import scan, `ORIGIN` record, tag prefixes ([specs/005-import-procedure](specs/005-import-procedure/)) | done |
-| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; native crates build with Bazel ([specs/009-heptapedal-bazel-build](specs/009-heptapedal-bazel-build/)); next: browser bundle, then images and release |
+| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; built, tested and run with Bazel ([specs/009-heptapedal-bazel-build](specs/009-heptapedal-bazel-build/), [specs/012-heptapedal-site-bazel](specs/012-heptapedal-site-bazel/)); next: images and release |
 | … | Further projects, each through its own import spec | — |
 
 ## License
