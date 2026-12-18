@@ -106,7 +106,8 @@ discussed with the maintainer before going on (research R6, R7 alternatives).
 **Independent Test**: the host check in quickstart.
 
 - [ ] T019 [US2] Write `projects/heptapedal/build/serve.sh` and add `serve` (`sh_binary`) to
-  `projects/heptapedal/BUILD.bazel` (contracts/site.md, research R8)
+  `projects/heptapedal/BUILD.bazel` (contracts/site.md, research R8); check that `-c dbg` and `-c opt`
+  build it too (FR-011)
 - [ ] T020 [US2] Measure the rebuild after a one-line change in a page (quickstart step 7, SC-003) and
   record it
 - [ ] T021 [maintainer] [US2] Paste the host block of quickstart.md on macOS and report the output and
@@ -134,7 +135,8 @@ discussed with the maintainer before going on (research R6, R7 alternatives).
 - [ ] T026 [P] [US3] Add `wasm-bindgen-cli` to the `leptos` group in `renovate.json5` and correct its
   comment; check with `renovate-config-validator --strict`
 - [ ] T027 [US3] Search outside `specs/`, `docker/`, `deploy/` and `.dockerignore` for `cargo-leptos`
-  and `cargo leptos`; nothing left (SC-005)
+  and `cargo leptos`; nothing left (SC-005). `docker/`, `deploy/` and `.dockerignore` stay unchanged
+  (FR-015)
 
 ---
 

@@ -99,6 +99,8 @@ annotation sets a fixed value for it in `@crates_wasm` (tried).
 
 - **Decision**: Tailwind's standalone command (v4, the major version `style/input.css` is written for; the latest v4 release at implementation), downloaded per
   platform (Linux x64 and arm64, macOS arm64) with `http_file` and a SHA-256 in `MODULE.bazel`.
+  It is a tool Bazel downloads for a build step, so its version goes in `MODULE.bazel` with the
+  modules and toolchains (constitution II), not in `.mise.toml`, which pins what people run.
   `@source "../crates"` in `style/input.css` is relative, so the rule gives the action the crates'
   sources at their usual paths.
 - **Permission needed**: it is published only as a GitHub release of Tailwind's repository. The
