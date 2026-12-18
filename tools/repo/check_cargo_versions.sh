@@ -69,10 +69,12 @@ problems=$(
       [[ "$file" == */* ]] || continue # the root
       project=$(cut -d/ -f1,2 <<< "$file")
       if grep -qxF -- "$project" <<< "$marked"; then continue; fi
-      case "$file" in
-        */Cargo.lock) echo "$file: the root Cargo.lock is the only Cargo lockfile" ;;
-        *) check_manifest "$file" ;;
-      esac
+      # Not `case`: bash 3.2 reads a pattern's ')' inside $(...) as the end of the substitution.
+      if [[ "$file" == */Cargo.lock ]]; then
+        echo "$file: the root Cargo.lock is the only Cargo lockfile"
+      else
+        check_manifest "$file"
+      fi
     done
 )
 if [[ -n "$problems" ]]; then

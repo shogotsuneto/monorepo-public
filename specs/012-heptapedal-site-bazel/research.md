@@ -201,3 +201,12 @@ The workflow file does not change: both commands are already in CI.
 - Rejected: `strip_level` on `rust.toolchain` (changes every target and platform, including release
   binaries on Linux); `--host_compilation_mode=fastbuild` (slower proc macros and build scripts for
   every build); `user.bazelrc` (each person would have to find this out again).
+
+## R14. macOS: part 1's Cargo version check under bash 3.2 (found in the host check)
+
+- Found: `bazel test //...` on macOS failed in `//tools/repo:cargo_versions_test` and its unit test:
+  `check_cargo_versions.sh` (part 1) had a `case` inside `$(...)`, and bash 3.2 reads a pattern's `)`
+  as the end of the substitution ("syntax error near unexpected token `;;'"). CI and the container
+  run bash 5, so this showed only on the host.
+- Decision: an `if` in place of the `case`, with a comment. The two failing tests are the tests that
+  were seen failing. No other script in the repository has a `case` inside `$(...)`.
