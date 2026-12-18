@@ -90,3 +90,16 @@ A prototype in the agent container (Linux arm64) built the image and ran the che
 - The local tag does not change (`heptapedal/app:local`), so pods keep the image they started with
   after a new one is loaded. `make images` restarts the application's deployments when they exist,
   so that "build again, see the change" (spec, User Story 2) is one command.
+
+## R10. Times and results (agent container, Linux arm64)
+
+| What | Result |
+|---|---|
+| `bazel test //...`, no cache at all (part 2: 227 s) | 290 s, 35 tests pass |
+| The image's archive after a one-line change in a page (`build-image.sh`) | 38 s |
+| The image | 72 MB; archive 75 MB |
+
+- The 63 s over part 2 are the second, optimized build of the programs and the `sqlx` command (R4).
+- `image_test` failed on each deliberate break and passed after reverting: the agent authorization
+  server's migrations left out of the layer; the user changed; `LEPTOS_HASH_FILES` changed; the base
+  switched to Debian 12 (all three programs then fail to start, as R2 predicted).
