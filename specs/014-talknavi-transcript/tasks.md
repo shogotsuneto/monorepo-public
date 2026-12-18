@@ -28,8 +28,9 @@ their Mac or on the host.
 - [ ] T001 Run `/speckit-analyze` on `specs/014-talknavi-transcript/`, fix its findings, push, and
   open the draft pull request
 - [ ] T002 [maintainer] Approve `spec.md` and `plan.md` in the pull request, and answer: may
-  `huggingface.co` be added to `.devcontainer/init-firewall.sh` (research R7); will a macOS job be
-  added to `.github/workflows/ci.yml` (research R11). Nothing below starts before the approval
+  `huggingface.co` be added to `.devcontainer/init-firewall.sh` (research R7: yes, 2026-12-18); will
+  a macOS job be added to `.github/workflows/ci.yml` (research R11: not yet, 2026-12-18). Nothing
+  below starts before the approval, except T043, which the maintainer asked for
 - [ ] T003 Create `projects/talknavi/` with `README.md`, `LICENSE` (MIT), `ORIGIN`
   (`source: created in this repository`) and the seven crates' `Cargo.toml`, `BUILD.bazel` and empty
   `src/lib.rs` or `src/main.rs` under
@@ -83,11 +84,14 @@ of work").
   checksum is refused and not left under its final name; a partial file is resumed; `Model` state is
   `Missing`, `Partial` or `Ready` (data-model.md: `Model.files`, `Model` state on disk; FR-019),
   against a local test server or a file-backed fetcher. Then implement the download (research R6)
-- [ ] T014 After T002's answer on `huggingface.co`: write the pins (revision, size, SHA-256) for
+- [X] T043 Add `huggingface.co` and its file hosts to `.devcontainer/init-firewall.sh` and name
+  the group in the root `README.md` (research R7; agreed by the maintainer on 2026-12-18)
+- [ ] T044 [maintainer] Review T043 in the pull request, check the file host with the block the
+  agent gives, and recreate the agent container
+- [ ] T014 After T044: write the pins (revision, size, SHA-256) for
   `tiny`, `base`, `small` and `large-v3-turbo` into `projects/talknavi/crates/recognize/src/model.rs`
-  (data-model.md: `Model.name`, `Model.files`). Without the permission, add the paste-in block that
-  prints them to `projects/talknavi/docs/mac-checklist.md` and take them from the maintainer's reply
-- [ ] T015 After T014, with the permission: add `http_file`s for the `tiny` model and
+  (data-model.md: `Model.name`, `Model.files`)
+- [ ] T015 After T014: add `http_file`s for the `tiny` model and
   `samples/jfk.wav` to `MODULE.bazel`, and the recognition test in
   `projects/talknavi/crates/recognize/tests/jfk.rs` (the known sentence comes out; research R8; FR-023);
   add `-Copt-level=3` annotations for the candle crates if the test is too slow (research R3)
@@ -131,7 +135,7 @@ of work").
 - [ ] T024 [maintainer] Mac check 2: run Round 2 and report the levels and what a refused permission shows
 - [ ] T025 Record T024's result; settle how a refused system-audio permission is detected and shown,
   and update `spec.md` FR-020 if the finding of research R12 holds
-- [ ] T026 [maintainer] If agreed in T002, and best before T042: push the macOS job to
+- [ ] T026 [maintainer] If decided later (not yet, T002): push the macOS job to
   `.github/workflows/ci.yml` from the diff the agent supplies in the pull request (research R11)
 
 **Checkpoint**: lines come out of audio on Linux in tests; on the Mac the shell builds and opens,
@@ -220,11 +224,13 @@ restart and nothing is asked.
 - In Phase 2: T006–T008 in parallel; T009, T010 → T011; T012, T013 → T014 → T015; T016 needs T011
   and T012; T042 and T021 need only T004; T018 needs T016, T042, T021 and T017; T020, T022 → T024.
   (T042 was added when the window toolkit changed; its number is out of sequence.)
-- T014 and T015 wait for the `huggingface.co` answer; everything else in Phase 2 proceeds without it
-  using the scripted recogniser.
+- T014 and T015 wait for the recreated container (T044); everything else in Phase 2 proceeds
+  without it using the scripted recogniser. (T043 and T044 were added later; their numbers are out
+  of sequence.)
 - US1 needs Phase 2. US2's T031 needs only T007 and can be done early; T032 and T033 need US1. US3
   needs US1 and T013.
-- The maintainer's four tasks (T018, T024, T026, T040) are the only waits on a person after T002.
+- The maintainer's tasks (T044, T018, T024, T040, and T026 if decided) are the only waits on a
+  person after T002.
 
 ### Parallel opportunities
 

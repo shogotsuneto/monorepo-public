@@ -19,8 +19,8 @@ and Windows in view (R2). The libraries were tried in throwaway work trees: reco
 logic build under Bazel on Linux; capture and the Tauri shell type-check for macOS from Linux with
 Cargo (R2–R4, R11). Nothing was run on a Mac, and the shell cannot be built in the container at all.
 Two risks are therefore checked first on the Mac: recognition speed (R3), with the engine behind a
-trait, and the shell's build under Bazel (R2). Two steps wait for the maintainer: access to
-`huggingface.co` from the container (R7) and a macOS job in CI (R11).
+trait, and the shell's build under Bazel (R2). The maintainer allowed `huggingface.co` from the container (R7) and decided against a macOS job in
+CI for now (R11), so the shell is first built by Bazel on their Mac.
 
 ## Technical Context
 
@@ -98,7 +98,7 @@ MODULE.bazel                 # manifests; the gemm-f16 annotation; browser-side 
 Cargo.lock, cargo-bazel-lock.json, Cargo.wasm.lock, cargo-bazel-lock-wasm.json, MODULE.bazel.lock
 README.md                    # the project in the list of projects
 tools/repo/                  # wasm_specs_test also reads ui's manifest (R2)
-.github/workflows/ci.yml     # macOS job: diff supplied by the agent, pushed by the maintainer (R11)
+.devcontainer/init-firewall.sh   # huggingface.co and its file hosts (R7)
 projects/talknavi/
 ├── README.md, LICENSE, ORIGIN, BUILD.bazel   # BUILD: the front end, the bundle and `run` (macOS only)
 ├── build/                   # frontend.bzl, make_frontend.sh, app_bundle.bzl, bundle.sh, Info.plist,
@@ -126,10 +126,10 @@ Risk first: what only a Mac can show is reached early, before the window is buil
 1. Project skeleton (README, LICENSE, ORIGIN, crates, versions, repin); `core` test first: types,
    stream, cutter, resampling, file writer; the pipeline test with a scripted recognizer.
 2. `recognize`: Whisper behind the `Recognizer` trait; the `transcribe` command. With R7's
-   permission: model pins, the recognition test.
+   allowance in place: model pins, the recognition test.
 3. A shell that opens an always-on-top window showing one line sent from Rust, with the front-end
    rule and the bundle rule: the smallest thing that proves R2's Bazel design.
-4. **Mac check 1** (person, or CI's macOS job for the build): the project builds under Bazel on
+4. **Mac check 1** (person): the project builds under Bazel on
    macOS and the window opens; `transcribe` speed per model. Decides the model, or the fallback
    engine (R3, R5), and confirms or corrects R2.
 5. `capture`; the `probe` command in the shell.
@@ -140,7 +140,7 @@ Risk first: what only a Mac can show is reached early, before the window is buil
 8. **Mac check 3** (person): the acceptance scenarios from the checklist; SC-001 to SC-007.
 9. Documents, the README list, CI time and cache size on the pull request.
 
-The macOS CI job can be pushed by the maintainer at any point after step 1; before step 3 is best.
+A macOS CI job is not added for now (the maintainer's decision, 2026-12-18); R11 keeps the case for it.
 
 ## Complexity Tracking
 

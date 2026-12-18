@@ -167,17 +167,23 @@ and checked first (plan, "Order of work").
 - **Alternatives**: `hf-hub` (more dependencies, no pinned checksum); shipping the model in the
   repository (1.6 GB); a manual download by the person (the spec asks the app to do it).
 
-## R7. `huggingface.co` from the container — needs the maintainer's permission
+## R7. `huggingface.co` from the container
 
-- **Finding**: the container's firewall refuses `huggingface.co` (tried). Two things need it: reading
+- **Finding**: the container's firewall refused `huggingface.co` (tried). Two things need it: reading
   the model pins (R6), and the recognition test's small model (R8).
-- **Asked of the maintainer**: add `huggingface.co` and the host its downloads redirect to (seen only
-  once the first is allowed) to `.devcontainer/init-firewall.sh`. That change is the maintainer's;
-  the agent does not work around the firewall.
-- **Until then**: everything else proceeds with a scripted `Recognizer`. If the permission is not
-  given, the pins are read by the person on the Mac from one paste-in block in the hand checklist,
-  and the recognition test with a real model becomes a hand check; FR-023 is then not met for
-  recognition, and the pull request says so.
+- **Decision (the maintainer agreed on 2026-12-18)**: `.devcontainer/init-firewall.sh` allows
+  `huggingface.co` and the hosts its large files are served from. The agent wrote the change; the
+  maintainer reviews it in the pull request and recreates the container, since the firewall is part
+  of the image.
+- **The file hosts are a guess until the container is recreated**: `cas-bridge.xethub.hf.co` and
+  `cdn-lfs.hf.co` could not be checked from inside. The checklist the maintainer follows prints the
+  real host first; the list is corrected if it differs.
+- **A limit**: the firewall allows addresses resolved at start, and these hosts sit behind a content
+  network whose addresses change. A download that is refused later is fixed by restarting the
+  container (the script's own note). Bazel keeps downloaded files in its repository cache, so the
+  model is fetched once.
+- **What the allowance adds**: the site also accepts uploads from accounts with a token. The
+  container holds no such token.
 
 ## R8. Tests without a Mac
 
@@ -242,6 +248,8 @@ and checked first (plan, "Order of work").
 - **A macOS job in CI** is therefore the only way for Bazel to build the shell without the person's
   Mac: `bazel test` and the lint build for `//projects/talknavi/...` on GitHub's arm64 macOS runner.
   It changes `.github/workflows/ci.yml`, which the maintainer pushes; the agent supplies the diff.
+  **Not added for now** (the maintainer's decision, 2026-12-18); GitHub's standard macOS runners
+  are free for public repositories, so it can be added later without cost.
   With Tauri it matters more than before: without it, every Bazel problem in the shell costs the
   person a round trip.
 

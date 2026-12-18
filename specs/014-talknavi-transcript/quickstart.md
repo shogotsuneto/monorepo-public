@@ -9,7 +9,7 @@ The checks on a Mac are also written, step by step with what to expect, in
 2. The pipeline without a model:
    `bazel test //projects/talknavi/crates/core/...` — the cutter, the stream with two subscribers,
    the file format ([contracts/transcript-file.md](contracts/transcript-file.md)).
-3. Recognition with a real model (after research R7's permission):
+3. Recognition with a real model (after the container is recreated with research R7's change):
    `bazel test //projects/talknavi/crates/recognize/...` — the known sentence comes out of the
    public recording.
 4. `bazel run //projects/talknavi/crates/app:transcribe -- FILE.wav` prints lines and the speed
