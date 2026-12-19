@@ -3,5 +3,8 @@ name: heptapedal-app
 description: >-
   The Heptapedal app (the `hepta` server: Leptos SSR + /api + /mcp), fronted by an Ingress. Uses the locally built app image (//projects/heptapedal:image) and a migrate Job to apply the schema. Local-oriented, like the other charts.
 type: application
+# The registry links the published chart to this repository (specs/016-heptapedal-publish/research.md, R2).
+sources:
+  - https://github.com/shogotsuneto/monorepo-public
 version: 0.3.7
 appVersion: "0.3.7"

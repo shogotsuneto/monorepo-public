@@ -14,7 +14,7 @@ hash() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }
 
-good_config='{"architecture":"arm64","os":"linux","config":{"Env":["PATH=/usr/local/bin:/usr/bin","LEPTOS_ENV=PROD","LEPTOS_HASH_FILES=true","LEPTOS_OUTPUT_NAME=hepta","LEPTOS_SITE_ADDR=0.0.0.0:3000","LEPTOS_SITE_PKG_DIR=pkg","LEPTOS_SITE_ROOT=site"],"User":"10001:10001","WorkingDir":"/app","Cmd":["/app/hepta"],"ExposedPorts":{"3000/tcp":{}}},"rootfs":{"type":"layers"}}'
+good_config='{"architecture":"arm64","os":"linux","config":{"Env":["PATH=/usr/local/bin:/usr/bin","LEPTOS_ENV=PROD","LEPTOS_HASH_FILES=true","LEPTOS_OUTPUT_NAME=hepta","LEPTOS_SITE_ADDR=0.0.0.0:3000","LEPTOS_SITE_PKG_DIR=pkg","LEPTOS_SITE_ROOT=site"],"User":"10001:10001","WorkingDir":"/app","Cmd":["/app/hepta"],"ExposedPorts":{"3000/tcp":{}},"Labels":{"org.opencontainers.image.source":"https://github.com/shogotsuneto/monorepo-public"}},"rootfs":{"type":"layers"}}'
 
 # new_root: a tree with everything the contract names
 new_root() {
@@ -105,6 +105,7 @@ for change in \
   's|"WorkingDir":"/app"|"WorkingDir":"/"| @@ working directory: want /app' \
   's|"Cmd":\["/app/hepta"\]|"Cmd":["/bin/sh"]| @@ command: want /app/hepta' \
   's|"3000/tcp"|"8080/tcp"| @@ port: want 3000/tcp' \
+  's|monorepo-public"|another"| @@ label: want org.opencontainers.image.source' \
   's|LEPTOS_HASH_FILES=true|LEPTOS_HASH_FILES=false| @@ setting: want LEPTOS_HASH_FILES=true' \
   's|"LEPTOS_SITE_ROOT=site"|"X=1"| @@ setting: want LEPTOS_SITE_ROOT=site' \
   's|LEPTOS_SITE_ADDR=0.0.0.0:3000|LEPTOS_SITE_ADDR=127.0.0.1:3000| @@ setting: want LEPTOS_SITE_ADDR=0.0.0.0:3000'; do
