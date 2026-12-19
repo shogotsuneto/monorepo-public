@@ -15,7 +15,7 @@ use talknavi_view::{ProbeView, SourceView};
 pub const HEARD: f32 = 1e-4;
 
 /// An open source, as far as the probe needs it. Dropping it stops the device.
-pub trait Opened {
+pub trait Opened: Send {
     /// Why the source stopped delivering, once it has.
     fn failure(&self) -> Option<String>;
 }
@@ -164,8 +164,7 @@ pub fn run(probe: &Probe, report: &mut dyn FnMut(ProbeView)) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn a_source_that_delivers_sound_is_capturing_and_a_silent_one_is_waiting() {
@@ -253,7 +252,7 @@ mod tests {
     }
 
     /// An open source that tells when it is dropped.
-    struct Fake(Rc<RefCell<Vec<Source>>>, Source);
+    struct Fake(Arc<Mutex<Vec<Source>>>, Source);
     impl Opened for Fake {
         fn failure(&self) -> Option<String> {
             None
@@ -261,7 +260,7 @@ mod tests {
     }
     impl Drop for Fake {
         fn drop(&mut self) {
-            self.0.borrow_mut().push(self.1);
+            self.0.lock().unwrap().push(self.1);
         }
     }
 
@@ -276,7 +275,7 @@ mod tests {
 
     #[test]
     fn the_probe_reports_each_tick_and_ends_with_what_each_source_did() {
-        let closed = Rc::new(RefCell::new(Vec::new()));
+        let closed = Arc::new(Mutex::new(Vec::new()));
         let open = |source: Source, sink: Sender<Chunk>| {
             // The microphone delivers at once; the computer plays nothing.
             if source == Source::Microphone {
@@ -318,12 +317,12 @@ mod tests {
             ]
         );
         // Both devices are released when the probe ends.
-        assert_eq!(closed.borrow().len(), 2);
+        assert_eq!(closed.lock().unwrap().len(), 2);
     }
 
     #[test]
     fn a_source_that_does_not_open_is_reported_and_the_other_is_still_probed() {
-        let closed = Rc::new(RefCell::new(Vec::new()));
+        let closed = Arc::new(Mutex::new(Vec::new()));
         let open = |source: Source, sink: Sender<Chunk>| {
             if source == Source::ComputerAudio {
                 return Err(CaptureError::Unsupported);

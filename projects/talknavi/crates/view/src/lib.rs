@@ -2,7 +2,11 @@
 //! types compile for the machine (the shell, tests) and for the browser side (`ui`)
 //! (specs/014-talknavi-transcript/contracts/parts.md).
 
+pub mod state;
+
 use serde::{Deserialize, Serialize};
+
+pub use state::{FirstUseView, Lines, SessionView, status_text};
 
 /// The event that carries a `LineView` to the window.
 pub const LINE_EVENT: &str = "line";
