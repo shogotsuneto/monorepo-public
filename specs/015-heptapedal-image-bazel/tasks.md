@@ -52,7 +52,7 @@
   for published artifacts unchanged (FR-007)
 - [X] T014 [US2] Remove `projects/heptapedal/docker/app/` and `projects/heptapedal/.dockerignore`;
   ignore the archive directory (FR-008)
-- [ ] T015 [maintainer] [US2] Paste the host blocks of quickstart.md on macOS and report; the agent
+- [X] T015 [maintainer] [US2] Paste the host blocks of quickstart.md on macOS and report; the agent
   fixes what it finds (SC-002, SC-003)
 
 ## Phase 5: User Story 3 — documents (P2)
@@ -64,8 +64,8 @@
 
 ## Phase 6: Polish
 
-- [ ] T018 Run quickstart's first part; `bazel build --config=lint //...`; check pointer comments
-- [ ] T019 Confirm this file matches what was done; open the issue named below; write the pull
+- [X] T018 Run quickstart's first part; `bazel build --config=lint //...`; check pointer comments
+- [X] T019 Confirm this file matches what was done; open the issue named below; write the pull
   request description; mark it ready
 
 Work after the merge (an issue, not a task): CI time of an ordinary pull request with `main`'s cache

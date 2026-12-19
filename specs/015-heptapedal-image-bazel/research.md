@@ -103,3 +103,14 @@ A prototype in the agent container (Linux arm64) built the image and ran the che
 - `image_test` failed on each deliberate break and passed after reverting: the agent authorization
   server's migrations left out of the layer; the user changed; `LEPTOS_HASH_FILES` changed; the base
   switched to Debian 12 (all three programs then fail to start, as R2 predicted).
+
+### The maintainer's host check (macOS, Apple silicon, Docker Desktop)
+
+| What | Result |
+|---|---|
+| `make cluster-up` from nothing (new cluster, new builder image, empty Bazel cache) | 7 min 39 s; Bazel's part 265 s |
+| `make images baseline` after a one-line change in a page | 42 s; Bazel's part 35 s (SC-003: at most 5 minutes) |
+
+- All pods ran; the login page loaded with its styles and the browser's console showed no error.
+- The builder container needed no change. Nothing was written into the checkout except the ignored
+  `deploy/.out/`.
