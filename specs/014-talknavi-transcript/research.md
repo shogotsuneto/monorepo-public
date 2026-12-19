@@ -164,6 +164,28 @@ and checked first (plan, "Order of work").
   are cut to their first line (`core::brief`). If Metal stays refused with the oldest macOS set,
   the choice is between the CPU with a smaller model and `whisper-rs`, by the speeds of the next run.
 
+- **Mac check 1, second run (2026-12-19): Metal works, and is fast enough.** With the oldest macOS
+  set to 14.6 (R12) the kernels compile: the refusal came from building for the SDK's version
+  (macOS 27.2.1, SDK 27.3). Apple silicon, optimised build, time to recognise one utterance:
+
+  | model | 1.4–2.9 s of English | 7.2 s of Japanese | 18.9 s of Japanese | whole Japanese recording (30 s) |
+  |---|---|---|---|---|
+  | `tiny` | 0.1 s | 0.3 s | 0.6 s | 31 times as fast as the speech |
+  | `small` | 0.3–0.5 s | 1.2 s | 2.7 s | 6.5 times |
+  | `large-v3-turbo` | 1.0–1.1 s | 1.6 s | 2.4 s | 5.5 times |
+
+  **Decision: candle stays, and `large-v3-turbo` stays the default** (R5): well inside "about ten
+  seconds of speech in under three". It costs about a second whatever the length; `small` is no
+  faster on long utterances. What they heard: `tiny` gets Japanese words wrong ("先週" as "選手");
+  `small` and `large-v3-turbo` got every word of both recordings right, and "Ask not" where `tiny`
+  heard "As not!". `large-v3-turbo` wrote the 19-second Japanese utterance without punctuation,
+  `small` with it. The CPU fallback stays for Macs where Metal refuses.
+- **Found in the same run: the first words can be lost.** The Japanese recording begins with speech
+  at its very first sample, and "おはようございます" is missing with every model: the first line starts at
+  1.4 s. The cutter measures the room from the first frames (R9) and took the speech for the room.
+  A live source starts before anyone speaks more often than not, but a person talking while pressing
+  Start would lose words the same way. Open: to fix in the cutter before Mac check 3.
+
 ## R4. Audio capture: `cpal` 0.18, macOS only
 
 - **Decision**: `cpal` 0.18 for both sources. The microphone is the default input device. The
