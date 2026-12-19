@@ -36,6 +36,10 @@ has '"User":"10001:10001"' || problems+=("user: want 10001:10001")
 has '"WorkingDir":"/app"' || problems+=("working directory: want /app")
 has '"Cmd":["/app/hepta"]' || problems+=("command: want /app/hepta")
 has '"ExposedPorts":{"3000/tcp":{}}' || problems+=("port: want 3000/tcp")
+# The registry links a published image to the repository this label names, which is what lets the
+# publishing workflows write to the package (specs/016-heptapedal-publish/research.md, R2).
+source_label='"org.opencontainers.image.source":"https://github.com/shogotsuneto/monorepo-public"'
+has "$source_label" || problems+=("label: want org.opencontainers.image.source = the repository's address")
 for setting in LEPTOS_OUTPUT_NAME="$name" LEPTOS_SITE_ROOT=site LEPTOS_SITE_PKG_DIR=pkg \
   LEPTOS_SITE_ADDR=0.0.0.0:3000 LEPTOS_ENV=PROD LEPTOS_HASH_FILES=true; do
   has "\"$setting\"" || problems+=("setting: want $setting")

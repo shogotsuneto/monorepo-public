@@ -9,13 +9,23 @@ browser half here, because they do not follow the transition to wasm by themselv
 load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect", "rustfmt_aspect")
 load("@rules_rust//rust:rust_common.bzl", "CrateInfo")
 
+_LTO = "@rules_rust//rust/settings:lto"
+_CODEGEN_UNITS = "@rules_rust//rust/settings:codegen_units"
+
 def _to_wasm_impl(_settings, _attr):
-    return {"//command_line_option:platforms": str(Label("@rules_rust//rust/platform:wasm32"))}
+    return {
+        "//command_line_option:platforms": str(Label("@rules_rust//rust/platform:wasm32")),
+        # The release configuration's link-time optimization is for the server programs: with it
+        # the wasm comes out larger after wasm-opt (specs/016-heptapedal-publish/research.md, R3).
+        # So the browser half always gets rules_rust's defaults.
+        _LTO: "unspecified",
+        _CODEGEN_UNITS: -1,
+    }
 
 _to_wasm = transition(
     implementation = _to_wasm_impl,
     inputs = [],
-    outputs = ["//command_line_option:platforms"],
+    outputs = ["//command_line_option:platforms", _LTO, _CODEGEN_UNITS],
 )
 
 def _site_impl(ctx):
