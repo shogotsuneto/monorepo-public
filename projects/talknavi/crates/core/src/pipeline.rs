@@ -195,7 +195,9 @@ fn recognise(
             }
             Ok(None) => {}
             Err(error) => {
-                let _ = events.send(Event::RecognitionFailed(format!("{error:#}")));
+                let _ = events.send(Event::RecognitionFailed(crate::brief(&format!(
+                    "{error:#}"
+                ))));
             }
         }
         // `utterance`, with its audio, is dropped here.

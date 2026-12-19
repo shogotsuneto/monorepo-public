@@ -7,6 +7,10 @@ build --incompatible_strict_action_env
 # longer be read ("can't find crate"). See specs/012-heptapedal-site-bazel/research.md (R13).
 common --enable_platform_specific_config
 build:macos --@rules_rust//rust/settings:extra_exec_rustc_flags=-Cstrip=none
+# macOS: the oldest macOS what is built runs on. Unset, Bazel takes the version of the installed
+# SDK, and an app built with an SDK newer than the Mac is refused when opened (error -10825).
+# The value is talknavi's (specs/014-talknavi-transcript/research.md, R12).
+build:macos --macos_minimum_os=14.6
 
 test --test_output=errors
 

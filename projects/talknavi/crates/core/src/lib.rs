@@ -2,6 +2,7 @@
 //! of audio into utterances, and the transcript file. No audio device, no model, no window
 //! (specs/014-talknavi-transcript/research.md, R1).
 
+pub mod brief;
 pub mod cutter;
 pub mod line;
 pub mod pipeline;
@@ -10,6 +11,7 @@ pub mod resample;
 pub mod stream;
 pub mod transcript_file;
 
+pub use brief::brief;
 pub use line::{Source, SourceState, Speaker, TranscriptLine};
 pub use recognizer::Recognizer;
 pub use stream::LineStream;

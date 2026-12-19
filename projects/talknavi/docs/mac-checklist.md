@@ -27,15 +27,18 @@ macOS, does the window open and show what the program sends, and which model is 
 
 ```sh
 out=/tmp/talknavi-round1; mkdir -p $out
+echo "== 0. the Mac: its macOS, then the SDK it builds with"
+{ sw_vers -productVersion; xcrun --show-sdk-version; } 2>&1 | tee $out/0-mac.txt
 echo "== 1. tests"
-bazel test //projects/talknavi/... 2>&1 | tail -20 | tee $out/1-test.txt
+bazel test //projects/talknavi/... 2>&1 | tail -12 | cut -c1-300 | tee $out/1-test.txt
 echo "== 2. the window (quit it with Cmd-Q to go on)"
-bazel run -c opt //projects/talknavi:run 2>&1 | tail -40 | tee $out/2-window.txt
+bazel run -c opt //projects/talknavi:run 2>&1 | tail -8 | cut -c1-300 | tee $out/2-window.txt
+otool -l bazel-bin/projects/talknavi/talknavi.app/Contents/MacOS/talknavi | grep -A4 LC_BUILD_VERSION | tee -a $out/2-window.txt
 echo "== 3. recordings"
 curl -sL -o $out/en.wav https://raw.githubusercontent.com/ggerganov/whisper.cpp/master/samples/jfk.wav
 say -v Kyoko -o $out/ja.wav --data-format=LEI16@16000 "おはようございます。それでは定例会議を始めます。まず、先週のリリースについて報告します。認証サービスの更新は予定どおり完了しました。一方で、鍵のローテーションに関する手順書がまだ更新されていません。今週中に対応をお願いします。次に、来月の計画です。検索機能の改善を優先し、性能の測定から着手します。何か質問はありますか。"
 echo "== 4. speed"
-for model in tiny small large-v3-turbo; do for recording in en ja; do echo "-- $model, $recording"; echo y | bazel run -c opt --ui_event_filters=-info --noshow_progress //projects/talknavi/crates/app:transcribe -- --model $model $out/$recording.wav 2>&1; done; done | tee $out/4-speed.txt
+for model in tiny small large-v3-turbo; do for recording in en ja; do echo "-- $model, $recording"; echo y | bazel run -c opt --ui_event_filters=-info --noshow_progress //projects/talknavi/crates/app:transcribe -- --model $model $out/$recording.wav 2>&1 | cut -c1-400 | head -60; done; done | tee $out/4-speed.txt
 echo "== done: the output is in $out"
 ```
 
@@ -46,9 +49,12 @@ What to look at in the window:
 
 What to report:
 
-- the files `1-test.txt`, `2-window.txt` and `4-speed.txt` in `/tmp/talknavi-round1` (or the
+- the files `0-mac.txt`, `1-test.txt`, `2-window.txt` and `4-speed.txt` in `/tmp/talknavi-round1` (or the
   terminal's output), in particular the first error if a step failed;
 - what the window showed, and whether it stayed on top.
+
+Each run of step 4 says where the model ran: `on metal`, or `on cpu (the GPU could not be used: …)`
+when the Mac's shader compiler refuses the recognition library's kernels.
 
 What is expected: the tests pass; the window shows the line; for `large-v3-turbo`, an utterance of
 about ten seconds is recognised in under three (each line of step 4 says how long the speech was and

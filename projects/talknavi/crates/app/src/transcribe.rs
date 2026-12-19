@@ -10,7 +10,7 @@ use anyhow::Context;
 use clap::Parser;
 use talknavi_core::cutter::{Cut, Cutter, CutterConfig};
 use talknavi_core::resample::Resampler;
-use talknavi_core::{Recognizer, SAMPLE_RATE};
+use talknavi_core::{Recognizer, SAMPLE_RATE, brief};
 use talknavi_recognize::model::{self, Fetch, ModelPin, State};
 use talknavi_recognize::{Compute, Whisper};
 
@@ -39,7 +39,7 @@ pub struct Options {
 }
 
 /// A loaded model, and where it runs ("cpu", "metal").
-pub type Loaded = (Box<dyn Recognizer>, &'static str);
+pub type Loaded = (Box<dyn Recognizer>, String);
 
 /// What the command needs from outside: replaced in tests.
 pub struct World<'a> {
@@ -57,7 +57,13 @@ pub struct World<'a> {
 /// The real loader.
 pub fn load_whisper(directory: &Path, compute: Compute) -> anyhow::Result<Loaded> {
     let whisper = Whisper::load(directory, compute)?;
-    let device = whisper.device_name();
+    let device = match whisper.gpu_refused() {
+        Some(reason) => format!(
+            "{} (the GPU could not be used: {reason})",
+            whisper.device_name()
+        ),
+        None => whisper.device_name().to_string(),
+    };
     Ok((Box::new(whisper), device))
 }
 
@@ -197,7 +203,7 @@ where
     match run_with(&options, world) {
         Ok(code) => code,
         Err(error) => {
-            let _ = writeln!(world.errors, "{error:#}");
+            let _ = writeln!(world.errors, "{}", brief(&format!("{error:#}")));
             BAD_FILE
         }
     }
@@ -235,7 +241,11 @@ fn run_with(options: &Options, world: &mut World) -> anyhow::Result<u8> {
     let (mut recognizer, device) = match (world.load)(&directory, compute) {
         Ok(loaded) => loaded,
         Err(error) => {
-            writeln!(world.errors, "The model could not be loaded: {error:#}")?;
+            writeln!(
+                world.errors,
+                "The model could not be loaded: {}",
+                brief(&format!("{error:#}"))
+            )?;
             return Ok(NO_MODEL);
         }
     };
@@ -332,7 +342,7 @@ mod tests {
                 (seconds(samples.len())).round()
             )))
         };
-        Ok((Box::new(recognizer), "script"))
+        Ok((Box::new(recognizer), "script".to_string()))
     }
 
     /// A folder of models where "tiny" looks ready: files of the right sizes (their content is

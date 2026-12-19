@@ -147,6 +147,18 @@ and checked first (plan, "Order of work").
   works on 30 seconds. If short utterances are too slow on the Mac with the large model, giving the
   model a shorter window is a known lever (whisper.cpp's `audio_ctx`), at some cost in accuracy.
 
+- **Mac check 1, first run (2026-12-19): Metal refused.** On the person's Mac every recognition
+  failed: Metal's shader compiler rejected candle's matrix-product kernels (`mlx_gemm.metal`:
+  "constructor for 'BlockMMA<…>' must explicitly initialize the member 'Asimd'", "no matching member
+  function for call to 'thread_elements'"), and one error text was 1.7 MB long. No speed was
+  measured. The recognition test passed there, on the CPU, in 2.8 s (`tiny`). candle sets no shader
+  language version, so Metal chooses one from the build; that build targeted the installed SDK's
+  version as its oldest macOS (R12), which may be why a newer language was chosen: not known until
+  the next run. Done since, whatever the cause: when the model is loaded for the GPU, one small
+  matrix product is tried first, and on an error the model runs on the CPU and says so; error texts
+  are cut to their first line (`core::brief`). If Metal stays refused with the oldest macOS set,
+  the choice is between the CPU with a smaller model and `whisper-rs`, by the speeds of the next run.
+
 ## R4. Audio capture: `cpal` 0.18, macOS only
 
 - **Decision**: `cpal` 0.18 for both sources. The microphone is the default input device. The
@@ -311,6 +323,14 @@ and checked first (plan, "Order of work").
 - **Alternatives**: Tauri's own bundler (it is part of its command-line tool, which drives Cargo, not
   Bazel); `rules_apple` (a large rule set for one plist and one copy); embedding the plist in the
   binary (does not change which app is responsible).
+- **Oldest macOS in the build, found at Mac check 1**: opening the bundle failed with
+  `_LSOpenURLsWithCompletionHandler() failed with error -10825` (the app needs a newer macOS than
+  this one), although `Info.plist` says 14.6. Bazel, with `--macos_minimum_os` unset, builds for the
+  installed SDK's version, and rules_rust passes that on to rustc; an SDK newer than the Mac's macOS
+  then gives a binary the Mac refuses to open as an app (run directly, as the tests and
+  `transcribe` are, it starts). `.bazelrc` now sets `--macos_minimum_os=14.6` for macOS builds, for
+  the whole repository. Expected to be the cause, confirmed or not by the next run (the block prints
+  the macOS version, the SDK version and the binary's own minimum).
 - **Checked on the Mac, in this order** (quickstart):
   1. *Build and speed*: the project builds under Bazel on macOS, including a shell that shows an
      empty window (proves R2's Bazel design); `transcribe` on a recording, with each model, prints

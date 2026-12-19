@@ -26,6 +26,8 @@ pub struct Whisper {
     tokenizer: Tokenizer,
     filters: Vec<f32>,
     device: Device,
+    /// Why the GPU is not used, when it was tried and refused.
+    gpu_refused: Option<String>,
     sot: u32,
     eot: u32,
     transcribe: u32,
@@ -62,7 +64,7 @@ impl Whisper {
         weights: &Path,
         compute: Compute,
     ) -> anyhow::Result<Self> {
-        let device = device(compute);
+        let (device, gpu_refused) = device(compute);
         let text = std::fs::read_to_string(config)
             .with_context(|| format!("reading {}", config.display()))?;
         let mut json: serde_json::Value =
@@ -123,6 +125,7 @@ impl Whisper {
             tokenizer,
             filters,
             device,
+            gpu_refused,
             sot,
             eot,
             transcribe,
@@ -143,6 +146,11 @@ impl Whisper {
         }
     }
 
+    /// Why the model runs on the CPU although the GPU was asked for: the GPU's first error.
+    pub fn gpu_refused(&self) -> Option<&str> {
+        self.gpu_refused.as_deref()
+    }
+
     /// The scores of the next token after `tokens`, given the encoded audio.
     fn next(&mut self, tokens: &[u32], audio: &Tensor, first: bool) -> anyhow::Result<Vec<f32>> {
         let input = Tensor::new(tokens, &self.device)?.unsqueeze(0)?;
@@ -158,15 +166,27 @@ impl Whisper {
     }
 }
 
-fn device(compute: Compute) -> Device {
+/// The device to run on, and why it is not the GPU when the GPU was tried and refused.
+fn device(compute: Compute) -> (Device, Option<String>) {
     #[cfg(target_os = "macos")]
-    if compute == Compute::Auto
-        && let Ok(device) = Device::new_metal(0)
-    {
-        return device;
+    if compute == Compute::Auto {
+        match Device::new_metal(0).and_then(|device| probe(&device).map(|()| device)) {
+            Ok(device) => return (device, None),
+            Err(error) => return (Device::Cpu, Some(talknavi_core::brief(&error.to_string()))),
+        }
     }
     let _ = compute;
-    Device::Cpu
+    (Device::Cpu, None)
+}
+
+/// One small matrix product, read back. Metal compiles its kernels when they are first used, and on
+/// a Mac whose shader compiler refuses them every recognition would fail; this finds out at once
+/// (specs/014-talknavi-transcript/research.md, R3).
+#[cfg(target_os = "macos")]
+fn probe(device: &Device) -> candle_core::Result<()> {
+    let ones = Tensor::ones((2, 2), candle_core::DType::F32, device)?;
+    ones.matmul(&ones)?.to_vec2::<f32>()?;
+    Ok(())
 }
 
 /// ln(sum(exp(x))), computed without overflow.
