@@ -126,3 +126,22 @@
   (`sqlx-postgres` 0.8.6, `options/mod.rs`); `sslmode` in the address wins over it.
 - The address is a secret and stays in the maintainer's shell; the block passes the variable by
   name. The maintainer reports "connected" or the error message, not the address.
+- Changed while implementing (the maintainer's request): the real database is reachable only from
+  inside the production cluster. Taking the locally built image there would need a registry, which
+  is what this change is about to add. So the block starts a temporary pod in the application's
+  namespace that passes TCP on to the database (`socat`), forwards it to the host with
+  `kubectl port-forward`, and removes both at the end. TLS is still end to end between the image's
+  `sqlx` and the database: the pod sees only the encrypted bytes.
+  - The address is used unchanged: the container maps its host name to the host (`--add-host
+    …:host-gateway`) and the forward listens on the database's own port, so the name sent in the
+    TLS handshake is the real one. Rewriting the address to `localhost` was rejected: it changes
+    that name, which some hosted databases route by, and it means editing a secret string.
+  - The host and port are parsed from the variable in the block and written into the pod's
+    definition, in a cluster that already holds the address as a Secret; they are not printed.
+    Rejected: having the pod read the Secret itself, which needs a shell in the proxy image and
+    still leaves the host needing the address for `sqlx`.
+  - The proxy image (`alpine/socat`) is not pinned: it runs once, by hand, and sees only
+    ciphertext. `require` encrypts but does not verify the server's certificate.
+  - Checked in the container with stand-ins for `kubectl`, `docker` and `make` (the order of the
+    commands, the parsing with and without a port, the cleanup on success and on failure). The
+    real run is the maintainer's.

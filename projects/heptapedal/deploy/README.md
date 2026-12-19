@@ -331,18 +331,94 @@ make baseline APP=remote APP_CHART_VERSION=0.3.7
 
 ### Trying the image against a real database
 
-The image's `sqlx` command connects with the same library and certificates as the server. To see
-that the image can reach a database over TLS, without a cluster and without changing anything in
-the database (`DATABASE_URL` is read from your shell and is not printed):
+The image's `sqlx` command connects with the same library and certificates as the server. This
+block shows that the locally built image can reach a database over TLS, when the database is only
+reachable from inside a cluster you have `kubectl` access to. It changes nothing in the database
+(it lists the migrations), and the image is not taken to the cluster: a temporary pod in the
+namespace (`hepta`, or `NAMESPACE`) passes the connection on, `kubectl port-forward` brings it to
+this machine, and both are removed at the end.
+
+It needs Docker Desktop, `kubectl` pointing at that cluster, and the database's address exported as
+`DATABASE_URL` in your shell (for example from the application's Secret:
+`export DATABASE_URL="$(kubectl -n hepta get secret app-secrets -o jsonpath='{.data.DATABASE_URL}' | base64 -d)"`).
+The address is not printed; its host and port are written into the temporary pod's definition in
+the cluster.
 
 ```bash
+bash <<'EOF'
+set -eu
+: "${DATABASE_URL:?export DATABASE_URL first}"
+ns=${NAMESPACE:-hepta}
+cd "$(git rev-parse --show-toplevel)/projects/heptapedal/deploy"
+
+# The database's host and port, taken from the address and never printed.
+rest=${DATABASE_URL#*://}; authority=${rest%%[/?]*}; hostport=${authority##*@}
+host=${hostport%%:*}; port=5432
+case $hostport in *:*) port=${hostport##*:} ;; esac
+if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+  echo "FAIL: something on this machine already listens on the database's port; stop it first"; exit 1
+fi
+
+pod=tls-check-$$; pf=
+cleanup() {
+  [ -z "$pf" ] || kill "$pf" 2>/dev/null || true
+  kubectl -n "$ns" delete pod "$pod" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
 make app-archive && docker load -i .out/app.tar
+
+# A pod that only passes bytes on to the database; TLS stays between sqlx and the database.
+kubectl -n "$ns" create -f - <<YAML
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $pod
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: proxy
+      image: ${PROXY_IMAGE:-alpine/socat}
+      args: ["TCP-LISTEN:5432,fork,reuseaddr", "TCP:$host:$port"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+YAML
+kubectl -n "$ns" wait --for=condition=Ready "pod/$pod" --timeout=120s
+kubectl -n "$ns" port-forward "pod/$pod" "$port:5432" >/dev/null &
+pf=$!
+n=0
+until (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
+  n=$((n + 1)); [ "$n" -lt 20 ] || { echo "FAIL: the port-forward did not start"; exit 1; }
+  sleep 1
+done
+
+# The address is used as it is: its host name is pointed at this machine, where the forward listens.
+if docker run --rm --add-host "$host:host-gateway" -e DATABASE_URL -e PGSSLMODE=require \
+     heptapedal/app:local sqlx migrate info --source /app/migrations; then
+  echo "ok: connected over TLS"
+else
+  echo "FAIL: see the message above"; exit 1
+fi
+EOF
+```
+
+It lists the migrations as installed or pending and ends with `ok`. `PGSSLMODE=require` makes the
+connection fail instead of falling back to an unencrypted one; a setting in the address itself wins
+over it. The proxy image is not pinned (`PROXY_IMAGE` chooses another): it only sees the encrypted
+connection. With a Docker other than Docker Desktop, `host-gateway` may not reach a port that
+listens on this machine's loopback address.
+
+When the database is reachable from this machine, the last command alone is enough:
+
+```bash
 docker run --rm -e DATABASE_URL -e PGSSLMODE=require heptapedal/app:local \
   sqlx migrate info --source /app/migrations
 ```
-
-It lists the migrations as installed or pending. `PGSSLMODE=require` makes the connection fail
-instead of falling back to an unencrypted one; a setting in the address itself wins over it.
 
 ## Resource usage (metrics-server)
 

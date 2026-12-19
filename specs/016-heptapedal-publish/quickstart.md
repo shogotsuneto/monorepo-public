@@ -8,17 +8,13 @@
 
 ## On the host, once, before the merge: the TLS check
 
-Needs Docker and the real database's address in `DATABASE_URL` in your shell. Nothing is changed in
-the database.
+The real database is reachable only from inside the production cluster, so the check goes through
+it: paste the block in `projects/heptapedal/deploy/README.md`, "Trying the image against a real
+database". It needs Docker, `kubectl` pointing at that cluster, and the database's address exported
+as `DATABASE_URL` in your shell. Nothing is changed in the database; the temporary pod is removed.
 
-```sh
-(cd projects/heptapedal/deploy && make app-archive && docker load -i .out/app.tar \
-  && docker run --rm -e DATABASE_URL -e PGSSLMODE=require heptapedal/app:local \
-       sqlx migrate info --source /app/migrations)
-```
-
-Expected: a list of migrations with "installed" or "pending". Report that, or the error message
-(without the address).
+Expected: a list of migrations with "installed" or "pending", then `ok: connected over TLS`. Report
+that, or the error message (without the address).
 
 ## After the merge (tracked in an issue)
 
