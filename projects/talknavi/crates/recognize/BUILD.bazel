@@ -1,0 +1,55 @@
+load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# crate_universe reads the manifest (root MODULE.bazel).
+exports_files(["Cargo.toml"])
+
+rust_library(
+    name = "recognize",
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(),
+    crate_name = "talknavi_recognize",
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    version = "0.1.0",
+    visibility = ["//projects/talknavi:__subpackages__"],
+    deps = all_crate_deps(normal = True) + ["//projects/talknavi/crates/core"],
+)
+
+rust_test(
+    name = "recognize_test",
+    size = "small",
+    aliases = aliases(
+        normal_dev = True,
+        proc_macro_dev = True,
+    ),
+    crate = ":recognize",
+    proc_macro_deps = all_crate_deps(proc_macro_dev = True),
+    deps = all_crate_deps(normal_dev = True),
+)
+
+# The real `tiny` model on a public recording (specs/014-talknavi-transcript/research.md, R8).
+_TEST_FILES = {
+    "JFK_WAV": "@jfk_wav//file",
+    "TINY_CONFIG": "@whisper_tiny_config//file",
+    "TINY_TOKENIZER": "@whisper_tiny_tokenizer//file",
+    "TINY_WEIGHTS": "@whisper_tiny_weights//file",
+}
+
+rust_test(
+    name = "jfk_test",
+    size = "medium",
+    srcs = ["tests/jfk.rs"],
+    aliases = aliases(
+        normal_dev = True,
+        proc_macro_dev = True,
+    ),
+    data = _TEST_FILES.values(),
+    edition = "2024",
+    env = {name: "$(rlocationpath %s)" % label for name, label in _TEST_FILES.items()},
+    proc_macro_deps = all_crate_deps(proc_macro_dev = True),
+    deps = all_crate_deps(normal_dev = True) + [
+        ":recognize",
+        "//projects/talknavi/crates/core",
+    ],
+)

@@ -1,0 +1,26 @@
+[package]
+name = "talknavi-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# What the window drives, without a window: the session, the first-use steps and the `transcribe`
+# command (specs/014-talknavi-transcript/research.md, R1).
+[lib]
+name = "talknavi_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "transcribe"
+path = "src/bin/transcribe.rs"
+
+[dependencies]
+talknavi-core = { path = "../core" }
+talknavi-recognize = { path = "../recognize" }
+talknavi-capture = { path = "../capture" }
+talknavi-view = { path = "../view" }
+anyhow = { workspace = true }
+clap = { workspace = true }
+hound = { workspace = true }
+# The session's times are local (contracts/transcript-file.md).
+time = { workspace = true, features = ["local-offset"] }

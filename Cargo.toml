@@ -15,6 +15,13 @@ members = [
     "projects/heptapedal/crates/agent-auth",
     "projects/heptapedal/crates/jwks",
     "projects/heptapedal/crates/smoke",
+    "projects/talknavi/crates/core",
+    "projects/talknavi/crates/recognize",
+    "projects/talknavi/crates/capture",
+    "projects/talknavi/crates/app",
+    "projects/talknavi/crates/view",
+    "projects/talknavi/crates/ui",
+    "projects/talknavi/crates/shell",
     "tools/wasm-bindgen",
 ]
 
@@ -95,6 +102,23 @@ base64 = "0.23"
 # is validated as a URL.
 p256 = { version = "0.14", features = ["pkcs8", "pem"] }
 url = "2"
+
+# talknavi (specs/014-talknavi-transcript/research.md).
+# The window: Tauri (R2). Each crate's features are chosen where it is used.
+tauri = "2.13"
+tauri-build = "2.8"
+# The browser side calls Tauri through these (R2); versions as leptos already resolves them.
+js-sys = "0.3"
+wasm-bindgen-futures = "0.4"
+# Speech recognition: Whisper through candle (R3).
+candle-core = "0.11"
+candle-nn = "0.11"
+candle-transformers = "0.11"
+tokenizers = "0.23"
+# Audio: capture on macOS (R4), WAV files for `transcribe` and tests.
+cpal = "0.18"
+objc2-avf-audio = { version = "0.3", default-features = false }
+hound = "3"
 
 [profile.release]
 codegen-units = 1

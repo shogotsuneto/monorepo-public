@@ -1,0 +1,37 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//projects/talknavi/build:app_bundle.bzl", "macos_app")
+load("//projects/talknavi/build:frontend.bzl", "talknavi_frontend")
+
+# The window's content: bazel-bin/projects/talknavi/frontend/, embedded in the shell
+# (specs/014-talknavi-transcript/research.md, R2). Built on Linux as well, which is how the `ui`
+# crate is compiled and linted in CI.
+talknavi_frontend(
+    name = "frontend",
+    assets = [
+        "//projects/talknavi/crates/ui:boot.js",
+        "//projects/talknavi/crates/ui:index.html",
+        "//projects/talknavi/crates/ui:style.css",
+    ],
+    lint = ["//projects/talknavi/crates/view:view_wasm"],
+    output_name = "talknavi_ui",
+    visibility = ["//projects/talknavi/crates/shell:__pkg__"],
+    wasm = "//projects/talknavi/crates/ui",
+)
+
+# bazel-bin/projects/talknavi/talknavi.app (specs/014-talknavi-transcript/research.md, R12).
+macos_app(
+    name = "app",
+    binary = "//projects/talknavi/crates/shell:talknavi",
+    bundle_name = "talknavi",
+    info_plist = "//projects/talknavi/build:Info.plist",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+# `bazel run //projects/talknavi:run`: builds the app and opens it.
+sh_binary(
+    name = "run",
+    srcs = ["//projects/talknavi/build:run.sh"],
+    args = ["$(rootpath :app)"],
+    data = [":app"],
+    target_compatible_with = ["@platforms//os:macos"],
+)

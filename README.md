@@ -79,7 +79,8 @@ tools/repo/repin.sh   # refreshes Cargo.lock, Cargo.wasm.lock and both cargo-baz
 
 Commit the lockfiles with the change; CI fails on a stale one.
 
-Crates built for the browser (heptapedal's `frontend`, and its `app` without `ssr`) take their
+Crates built for the browser (heptapedal's `frontend` and its `app` without `ssr`; talknavi's `ui`
+and `view`) take their
 external crates from a crate universe of their own, because macros run on the build machine and
 would otherwise carry the server's features. Its dependencies are named again in `MODULE.bazel`
 (`crate_wasm.spec`, names and features only); its versions are those of `Cargo.lock`, which the script
@@ -102,7 +103,8 @@ host instead, use a mode that asks before each action. Why it is built this way:
   its work through pull requests. Your branches are not switched under you, and `bazel-bin` or
   `node_modules` are not overwritten with Linux builds.
 - **Network allowlist.** Outbound connections are limited to the list in
-  `.devcontainer/init-firewall.sh` (Anthropic, OpenAI, GitHub, Bazel, crates, npm, mise, PyPI);
+  `.devcontainer/init-firewall.sh` (Anthropic, OpenAI, GitHub, Bazel, crates, npm, mise, PyPI,
+  Hugging Face);
   anything else is refused at once. Add hosts there when a build needs one.
 - **Connectors off.** claude.ai connectors (Gmail and the like, tied to the account you log in
   with) are disabled in `.devcontainer/managed-settings.json`; their traffic goes through
@@ -428,6 +430,7 @@ readable here. Details are in [`AGENTS.md`](AGENTS.md) ("Decisions and how to fi
 | 1 | Agent environment: isolated Dev Container per worktree, Orca integration ([specs/003-agent-environment](specs/003-agent-environment/)) | done |
 | 2 | Import procedure: files only into `projects/<name>/`, pre-import scan, `ORIGIN` record, tag prefixes ([specs/005-import-procedure](specs/005-import-procedure/)) | done |
 | 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; built, tested and run with Bazel ([specs/009-heptapedal-bazel-build](specs/009-heptapedal-bazel-build/), [specs/012-heptapedal-site-bazel](specs/012-heptapedal-site-bazel/)); next: images and release |
+| — | talknavi, created here: a macOS app that shows a meeting as labelled transcript lines ([specs/014-talknavi-transcript](specs/014-talknavi-transcript/)) | in progress |
 | … | Further projects, each through its own import spec | — |
 
 ## License
