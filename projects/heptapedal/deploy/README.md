@@ -6,10 +6,10 @@ A production-like local environment on [Kind](https://kind.sigs.k8s.io)
 input is a config file — everything in-cluster is a set of Helm releases applied
 with [helmfile](https://helmfile.readthedocs.io).
 
-> The app's image is built by the repository's Bazel build (`//projects/heptapedal:image`);
-> nothing is published from this repository yet. `APP=remote` uses an image published
-> earlier by the repository this project was imported from
-> ([below](#trying-the-ghcr-published-dev-artifacts-appremote--embeddingsremote)).
+> The app's image is built by the repository's Bazel build (`//projects/heptapedal:image`) and
+> published, with its chart, from `main` and from release tags
+> ([below](#how-the-app-is-published)). The embeddings image is not published from this repository
+> yet; `EMBEDDINGS=remote` uses what the repository this project was imported from published.
 
 Production packages the app as a Helm chart and deploys it with **Argo CD**;
 locally we apply the *same* charts + values with helmfile (the lightweight
@@ -36,9 +36,10 @@ deploy/
     heptapedal-embeddings/      # TEI, using the model-baked image (published to GHCR as charts/heptapedal-embeddings)
     app-secret/                 # local chart: the app's Secret (DATABASE_URL + Supabase), and agent-auth's with OAUTH=on
     gateway/                    # local chart: Gateway API objects for ROUTING=gateway (GatewayClass + Gateway + Envoy Gateway EnvoyProxy)
-    heptapedal-app/             # the hepta server + Ingress (local) / HTTPRoute (prod Gateway API) + migrate Job, and agent-auth with oauth.enabled (published to GHCR as charts/heptapedal-app)
+    heptapedal-app/             # the hepta server + Ingress (local) / HTTPRoute (prod Gateway API) + migrate Job, and agent-auth with oauth.enabled (published as monorepo-public/charts/heptapedal-app)
   builder/Dockerfile            # macOS only: the Linux container Bazel runs in to build the app image
   build-image.sh                # builds the app image with Bazel and writes its archive (called by the Makefile)
+  publish/                      # what the publishing workflows decide, as tested scripts: versions from tags, the chart as published
   Makefile                      # the imperative seam: idempotent up / down / images / status
 ```
 
@@ -224,30 +225,24 @@ never the public route. ChatGPT can't reach a local cluster, so this is for
 checking the deployment shape; the consent page is previewed as in
 docs/agent-oauth.md.
 
-### Trying the GHCR-published dev artifacts (`APP=remote` / `EMBEDDINGS=remote`)
+### Trying the published artifacts (`APP=remote` / `EMBEDDINGS=remote`)
 
-The workflows named here and under "Cutting a release" ran in the repository this
-project was imported from. The links show them as imported; they do not run here.
+The default flow above builds everything locally. To instead try what was published to GitHub's
+container registry, flip either component to `remote` — they're independent, so you can do one or
+both:
 
-The default flow above builds everything locally. To instead smoke-test what the
-publish workflows pushed to GHCR, flip either component to `remote` — they're
-independent, so you can do one or both:
+- **`APP=remote`** — the app comes from the chart this repository publishes,
+  `oci://ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app`
+  ([how it is published](#how-the-app-is-published)). The chart points at the image published with
+  it and keeps the local-oriented defaults (`embeddings:80`, `app-secrets`, `cookieSecure:false`),
+  so no value overrides are needed. The default version is `0.0.0-main`, which follows `main`.
+- **`EMBEDDINGS=remote`** — the embeddings pod comes from
+  `oci://ghcr.io/shogotsuneto/charts/heptapedal-embeddings`, published by the repository this
+  project was imported from. Embeddings are not published from this repository yet.
 
-- **`APP=remote`** — the app comes from the OCI chart
-  `oci://ghcr.io/shogotsuneto/charts/heptapedal-app` (published by
-  [`App dev publish`](https://github.com/shogotsuneto/monorepo-public/blob/20ff3980575db4aad8343727a9c3474898dfa65bc7c661bfa09bef8cf908bb01/projects/heptapedal/.github/workflows/app-publish.yml)), which already pins
-  its matching `heptapedal-app` dev image and keeps the local-oriented defaults
-  (`embeddings:80`, `app-secrets`, `cookieSecure:false`), so no value overrides
-  are needed.
-- **`EMBEDDINGS=remote`** — the embeddings pod comes from the OCI chart
-  `oci://ghcr.io/shogotsuneto/charts/heptapedal-embeddings` (published by
-  [`Embeddings image + chart`](https://github.com/shogotsuneto/monorepo-public/blob/20ff3980575db4aad8343727a9c3474898dfa65bc7c661bfa09bef8cf908bb01/projects/heptapedal/.github/workflows/embeddings-image.yml)), which
-  likewise pins its matching `heptapedal-embeddings` image and keeps its
-  local-oriented defaults — same shape as `APP=remote`.
-
-The packages are **private**, so export GHCR credentials first (a GitHub username
-+ a personal access token with the `read:packages` scope — a default `gh auth
-token` does *not* carry it), the same way you already export the Supabase vars:
+The packages are **private**, so export credentials first (a GitHub username + a personal access
+token with the `read:packages` scope — a default `gh auth token` does *not* carry it), the same way
+you already export the Supabase vars:
 
 ```bash
 export GHCR_USERNAME=<github-username>
@@ -256,17 +251,17 @@ export GHCR_TOKEN=<PAT-with-read:packages>
 make cluster-up APP=remote EMBEDDINGS=remote     # fresh cluster, both remote
 make baseline   APP=remote                       # re-point just the app on a running one
 
-# Pin specific builds instead of the moving pointers:
-make baseline APP=remote        APP_CHART_VERSION=0.1.0-dev.<sha>
-make baseline EMBEDDINGS=remote EMBEDDINGS_CHART_VERSION=0.1.0-dev.<sha>
+# Pin a build or a release instead of the moving version:
+make baseline APP=remote        APP_CHART_VERSION=0.3.8-dev.<commit>
+make baseline APP=remote        APP_CHART_VERSION=0.3.7
+make baseline EMBEDDINGS=remote EMBEDDINGS_CHART_VERSION=0.2.1-dev.<sha>
 ```
 
 Everything else — postgres, the `app-secret` release, ingress — is unchanged, and
 the *local* build of whatever is `remote` is skipped. Switch back with a plain
 `make baseline` (rebuild local images first with `make images` if you never have).
 
-**Images are side-loaded, not pulled by the node — the same trick the embeddings
-image already used locally.** The published images are `linux/amd64`, so on an
+**Images are side-loaded, not pulled by the node.** The published images are `linux/amd64`, so on an
 Apple Silicon Kind cluster (arm64 nodes) a node registry pull fails at manifest
 selection (`no match for platform`) *before* emulation can help. So instead
 `make … =remote` does, on the host, `docker pull --platform=linux/amd64` the exact
@@ -276,7 +271,7 @@ emulation (slower, but it runs). For both, the ref is read straight from the
 published chart's values, so it matches `APP_CHART_VERSION` /
 `EMBEDDINGS_CHART_VERSION`.
 
-The host logins use the same two env vars (nothing is made public): any `remote`
+The host logins use the same two env vars: any `remote`
 runs `helm registry login` (for a private OCI chart) and `docker login` (for the
 amd64 images), failing fast if the vars aren't set. Override the charts with
 `APP_CHART` / `APP_CHART_VERSION` / `EMBEDDINGS_CHART` / `EMBEDDINGS_CHART_VERSION`,
@@ -287,47 +282,67 @@ or the registry with `GHCR_REGISTRY`.
 > (`imagePullSecrets` / a node pull secret) instead. This local flow targets the
 > Apple Silicon dev machine.
 
-### Cutting a release (immutable SemVer)
+### How the app is published
 
-> No release is made from this repository yet. This describes how the source
-> repository did it. Tags here will be `heptapedal/vX.Y.Z`.
+Two workflows publish the app's image and chart
+([what and under which names](../../../specs/016-heptapedal-publish/contracts/publishing.md)).
+Nothing a pull request starts can publish.
 
-The `*-dev` artifacts above move with `main`. A **release** is an immutable
-SemVer version, cut from a git tag — the app and embeddings release on their own
-tag namespaces (independent lifecycles):
+| When | Image `…/monorepo-public/heptapedal-app` | Chart `…/monorepo-public/charts/heptapedal-app` |
+|---|---|---|
+| A merge to `main` that changes the app ([`heptapedal-publish.yml`](../../../.github/workflows/heptapedal-publish.yml)) | `sha-<commit>`, and `main` (moves) | `<next>-dev.<commit>`, and `0.0.0-main` (moves) |
+| A tag `heptapedal/vX.Y.Z` ([`heptapedal-release.yml`](../../../.github/workflows/heptapedal-release.yml)) | `X.Y.Z` | `X.Y.Z` |
 
-```bash
-# App: image + chart at 1.2.3 (also image 1.2 + latest), and a GitHub Release.
-git tag v1.2.3 && git push origin v1.2.3
+- The image is `//projects/heptapedal:image`, built with `--config=release` (link-time optimization
+  for the server programs) and checked by `image_test` in the same run before it is pushed.
+- A chart always points at the image of its own run, by a tag that does not move.
+- `<next>` is the patch after the highest release tag: after `heptapedal/v0.3.7`, builds are
+  `0.3.8-dev.<commit>`. Before the first release it is the chart's committed `version:` (0.3.7).
+  The rules are in [`publish/version.sh`](publish/version.sh), with tests.
+- The workflows use the token GitHub gives each run; there is no stored secret. Both jobs name the
+  environment `heptapedal-publish`, which the repository's settings limit to `main` and the release
+  tags.
 
-# Embeddings (changes rarely — only when the model / TEI base moves):
-git tag embeddings-v1.0.0 && git push origin embeddings-v1.0.0
-```
+### Cutting a release
 
-The tag is the source of truth for the version
-([`App release`](https://github.com/shogotsuneto/monorepo-public/blob/20ff3980575db4aad8343727a9c3474898dfa65bc7c661bfa09bef8cf908bb01/projects/heptapedal/.github/workflows/app-release.yml) /
-[`Embeddings release`](https://github.com/shogotsuneto/monorepo-public/blob/20ff3980575db4aad8343727a9c3474898dfa65bc7c661bfa09bef8cf908bb01/projects/heptapedal/.github/workflows/embeddings-release.yml)). The tag's
-`X.Y.Z` must equal the chart's committed `version:` — a mismatch fails the run,
-so the tag can never drift from the repo. The scheme ties together:
-
-- The committed `Chart.yaml version:` names the **next** release you're working
-  toward, so `main` dev builds are `<ver>-dev.<sha>` — prereleases sorting just
-  below it.
-- Tagging `v<ver>` publishes the immutable `<ver>` (the run refuses to overwrite
-  an image or chart that already exists at that version).
-- **After** a final release, the release workflow's `bump` job opens a PR raising
-  `Chart.yaml version:` to the **next patch**, so dev builds resume as prereleases
-  of *that* (the post-release version bump, automated so it isn't forgotten).
-  Review and merge it — or, if the next release is a minor/major, edit the version
-  in that PR before merging. (Prereleases like `v1.2.3-rc.1` don't open a bump PR;
-  you're still working toward the same version.)
-
-Consume a released chart the same way as a dev one, pinning the SemVer:
+A release is one tag on a commit of `main`:
 
 ```bash
-make baseline APP=remote        APP_CHART_VERSION=1.2.3
-make baseline EMBEDDINGS=remote EMBEDDINGS_CHART_VERSION=1.0.0
+git fetch origin
+git tag heptapedal/v0.3.7 origin/main && git push origin heptapedal/v0.3.7
 ```
+
+- The tag is the version. There is no version to edit before or after: the chart's committed
+  `version:` is what the local cluster shows, and the floor for development versions. To work
+  toward `0.4.0` instead of the next patch, tag `heptapedal/v0.4.0` when it is ready; to have
+  development versions say `0.4.0-dev` before that, raise the committed `version:` in a pull request.
+- A pre-release, `heptapedal/v0.4.0-rc.1`, is published the same way and marked as one; it does not
+  change what development versions are called.
+- A release is not replaced. Starting the run again for a version that is complete fails without
+  publishing; a run that failed half-way can be started again and finishes what is missing.
+- The tagged commit must be on `main`; a tag elsewhere publishes nothing.
+- The embeddings image and chart are not released from here yet.
+
+Use a released chart like any other version:
+
+```bash
+make baseline APP=remote APP_CHART_VERSION=0.3.7
+```
+
+### Trying the image against a real database
+
+The image's `sqlx` command connects with the same library and certificates as the server. To see
+that the image can reach a database over TLS, without a cluster and without changing anything in
+the database (`DATABASE_URL` is read from your shell and is not printed):
+
+```bash
+make app-archive && docker load -i .out/app.tar
+docker run --rm -e DATABASE_URL -e PGSSLMODE=require heptapedal/app:local \
+  sqlx migrate info --source /app/migrations
+```
+
+It lists the migrations as installed or pending. `PGSSLMODE=require` makes the connection fail
+instead of falling back to an unencrypted one; a setting in the address itself wins over it.
 
 ## Resource usage (metrics-server)
 

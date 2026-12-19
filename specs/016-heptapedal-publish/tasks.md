@@ -7,56 +7,57 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Open the draft pull request and ask for the go-ahead
+- [X] T001 Open the draft pull request and ask for the go-ahead
 
 ## Phase 2: Foundational — versions and the stamped chart
 
-- [ ] T002 Write `projects/heptapedal/deploy/publish/version_test.sh` for every rule of
+- [X] T002 Write `projects/heptapedal/deploy/publish/version_test.sh` for every rule of
   contracts/publishing.md (no tags, a final tag, several tags out of order, pre-release tags ignored
   for `<next>`, a committed version above the tags, other projects' tags, malformed tags and
   versions), with `deploy/publish/BUILD.bazel`, against a stub, and see it fail
-- [ ] T003 Write `projects/heptapedal/deploy/publish/version.sh` until T002 passes (research R1)
-- [ ] T004 Write `projects/heptapedal/deploy/publish/stamp_chart_test.sh`: on the real chart the
+- [X] T003 Write `projects/heptapedal/deploy/publish/version.sh` until T002 passes (research R1)
+- [X] T004 Write `projects/heptapedal/deploy/publish/stamp_chart_test.sh`: on the real chart the
   five values are written and nothing else differs; the source directory is untouched; a chart
   without one of the lines is refused; see it fail against a stub
-- [ ] T005 Write `projects/heptapedal/deploy/publish/stamp_chart.sh` until T004 passes; add
+- [X] T005 Write `projects/heptapedal/deploy/publish/stamp_chart.sh` until T004 passes; add
   `sources:` to `deploy/charts/heptapedal-app/Chart.yaml` (research R2)
 
 ## Phase 3: User Story 1 — every merge publishes what was tested (P1)
 
-- [ ] T006 [US1] Add `build:release` to `.bazelrc`; keep the browser half at its defaults in
+- [X] T006 [US1] Add `build:release` to `.bazelrc`; keep the browser half at its defaults in
   `projects/heptapedal/build/site.bzl`; run `bazel test --config=release
   //projects/heptapedal:image_test`; record sizes in research R3 (FR-012)
-- [ ] T007 [US1] Add the source label to the image and `image_push` to
+- [X] T007 [US1] Add the source label to the image and `image_push` to
   `projects/heptapedal/BUILD.bazel`; extend `check_image.sh` and its test for the label, test first
   (research R2)
-- [ ] T008 [US1] Write `.github/workflows/heptapedal-publish.yml` (research R2, R4, R5, R7); keep it
-  out of the pushed commits and give the maintainer the file to push
+- [X] T008 [US1] Write `.github/workflows/heptapedal-publish.yml` (research R2, R4, R5, R7); it is
+  written under `projects/heptapedal/deploy/publish/workflows/`, from where the maintainer moves
+  it to `.github/workflows/` and pushes (the agent's token cannot push workflow files)
 
 ## Phase 4: User Story 2 — a release is one tag (P2)
 
-- [ ] T009 [US2] Write `.github/workflows/heptapedal-release.yml` (research R4, R5); same handling
+- [X] T009 [US2] Write `.github/workflows/heptapedal-release.yml` (research R4, R5); same handling
   as T008
 
 ## Phase 5: User Story 3 — documents (P3)
 
-- [ ] T010 [US3] Point `APP=remote` at the new names and the moving version in
+- [X] T010 [US3] Point `APP=remote` at the new names and the moving version in
   `projects/heptapedal/deploy/Makefile` and `helmfile.yaml.gotmpl`; add the `app-archive` target
   the TLS check uses (research R8, R9)
-- [ ] T011 [P] [US3] Rewrite "Trying the published artifacts" and "Cutting a release" in
+- [X] T011 [P] [US3] Rewrite "Trying the published artifacts" and "Cutting a release" in
   `projects/heptapedal/deploy/README.md`; update `projects/heptapedal/README.md`, `CLAUDE.md` and
   the root `README.md` (roadmap row, releases) (SC-005)
 
 ## Phase 6: User Story 4 — the TLS check (P3)
 
-- [ ] T012 [US4] Confirm in the library's source how `PGSSLMODE` is read and fix quickstart's block
+- [X] T012 [US4] Confirm in the library's source how `PGSSLMODE` is read and fix quickstart's block
   if needed (research R9)
 - [ ] T013 [maintainer] [US4] Paste quickstart's host block and report; the agent records the result
   in research R9 and handles a failure (SC-006)
 
 ## Phase 7: Polish
 
-- [ ] T014 `bazel test //...`, `bazel build --config=lint //...`, quickstart's first part
+- [X] T014 `bazel test //...`, `bazel build --config=lint //...`, quickstart's first part
 - [ ] T015 Confirm this file matches what was done; open the issue named below; write the pull
   request description; mark it ready
 

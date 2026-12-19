@@ -56,19 +56,23 @@
   and `codegen_units`; only the publishing workflows use it. They run `image_test` with it before
   pushing, so what is published was checked, even though pull requests check the build without it.
 - The wasm gets larger with these settings. The transition that builds the browser half sets both
-  back to their defaults, so the site is the same in every build. If that turns out not to be
-  possible in the transition, the wasm is published 0.3 MB larger and this file says so.
+  back to their defaults, so the site is the same in every build. Checked: with `--config=release`
+  the site's wasm has the same name (the hash of its contents) as without, the three programs have
+  the sizes above, and `image_test` passes (285 s without a cache).
 - **Rejected**: everywhere (pull requests' CI is close to 10 minutes already; a one-line change
   would relink everything with full optimization); nowhere.
 - Effect on speed: not measured.
 
 ## R4. Refusing to replace a release, and reruns
 
-- The chart is pushed last. A release exists when its chart exists: the run stops at the start if
-  the chart at that version is already there (`helm show chart`).
-- If the image at that version exists and the chart does not (an earlier run failed in between), the
-  image is not pushed again and the run goes on to the chart. So a failed release can be rerun, and
-  a finished one cannot be replaced.
+- The order is image, chart, release page. The run looks at what exists first (`docker manifest
+  inspect`, `helm show chart`, `gh release view`) and does only what is missing: an image that
+  exists is not pushed again, a chart that exists is neither built nor pushed. If the chart and the
+  page both exist, the run fails: the release is complete. So a failed release can be started
+  again, and a finished one cannot be replaced.
+- A lookup that fails for another reason than "not there" (the registry is down) reads as "not
+  there"; the push that follows then fails for the same reason.
+- The tagged commit must be on `main`, so that only what was merged is released.
 - Development versions carry the commit; pushing the same commit again replaces like with like.
 - Concurrency: development runs cancel older ones; a release run is never cancelled.
 
@@ -117,8 +121,8 @@
   against the real database from the locally built image checks what matters, before the merge:
   `docker load` the archive `make images` writes, then `sqlx migrate info`, which connects and
   lists, and changes nothing.
-- The connection must really use TLS: the block sets `PGSSLMODE=require` unless the address says
-  more. To be confirmed in the library's source while implementing that it reads this variable;
-  otherwise the block says how to add the setting to the address.
+- The connection must really use TLS: the library's default (`prefer`) falls back to an unencrypted
+  connection without saying so. The block sets `PGSSLMODE=require`, which the library reads
+  (`sqlx-postgres` 0.8.6, `options/mod.rs`); `sslmode` in the address wins over it.
 - The address is a secret and stays in the maintainer's shell; the block passes the variable by
   name. The maintainer reports "connected" or the error message, not the address.

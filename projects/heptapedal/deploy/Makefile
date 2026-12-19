@@ -6,6 +6,7 @@
 #   make cluster-up      create the cluster (if absent) + load images + apply the baseline
 #   make cluster-down    delete the cluster
 #   make images          build the app and embeddings images and load them into the cluster
+#   make app-archive     build the app image's archive only (.out/app.tar, for `docker load`)
 #   make baseline        (re)apply deploy/helmfile.yaml.gotmpl onto a running cluster
 #   make cluster-status  nodes + app/ingress pods
 #
@@ -16,15 +17,17 @@
 #           than have the node pull them (which fails on architecture on Apple
 #           Silicon), they are *side-loaded* onto the nodes (docker pull
 #           --platform=linux/amd64 + kind load) and run under qemu emulation:
-#           By default it uses the moving `<ver>-dev` chart (the newest main),
-#           where `<ver>` is the committed Chart.yaml `version:`:
-#             APP=remote        app chart from oci://…/charts/heptapedal-app (which
-#                               pins its image); pin a build with APP_CHART_VERSION=<ver>-dev.<sha>.
-#             EMBEDDINGS=remote embeddings chart from oci://…/charts/heptapedal-embeddings
-#                               (which pins its image); pin a build with
-#                               EMBEDDINGS_CHART_VERSION=<ver>-dev.<sha>.
+#           By default each uses its moving chart version (the newest main):
+#             APP=remote        app chart from oci://…/monorepo-public/charts/heptapedal-app,
+#                               published from this repository (which pins its image);
+#                               moving version 0.0.0-main; pin a build with
+#                               APP_CHART_VERSION=<next>-dev.<commit>, a release with X.Y.Z.
+#             EMBEDDINGS=remote embeddings chart from oci://…/charts/heptapedal-embeddings,
+#                               as the source repository published it (which pins its
+#                               image); moving version `<ver>-dev`, where `<ver>` is the
+#                               committed Chart.yaml `version:`.
 #     e.g.  make cluster-up APP=remote EMBEDDINGS=remote
-#           make baseline  APP=remote APP_CHART_VERSION=0.2.0-dev.abc1234
+#           make baseline  APP=remote APP_CHART_VERSION=0.3.8-dev.abc1234
 #           make baseline  EMBEDDINGS=remote EMBEDDINGS_CHART_VERSION=0.2.0-dev.abc1234
 #
 # ROUTING selects the entry surface (default `ingress`):
@@ -84,16 +87,20 @@ export ROUTING
 # OAuth for /mcp + agent-auth (`on`) or not (`off`). Read by helmfile via `env "OAUTH"`.
 OAUTH ?= off
 export OAUTH
-# The published dev charts for APP=remote / EMBEDDINGS=remote (and the image each
-# pins, read from it). The default version is the moving `<ver>-dev` pointer the
-# publish workflow keeps at the newest main — where `<ver>` is the committed
-# Chart.yaml `version:`. Derived from each Chart.yaml (below) so it tracks a
-# version bump automatically instead of going stale; helmfile.yaml.gotmpl derives
-# the same default. Override to pin a build (…_CHART_VERSION=<ver>-dev.<sha>) or
-# point elsewhere (…_CHART=…).
+# The published charts for APP=remote / EMBEDDINGS=remote (and the image each
+# pins, read from it); helmfile.yaml.gotmpl has the same defaults. Override to
+# pin a build (…_CHART_VERSION=…) or point elsewhere (…_CHART=…).
+#
+# The app is published from this repository (specs/016-heptapedal-publish):
+# 0.0.0-main is the moving version that follows main; a build is
+# <next>-dev.<commit> and a release X.Y.Z.
+#
+# Embeddings are not published from here yet: these are the packages of the
+# repository this project was imported from, whose moving version is the
+# committed Chart.yaml `version:` with `-dev`.
 chart_version = $(shell awk '$$1=="version:"{print $$2; exit}' $(1))
-APP_CHART ?= oci://ghcr.io/shogotsuneto/charts/heptapedal-app
-APP_CHART_VERSION ?= $(call chart_version,$(ROOT)/charts/heptapedal-app/Chart.yaml)-dev
+APP_CHART ?= oci://ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app
+APP_CHART_VERSION ?= 0.0.0-main
 EMBEDDINGS_CHART ?= oci://ghcr.io/shogotsuneto/charts/heptapedal-embeddings
 EMBEDDINGS_CHART_VERSION ?= $(call chart_version,$(ROOT)/charts/heptapedal-embeddings/Chart.yaml)-dev
 # GHCR registry + credentials for any `remote` (the private chart/image). Username
@@ -119,7 +126,7 @@ endif
 export APP_REMOTE APP_CHART APP_CHART_VERSION
 export EMBEDDINGS_REMOTE EMBEDDINGS_CHART EMBEDDINGS_CHART_VERSION
 
-.PHONY: cluster-up cluster-down images baseline ghcr-login app-image embeddings-image cluster-status help
+.PHONY: cluster-up cluster-down images app-archive baseline ghcr-login app-image embeddings-image cluster-status help
 
 help:
 	@sed -n 's/^#   //p' $(lastword $(MAKEFILE_LIST))
@@ -147,12 +154,22 @@ cluster-up:
 # builds are incremental. The tag never changes, so the app's deployments are
 # restarted to pick the new image up (a no-op before the first `baseline`; `app`
 # is the release's name in helmfile.yaml.gotmpl).
+ifneq ($(APP),remote)
+images: app-archive
+endif
 images:
 ifneq ($(EMBEDDINGS),remote)
 	docker build --platform=linux/amd64 -t $(EMBEDDINGS_IMAGE) $(ROOT)/../docker/embeddings
 	kind load docker-image $(EMBEDDINGS_IMAGE) --name $(CLUSTER)
 endif
 ifneq ($(APP),remote)
+	kind load image-archive $(APP_ARCHIVE) --name $(CLUSTER)
+	-$(KUBECTL) -n hepta rollout restart deployment -l app.kubernetes.io/instance=app
+endif
+
+# The app image's archive alone, without a cluster: `docker load -i .out/app.tar` gives
+# heptapedal/app:local (used to try the image against a real database, see the README).
+app-archive:
 ifeq ($(shell uname -s),Darwin)
 	docker build -t $(BUILDER_IMAGE) $(ROOT)/builder
 	@mkdir -p $(dir $(APP_ARCHIVE))
@@ -163,9 +180,6 @@ ifeq ($(shell uname -s),Darwin)
 		$(BUILDER_IMAGE) projects/heptapedal/deploy/build-image.sh /out/$(notdir $(APP_ARCHIVE))
 else
 	$(ROOT)/build-image.sh $(APP_ARCHIVE)
-endif
-	kind load image-archive $(APP_ARCHIVE) --name $(CLUSTER)
-	-$(KUBECTL) -n hepta rollout restart deployment -l app.kubernetes.io/instance=app
 endif
 
 # Log the host into GHCR — helm (to pull the private OCI chart) and docker (to

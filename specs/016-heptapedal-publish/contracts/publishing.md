@@ -30,7 +30,8 @@ committed `version` if that is higher or no such tag exists.
 | Chart | `X.Y.Z[-<pre>]`, with `image.tag` and `appVersion` the same |
 | Release page | titled with the tag; marked pre-release for `-<pre>` |
 
-Refused: a version whose chart already exists.
+Refused: a tag whose commit is not on `main`; a version whose chart and release page both exist.
+A run for a version that is partly published does only what is missing.
 
 ## `version.sh`
 
@@ -39,8 +40,8 @@ version.sh dev COMMITTED_VERSION COMMIT < tags     # one tag name per line
 version.sh release TAG
 ```
 
-Prints `key=value` lines: `version`, `image_tag`, and for `release` also `prerelease` (`true` or
-`false`). Exits 1 with a message when the tag or a version is not of the expected form.
+Prints `key=value` lines: `version` and `image_tag`; for `dev` also `moving_version` and
+`moving_image_tag`; for `release` also `prerelease` (`true` or `false`). Exits 1 with a message when the tag or a version is not of the expected form.
 
 ## `stamp_chart.sh`
 
