@@ -6,7 +6,8 @@
 # Cargo.wasm.lock is the lockfile of the browser-only crate universe (MODULE.bazel, crates_wasm). It is
 # copied from Cargo.lock by tools/repo/repin.sh, so every package in it must be in Cargo.lock at the
 # same version; and the wasm-bindgen library must be at the version of the wasm-bindgen command that
-# processes its output (specs/012-heptapedal-site-bazel/research.md, R1 and R2).
+# processes its output (specs/012-heptapedal-site-bazel/research.md, R1 and R2). The sqlx command must
+# be at the sqlx library's version too.
 set -euo pipefail
 
 # One "<name> <version>" per line
@@ -32,11 +33,18 @@ if [[ -z "$command" ]]; then
 elif [[ -n "$library" && "$library" != "$command" ]]; then
   problems+=$'\n'"wasm-bindgen $library and wasm-bindgen-cli $command: the command must be at the library's version"
 fi
+# The sqlx command of heptapedal's image runs the migrations the sqlx library embeds
+# (specs/015-heptapedal-image-bazel/research.md, R3).
+sqlx_library=$(awk '$1 == "sqlx" { print $2 }' <<< "$in_root")
+sqlx_command=$(awk '$1 == "sqlx-cli" { print $2 }' <<< "$in_root")
+if [[ -n "$sqlx_library" && -n "$sqlx_command" && "$sqlx_library" != "$sqlx_command" ]]; then
+  problems+=$'\n'"sqlx $sqlx_library and sqlx-cli $sqlx_command: the command must be at the library's version"
+fi
 problems=$(sed '/^$/d' <<< "$problems")
 
 if [[ -n "$problems" ]]; then
   echo "$problems"
-  echo "FAIL: run \`tools/repo/repin.sh\` and commit the lockfiles; set wasm-bindgen-cli in the root Cargo.toml to wasm-bindgen's version." >&2
+  echo "FAIL: run \`tools/repo/repin.sh\` and commit the lockfiles; set wasm-bindgen-cli and sqlx-cli in the root Cargo.toml to their libraries' versions." >&2
   exit 1
 fi
 echo "OK: $(wc -l <<< "$in_wasm" | tr -d ' ') packages"

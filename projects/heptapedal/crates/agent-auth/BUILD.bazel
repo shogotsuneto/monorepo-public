@@ -40,3 +40,9 @@ rust_test(
         normal_dev = True,
     ) + ["//projects/heptapedal/crates/jwks:jwks_test_util"],
 )
+
+filegroup(
+    name = "migrations",
+    srcs = glob(["migrations/*.sql"]),
+    visibility = ["//projects/heptapedal:__pkg__"],
+)

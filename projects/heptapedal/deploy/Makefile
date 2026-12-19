@@ -5,7 +5,7 @@
 #
 #   make cluster-up      create the cluster (if absent) + load images + apply the baseline
 #   make cluster-down    delete the cluster
-#   make images          build the embeddings image and load it into the cluster
+#   make images          build the app and embeddings images and load them into the cluster
 #   make baseline        (re)apply deploy/helmfile.yaml.gotmpl onto a running cluster
 #   make cluster-status  nodes + app/ingress pods
 #
@@ -56,11 +56,18 @@ CLUSTER ?= hepta-local
 # so these targets never touch whatever context happens to be current.
 KUBECTL := kubectl --context kind-$(CLUSTER)
 
-# Images built locally (model baked into embeddings; the cargo-leptos app) and
-# loaded into the cluster rather than pulled from a registry. Keep the tags in
+# Images built locally (model baked into embeddings; the app, by Bazel) and
+# loaded into the cluster rather than pulled from a registry. Keep the tag in
 # step with docker-compose and the charts' values.yaml.
 EMBEDDINGS_IMAGE ?= heptapedal/embeddings:local
-APP_IMAGE ?= heptapedal/app:local
+# The app image's tag, heptapedal/app:local, is not a variable here: it is set
+# in //projects/heptapedal:image_load and is what the app chart's local values
+# name. APP_ARCHIVE is that image's archive, written by build-image.sh; the
+# builder is what the macOS build runs in.
+REPO := $(abspath $(ROOT)/../../..)
+APP_ARCHIVE := $(ROOT)/.out/app.tar
+BUILDER_IMAGE ?= heptapedal/builder:local
+BUILDER_CACHE ?= heptapedal-bazel-cache
 
 # Where each component comes from: `local` (build + kind-load) or `remote` (GHCR
 # artifact, side-loaded). See the header.
@@ -130,17 +137,35 @@ cluster-up:
 	@echo "cluster '$(CLUSTER)' is up — try: curl -i http://localhost:8088"
 
 # Build the local images and load them into the cluster's nodes (Kind can't pull
-# local images). Docker layer caching makes re-runs cheap. The first build is
-# slow: the embeddings layer downloads the model (~470 MB), and the app image
-# does a full cargo-leptos release build.
+# local images). The first build is slow: the embeddings layer downloads the
+# model (~470 MB), and the app image is a full optimized build.
+#
+# The app image is built by Bazel (//projects/heptapedal:image, see
+# specs/015-heptapedal-image-bazel): directly on Linux; on macOS inside a Linux
+# container (deploy/builder), because Bazel on macOS produces macOS programs. That
+# container keeps Bazel's cache on the Docker volume $(BUILDER_CACHE), so later
+# builds are incremental. The tag never changes, so the app's deployments are
+# restarted to pick the new image up (a no-op before the first `baseline`; `app`
+# is the release's name in helmfile.yaml.gotmpl).
 images:
 ifneq ($(EMBEDDINGS),remote)
 	docker build --platform=linux/amd64 -t $(EMBEDDINGS_IMAGE) $(ROOT)/../docker/embeddings
 	kind load docker-image $(EMBEDDINGS_IMAGE) --name $(CLUSTER)
 endif
 ifneq ($(APP),remote)
-	docker build -t $(APP_IMAGE) -f $(ROOT)/../docker/app/Dockerfile $(ROOT)/..
-	kind load docker-image $(APP_IMAGE) --name $(CLUSTER)
+ifeq ($(shell uname -s),Darwin)
+	docker build -t $(BUILDER_IMAGE) $(ROOT)/builder
+	@mkdir -p $(dir $(APP_ARCHIVE))
+	docker run --rm \
+		-v $(REPO):/src -v $(BUILDER_CACHE):/cache -v $(dir $(APP_ARCHIVE)):/out \
+		-e HEPTA_BAZEL_STARTUP=--output_user_root=/cache/bazel \
+		-e HEPTA_BAZEL_FLAGS=--symlink_prefix=/ \
+		$(BUILDER_IMAGE) projects/heptapedal/deploy/build-image.sh /out/$(notdir $(APP_ARCHIVE))
+else
+	$(ROOT)/build-image.sh $(APP_ARCHIVE)
+endif
+	kind load image-archive $(APP_ARCHIVE) --name $(CLUSTER)
+	-$(KUBECTL) -n hepta rollout restart deployment -l app.kubernetes.io/instance=app
 endif
 
 # Log the host into GHCR — helm (to pull the private OCI chart) and docker (to

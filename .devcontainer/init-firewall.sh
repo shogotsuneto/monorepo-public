@@ -24,6 +24,9 @@ DOMAINS=(
   mise.jdx.dev mise-versions.jdx.dev
   # PyPI (the Spec Kit CLI, installed by mise's pypi backend when .mise.toml differs from the image)
   pypi.org files.pythonhosted.org
+  # Base image of heptapedal's application image (specs/015-heptapedal-image-bazel): Google's
+  # distroless registry, which serves the layers itself
+  gcr.io
 )
 
 # Start from scratch (idempotent: runs on every start). Keep Docker's NAT rules for its internal DNS.

@@ -11,6 +11,7 @@ sh_binary(
 
 exports_files(
     [
+        "check_image.sh",
         "check_site.sh",
         "serve.sh",
     ],
@@ -23,6 +24,21 @@ sh_test(
     srcs = ["check_site_test.sh"],
     args = ["$(rootpath check_site.sh)"],
     data = ["check_site.sh"],
+)
+
+# The image check (specs/015-heptapedal-image-bazel/contracts/image.md) on fixtures.
+sh_test(
+    name = "check_image_test",
+    size = "small",
+    srcs = ["check_image_test.sh"],
+    args = [
+        "$(rootpath check_image.sh)",
+        "$(rootpath check_site.sh)",
+    ],
+    data = [
+        "check_image.sh",
+        "check_site.sh",
+    ],
 )
 
 # The machines a site can be built on (root MODULE.bazel pins one command each).
