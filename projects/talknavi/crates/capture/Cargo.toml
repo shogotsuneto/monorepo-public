@@ -16,3 +16,5 @@ talknavi-core = { path = "../core" }
 # cpal links ALSA on Linux, which neither the agent container nor CI provides.
 [target.'cfg(target_os = "macos")'.dependencies]
 cpal = { workspace = true }
+# The microphone's permission (AVAudioApplication).
+objc2-avf-audio = { workspace = true, features = ["std", "AVAudioApplication"] }

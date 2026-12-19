@@ -2,6 +2,7 @@
 //! `transcribe` command (specs/014-talknavi-transcript/research.md, R1).
 
 pub mod paths;
+pub mod probe;
 pub mod transcribe;
 
 /// The model the app uses (specs/014-talknavi-transcript/research.md, R5).

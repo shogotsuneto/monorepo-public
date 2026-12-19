@@ -6843,6 +6843,7 @@ name = "talknavi-capture"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "objc2-avf-audio",
  "talknavi-core",
 ]
 

@@ -1,5 +1,5 @@
 {
-  "checksum": "6945e462965f047178b73cc6dcb247f9f9e5a17f54d9086ec25090a788afba8c",
+  "checksum": "3ce2e876a3b8199bbac225ec3afa0469cf73368a22b3da65c0355d7c105f5e3b",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -19813,6 +19813,11 @@
     },
     "objc2-avf-audio 0.3.2": {
       "common_attrs": {
+        "crate_features": [
+          "AVAudioApplication",
+          "alloc",
+          "std"
+        ],
         "deps": [
           {
             "id": "objc2 0.6.5",
@@ -31243,6 +31248,10 @@
               {
                 "id": "cpal 0.18.2",
                 "target": "cpal"
+              },
+              {
+                "id": "objc2-avf-audio 0.3.2",
+                "target": "objc2_avf_audio"
               }
             ]
           }
@@ -41217,6 +41226,7 @@
     "leptos_axum 0.8.10",
     "leptos_meta 0.8.7",
     "leptos_router 0.8.17",
+    "objc2-avf-audio 0.3.2",
     "p256 0.14.0",
     "pgvector 0.4.2",
     "rand 0.10.5",

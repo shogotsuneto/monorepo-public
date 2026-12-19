@@ -52,3 +52,39 @@ main {
 .text {
   overflow-wrap: anywhere;
 }
+
+.probe button {
+  font: inherit;
+}
+
+.sources {
+  margin: 6px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.source {
+  display: grid;
+  grid-template-columns: 6em 1fr 7em;
+  gap: 0 8px;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.source meter {
+  width: 100%;
+}
+
+.source .peak {
+  color: GrayText;
+  font-variant-numeric: tabular-nums;
+}
+
+.source .state {
+  grid-column: 1 / -1;
+}
+
+.source.not_permitted .state,
+.source.failed .state {
+  color: #b3261e;
+}

@@ -40,8 +40,12 @@ model and a short public recording (about 150 MB, pinned by checksum in the root
 
 ```sh
 bazel run -c opt //projects/talknavi:run                                    # macOS: builds talknavi.app and opens it
+bazel run -c opt //projects/talknavi:run -- probe                           # the same, starting the probe
 bazel run -c opt //projects/talknavi/crates/app:transcribe -- [--model NAME] [--cpu] FILE.wav
 ```
+
+The probe (also a button in the window) opens the microphone and the computer's audio for ten
+seconds and shows each one's level and state. It recognises nothing and writes nothing.
 
 `transcribe` recognises a WAV file as the app would and prints each utterance with the time
 recognising it took, then the speed. Models: `tiny`, `base`, `small`, `large-v3-turbo` (the default,

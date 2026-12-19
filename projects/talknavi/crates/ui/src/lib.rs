@@ -5,6 +5,8 @@
 
 #![cfg(target_arch = "wasm32")]
 
+mod probe;
+
 use leptos::prelude::*;
 use talknavi_view::{LINE_EVENT, LineView, READY_COMMAND};
 use wasm_bindgen::prelude::*;
@@ -29,23 +31,37 @@ fn payload<T: serde::de::DeserializeOwned>(event: &JsValue) -> Option<T> {
     serde_json::from_str(&json).ok()
 }
 
+/// Calls `handler` with each event of this name, for as long as the window exists.
+async fn on<T: serde::de::DeserializeOwned + 'static>(
+    event: &str,
+    mut handler: impl FnMut(T) + 'static,
+) -> Result<(), String> {
+    let closure = Closure::<dyn FnMut(JsValue)>::new(move |event: JsValue| {
+        if let Some(value) = payload::<T>(&event) {
+            handler(value);
+        }
+    });
+    match listen(event, &closure).await {
+        Ok(_) => {
+            closure.forget();
+            Ok(())
+        }
+        Err(error) => Err(format!("Cannot listen to the app: {error:?}")),
+    }
+}
+
 #[component]
 fn App() -> impl IntoView {
     let (lines, set_lines) = signal(Vec::<LineView>::new());
     let (problem, set_problem) = signal(None::<String>);
 
     leptos::task::spawn_local(async move {
-        let handler = Closure::<dyn FnMut(JsValue)>::new(move |event: JsValue| {
-            if let Some(line) = payload::<LineView>(&event) {
-                set_lines.update(|lines| lines.push(line));
-            }
-        });
-        match listen(LINE_EVENT, &handler).await {
-            // The window listens for as long as it exists.
-            Ok(_) => handler.forget(),
-            Err(error) => {
-                return set_problem.set(Some(format!("Cannot listen to the app: {error:?}")));
-            }
+        if let Err(problem) = on(LINE_EVENT, move |line: LineView| {
+            set_lines.update(|lines| lines.push(line));
+        })
+        .await
+        {
+            return set_problem.set(Some(problem));
         }
         if let Err(error) = invoke(READY_COMMAND).await {
             set_problem.set(Some(format!("Cannot reach the app: {error:?}")));
@@ -57,6 +73,7 @@ fn App() -> impl IntoView {
             <Show when=move || problem.get().is_some()>
                 <p class="problem">{move || problem.get()}</p>
             </Show>
+            <probe::Probe />
             <ol class="lines">
                 <For each=move || lines.get() key=|line| line.sequence let:line>
                     <li class=format!("line {}", line.speaker)>

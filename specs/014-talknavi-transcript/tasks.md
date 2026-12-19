@@ -122,16 +122,16 @@ of work").
 
 ### Capture, and Mac check 2
 
-- [ ] T020 Implement `open(source, sink)` in `projects/talknavi/crates/capture/src/lib.rs` and
+- [X] T020 Implement `open(source, sink)` in `projects/talknavi/crates/capture/src/lib.rs` and
   `projects/talknavi/crates/capture/src/macos.rs` with `cpal`: the default input for the microphone,
   the default output as loopback for the computer's audio, reopening once when the device is lost;
   `CaptureError::Unsupported` off macOS, with a test of that (research R4, contracts/parts.md; FR-003).
   Checked with `projects/talknavi/build/check-macos.sh` (research R11)
-- [ ] T022 Implement the probe in `projects/talknavi/crates/app/src/probe.rs` (both sources for
+- [X] T022 Implement the probe in `projects/talknavi/crates/app/src/probe.rs` (both sources for
   10 s, each one's level and `SourceState`, including the microphone's permission through
-  AVFoundation), its `probe` command in `projects/talknavi/crates/shell/src/main.rs` and its view in
+  AVFAudio), its `probe` command in `projects/talknavi/crates/shell/src/main.rs` and its view in
   `projects/talknavi/crates/ui/src/probe.rs` (contracts/parts.md, data-model.md: `SourceState`)
-- [ ] T023 Write "Round 2" of `projects/talknavi/docs/mac-checklist.md`, including refusing each
+- [X] T023 Write "Round 2" of `projects/talknavi/docs/mac-checklist.md`, including refusing each
   permission in turn
 - [ ] T024 [maintainer] Mac check 2: run Round 2 and report the levels and what a refused permission shows
 - [ ] T025 Record T024's result; settle how a refused system-audio permission is detected and shown,

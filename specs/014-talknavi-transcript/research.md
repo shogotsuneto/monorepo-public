@@ -206,6 +206,20 @@ and checked first (plan, "Order of work").
 - **Device changes** (edge case): cpal reports a lost device through the stream's error callback;
   `capture` then reopens the default device once and reports the source as stopped if that fails.
 
+- **As built**:
+  - cpal's stream stays on the thread that made it, so each source has a thread that holds it; the
+    part that keeps it open across a lost device is plain Rust and tested everywhere, with a
+    stand-in for the stream. "Lost" is cpal's `DeviceChanged`, `DeviceNotAvailable` and
+    `StreamInvalidated`: the default device is opened again, which also reads its rate and channel
+    count anew. A reopening that fails stops the source; `Capture::failure` says why (the contract's
+    `open` is unchanged, this is one more method).
+  - The microphone's permission is read through `AVAudioApplication.recordPermission`, in AVFAudio
+    (`objc2-avf-audio`, already in the lockfile through cpal), not AVFoundation as planned: the same
+    answer without a second framework.
+  - "Sound received" is any sample above 0.0001 of full scale: a refused permission and a computer
+    that plays nothing both deliver exact silence, a microphone in a quiet room does not.
+  - Not run: nothing of `macos.rs` runs off a Mac. Mac check 2 is its first run.
+
 ## R5. Model
 
 - **Decision**: `openai/whisper-large-v3-turbo` (about 1.6 GB) as the model, because the person's
@@ -299,6 +313,12 @@ and checked first (plan, "Order of work").
     "ask what you can do for your country");
   - a level that has not dipped for 3 s is taken as the room, so a noise that comes to stay (a fan)
     ends the utterance it started instead of holding it open.
+  - speech at the very first sample was lost (Mac check 1, R3): the first 0.2 s set the floor and
+    were thrown away, and speech in them made the floor so high that the words after were quiet.
+    Now those frames are kept as the start of an utterance that begins right after them, and the
+    floor they set is capped (`loudest_room`, 0.007 RMS: a room louder than that at the start is
+    treated like a noise that came to stay). Speech softer than about 0.02 RMS in the very first
+    0.2 s can still be lost.
 - **Short utterances are harder**: the public recording's speaker pauses for over 0.6 s between
   phrases, which makes four utterances; `tiny` hears the one-second "Ask not" as "As not!". A larger
   model has more to go on; if the hand checks show the same with it, the pause that ends an

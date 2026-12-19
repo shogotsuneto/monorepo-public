@@ -60,3 +60,46 @@ What is expected: the tests pass; the window shows the line; for `large-v3-turbo
 about ten seconds is recognised in under three (each line of step 4 says how long the speech was and
 how long recognising it took), and the Japanese text is right. If the large model is too slow,
 `small` is the fallback and the lines show what its Japanese is like.
+
+## Round 2 — the microphone, the computer's audio, and the permissions
+
+It answers: does talknavi receive both sources, and what does it see when a permission is refused.
+Nothing is recognised or written in this round. The app is opened three times; each time it starts
+the probe by itself: both sources are open for ten seconds, and the window shows for each its level,
+the loudest sample so far, and its state. Quit the app with ⌘Q each time: the block goes on.
+
+Have something that plays sound ready (a video, music), through the speakers or headphones.
+
+```sh
+echo "== 1. first run: allow both prompts, speak, and play something"
+bazel run -c opt //projects/talknavi:run -- probe 2>&1 | tail -4 | cut -c1-300
+echo "== 2. now refuse the microphone: System Settings > Privacy & Security > Microphone > talknavi off. Then press Return"
+read
+bazel run -c opt //projects/talknavi:run -- probe 2>&1 | tail -4 | cut -c1-300
+echo "== 3. microphone back on; refuse the computer's audio: Privacy & Security > Screen & System Audio Recording > System Audio Recording Only > talknavi off. Then press Return"
+read
+bazel run -c opt //projects/talknavi:run -- probe 2>&1 | tail -4 | cut -c1-300
+echo "== done. Switch both back on if you like"
+```
+
+What to look at, each time, while speaking and with something playing:
+
+1. First run. macOS asks twice: for the microphone, and for the computer's audio. What do the two
+   prompts say? After allowing, does `microphone` move when you speak, and `computer` when
+   something plays? If a prompt came too late for the ten seconds, press the button in the window
+   to probe again.
+2. Microphone refused. What does `microphone` show: "not permitted", or "no sound received yet"?
+   Does macOS ask again?
+3. Computer's audio refused. What does `computer` show while something plays: "no sound received
+   yet", "not permitted", or "failed" with a reason? Does macOS ask again?
+
+Also, if you can: during a probe, plug in or unplug headphones. Does the source go on (the level
+still moves), or does it show "failed"?
+
+What to report: for each run, the two lines the window ends with (state and "loudest"), the
+prompts' texts, and anything the terminal printed. A screenshot of the window is as good.
+
+What is expected: in the first run both sources end with "sound received". In the second the
+microphone shows "not permitted". The third is the open question (research.md, R12): macOS has no
+call that tells whether the computer's audio was refused, so "no sound received yet" is the likely
+answer, and what the app says to the person in that case is decided from this round.
