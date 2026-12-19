@@ -1,0 +1,124 @@
+# Research: publishing heptapedal's image and chart
+
+## R1. Versions come from tags
+
+- **Decision**: `version.sh` computes every version.
+  - Release: the tag `heptapedal/vX.Y.Z` or `heptapedal/vX.Y.Z-<pre>` gives the version. Anything
+    else is refused.
+  - Development: `<next>-dev.<commit>` where `<next>` is the patch after the highest final release
+    among the repository's `heptapedal/v*` tags, and not lower than the chart's committed version
+    (0.3.7 until the first release). The tags are read from the remote in the workflow and passed
+    to the script, so the script needs no git and is tested with lists of tags.
+  - The moving chart version is `0.0.0-main`: a constant, so that "the latest from `main`" needs no
+    knowledge of releases. The moving image tag is `main`.
+- **Rationale**: the source repository kept "the next version" in `Chart.yaml` and opened a pull
+  request after each release to raise it. That pull request is a bot's change without a spec, which
+  the constitution allows only for dependency updates, and CI (required to merge) does not start on
+  pull requests opened with a run's own token. Asked of the maintainer, who chose tags.
+- **Rejected**: the bump pull request with a third exception in the constitution; no automation, with
+  an agent asked after each release. A moving `<next>-dev` chart version, as the source had: its
+  name changes with every release, and the Makefile would need the tags to find it.
+- The chart's committed `version` stays 0.3.7: it is what the local cluster shows and the floor for
+  development versions. Raising it by hand (to 0.4.0) moves development versions without a release.
+
+## R2. Pushing
+
+- **Image**: `oci_push` (rules_oci) as `//projects/heptapedal:image_push`, run with
+  `--config=release` and `--tag` arguments. It pushes by digest and then tags. It reads the
+  registry login `docker login` leaves on the runner. A probe target built in the agent container
+  (the tool it needs downloads through the firewall).
+- **Chart**: `stamp_chart.sh` copies the chart and writes `version`, `appVersion`,
+  `image.repository`, `image.tag` and `image.pullPolicy`; then `helm package` and `helm push`.
+  The script uses `sed` on the lines the chart has today and fails if a line it expects is missing;
+  its test runs on the real chart, so a change to the chart that breaks it fails in a pull request.
+- **Image tags**: development `sha-<commit>` and `main`; release `X.Y.Z`. The chart points at
+  `sha-<commit>` or `X.Y.Z`, never at a moving tag.
+- **Package links**: the image carries the label `org.opencontainers.image.source` and the chart
+  `sources:`, both the repository's address. GitHub links a package to the repository named there,
+  which is what lets later runs write to it.
+- **Rejected**: building with Docker in the workflow (the source's way): a second build made another
+  way, which part 3a removed. Pinning the chart to the image's digest: the chart's templates take a
+  tag, and changing them is a change to the chart's interface.
+
+## R3. Link-time optimization, in the published build only
+
+- **Measured** (agent container, Linux arm64, no cache, `bazel build //projects/heptapedal:image`):
+
+| | as today | `lto=fat`, `codegen_units=1` |
+|---|---|---|
+| Time | 259 s | 398 s |
+| `hepta` | 40.5 MB | 25.5 MB |
+| `hepta-agent-auth` | 14.8 MB | 10.7 MB |
+| `sqlx` | 6.6 MB | 4.5 MB |
+| The site's wasm, after `wasm-opt` | 2.01 MB | 2.29 MB |
+
+- **Decision** (the maintainer's): a `release` configuration in `.bazelrc` sets rules_rust's `lto`
+  and `codegen_units`; only the publishing workflows use it. They run `image_test` with it before
+  pushing, so what is published was checked, even though pull requests check the build without it.
+- The wasm gets larger with these settings. The transition that builds the browser half sets both
+  back to their defaults, so the site is the same in every build. If that turns out not to be
+  possible in the transition, the wasm is published 0.3 MB larger and this file says so.
+- **Rejected**: everywhere (pull requests' CI is close to 10 minutes already; a one-line change
+  would relink everything with full optimization); nowhere.
+- Effect on speed: not measured.
+
+## R4. Refusing to replace a release, and reruns
+
+- The chart is pushed last. A release exists when its chart exists: the run stops at the start if
+  the chart at that version is already there (`helm show chart`).
+- If the image at that version exists and the chart does not (an earlier run failed in between), the
+  image is not pushed again and the run goes on to the chart. So a failed release can be rerun, and
+  a finished one cannot be replaced.
+- Development versions carry the commit; pushing the same commit again replaces like with like.
+- Concurrency: development runs cancel older ones; a release run is never cancelled.
+
+## R5. Permissions and the environment
+
+- `heptapedal-publish.yml`: `on: push` to `main` with path filters, and manual start;
+  `permissions: contents: read, packages: write`.
+- `heptapedal-release.yml`: `on: push` of tags `heptapedal/v*`; `contents: write` (the release
+  page), `packages: write`.
+- Both jobs name the environment `heptapedal-publish`. The maintainer creates it and limits it to
+  `main` and tags `heptapedal/v*` (Settings → Environments). Without that step GitHub creates the
+  environment unrestricted on first use and the workflows still run.
+- What the environment does and does not do: it stops these jobs from running for another branch or
+  tag. It does not stop someone with push access from adding another workflow that asks for
+  `packages: write`; forks cannot (their token is read-only), and agents cannot push workflow
+  files. With no stored secret there is nothing else to guard; the constitution asks for the
+  environment and it is where a secret would go.
+- The release page is made with `gh release create --generate-notes`.
+
+## R6. Tools on the runner
+
+- `helm`, `docker` and `gh` come with GitHub's runner image and are not pinned here. They package
+  and upload; what goes into the artifacts is decided by Bazel and the tested scripts.
+- **Rejected for now**: pinning `helm` in `.mise.toml` and installing it in the workflow: one more
+  download per run for a tool whose output format is stable. Can be added if a runner update breaks
+  a run.
+
+## R7. Cache and time
+
+- The publishing run restores `main`'s build cache and saves none of its own. The optimized link is
+  redone in full on every run whatever the cache holds; the rest mostly comes from the cache.
+- Expected from the measurements: 8 to 12 minutes on a runner. Measured after the merge (an issue);
+  if it is over 15 minutes (SC-001), a cache of its own is the first thing to try.
+
+## R8. The local cluster's option for published artifacts
+
+- `APP_CHART` becomes `oci://ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app` and
+  `APP_CHART_VERSION` defaults to `0.0.0-main`, in the Makefile and in `helmfile.yaml.gotmpl`.
+- The embeddings option is unchanged and keeps the source's packages.
+- Until the first publication from `main`, `APP=remote` has nothing to fetch under the new name.
+
+## R9. The TLS check
+
+- Since part 1, `sqlx` connects with rustls and the system's certificates instead of OpenSSL. The
+  image's own `sqlx` command uses the same library and the image's certificates, so running it
+  against the real database from the locally built image checks what matters, before the merge:
+  `docker load` the archive `make images` writes, then `sqlx migrate info`, which connects and
+  lists, and changes nothing.
+- The connection must really use TLS: the block sets `PGSSLMODE=require` unless the address says
+  more. To be confirmed in the library's source while implementing that it reads this variable;
+  otherwise the block says how to add the setting to the address.
+- The address is a secret and stays in the maintainer's shell; the block passes the variable by
+  name. The maintainer reports "connected" or the error message, not the address.
