@@ -40,14 +40,14 @@ microphone's level moves when speaking; the computer's level moves when a video 
 each permission in turn (System Settings) and report what the probe shows. Settles the open point on
 FR-020 (research R12).
 
-### Round 3 — the app
+### Round 3 — one short session
 
-The spec's acceptance scenarios, in the checklist's order, including:
+Cut down on 2026-12-19 at the maintainer's request: the full list was too heavy for a person. One
+session with fixed sentences, two spoken by the Mac (`other`) and two read by the person (`me`),
+then Stop; the block prints the transcript file. It proves that the app as a whole produces
+labelled lines and a file (US1, US2 scenario 1).
 
-- a test call or a played video: lines within 5 s, right labels (SC-001, SC-002); Japanese and English;
-- Stop: the file is shown, opens, and matches the window (SC-004);
-- first use on a Mac without the model: size shown, download after agreeing, progress, resume after
-  quitting half-way (US3);
-- network off: a session works (SC-006); with it on, `nettop -p <pid>` shows no connection during a session;
-- quit the app during a session: the file holds the lines shown (US2, scenario 3);
-- a two-hour session, once (SC-007).
+Not run before the merge, listed with reasons in issue #27: first use in the window (US3), a
+refused permission during a session, quitting during a session, unplugging, no network (SC-006),
+the window's following, the times of SC-004 and SC-005, a real ten-minute call (SC-001 to SC-003),
+and two hours (SC-007).

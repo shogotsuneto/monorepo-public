@@ -421,3 +421,15 @@ and checked first (plan, "Order of work").
 - Targets are visible inside `//projects/talknavi` only.
 - CI: the cold build grows by several hundred packages (candle, Tauri). Its time and the cache's size (limit 3 GB,
   specs/009-heptapedal-bazel-build/research.md R8) are measured on the pull request and reported.
+
+### Added 2026-12-19: the last round is cut down
+
+- **Decision**: Round 3 is one session of about five minutes with a fixed script (the Mac's `say`
+  for `other`, two sentences read aloud for `me`) whose output the agent compares with the script.
+  The other acceptance checks that need a person are not run before the merge; they are issue #27,
+  each with its reason. Ideas to make checks lighter (files shared from the host, a longer script,
+  a run that drives itself) are issue #28.
+- **Why**: the maintainer found the full Round 3 (eleven items and a two-hour session) too heavy.
+  A check nobody runs proves nothing; a short one that is run does.
+- **Cost**: SC-001 to SC-007 are not measured before the merge, and first use in the window, a
+  refused permission during a session and quitting during a session are first seen in real use.

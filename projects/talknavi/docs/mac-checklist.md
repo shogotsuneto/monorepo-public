@@ -104,72 +104,50 @@ microphone shows "not permitted". The third is the open question (research.md, R
 call that tells whether the computer's audio was refused, so "no sound received yet" is the likely
 answer, and what the app says to the person in that case is decided from this round.
 
-## Round 3 — the app
+## Round 3 — one short session
 
-The whole thing, as a person uses it. It takes about half an hour, plus a long session once. Have
-headphones, something that plays speech (a video, a podcast; English and Japanese if you can), and
-if possible a test call with another device or person.
+About five minutes. It answers the one question nothing else can: does the app, as a whole, turn
+what is said on both sides into labelled lines and a file? Everything in it has only been tested in
+parts, on Linux, with fake devices.
 
-The model `large-v3-turbo` is already on this Mac from Round 1. Step 1 moves it away to see first
-use, and puts nothing back by itself: the app downloads it again (1.6 GB).
+What is said is fixed, so that the transcript can be compared with it: the Mac speaks two sentences
+(they are the computer's audio, so `other`), and you read two (`me`). Wear headphones: through the
+speakers the microphone hears the Mac's voice too.
 
 ```sh
-models="$HOME/Library/Application Support/talknavi/models"
-echo "== 1. first use: the model is moved away. In the window: read what it says, press Download, quit (Cmd-Q) at about half"
-mv "$models" "$models.round3" 2>/dev/null
-bazel run -c opt //projects/talknavi:run 2>&1 | tail -3 | cut -c1-300
-echo "== 2. first use, again: the download continues. Let it finish, then do steps A to F below, then quit"
-bazel run -c opt //projects/talknavi:run 2>&1 | tail -3 | cut -c1-300
-echo "== 3. the transcripts"
-ls -l "$HOME/Documents/talknavi" | tail -5
-echo "== 4. once the app works: the old copy of the model can go"
-echo "rm -rf \"$models.round3\""
+log=/tmp/talknavi-round3.txt
+bazel run -c opt //projects/talknavi:run > "$log" 2>&1 &
+echo "== The app opens in a moment. Headphones on, press Start (allow if macOS asks), then press Enter here"
+read
+date +"== %H:%M:%S the Mac speaks two sentences: they should appear as other"
+say "Good morning. Can you hear me well today?"
+sleep 3
+say -v Kyoko "今日の会議は三時から始めます。" || echo "(no Japanese voice on this Mac: skipped)"
+sleep 3
+echo "== Now you. Read these two aloud, with a pause between; they should appear as me:"
+echo "   Let us move the release to next Thursday."
+echo "   来週の木曜日にリリースを延期しましょう。"
+echo "== Then press Stop, wait for Saved, quit the app with Cmd-Q, and press Enter here"
+read
+wait
+echo "== the transcript"
+file=$(ls -t "$HOME/Documents/talknavi"/*.txt 2>/dev/null | head -1)
+basename "$file"
+cat "$file"
+echo "== the end of the app's output"
+tail -5 "$log" | cut -c1-300
 ```
 
-In step 1, look at:
+What to report: the output from `== ... the Mac speaks` on, and three answers.
 
-- what the window says before anything is downloaded: the model's name, its size, where it comes
-  from; that nothing is downloaded until you press Download; the progress while it runs.
+| Look at | Why |
+|---|---|
+| Did each line appear within a few seconds of the end of its sentence? | The delay is the point of the app (SC-001), and the file does not record it. |
+| Did the two meters, `me` and `other`, move with the right side? | It shows the two sources are not swapped or mixed before recognition. |
+| After Stop: did "Saved:" appear, and are the window's lines the ones in the output? | The window and the file read the same stream separately; this is the first time both run. |
 
-In step 2, look at:
+The words and the labels are read from the output; you do not need to judge them.
 
-- the download goes on from where it stopped, and says so; when it finishes, "Loading the speech
-  model…" and then Start becomes available by itself.
-
-Then, in the same run:
-
-- **A. Start.** With headphones on, press Start. macOS should not ask again (it asked in Round 2);
-  if it does, allow. The two meters, `me` and `other`, move with your voice and with what plays.
-- **B. Lines.** Speak a sentence and pause: a line labelled `me` within about five seconds of the
-  pause? Play speech: lines labelled `other`? Speak while it plays: each side on its own lines, no
-  words of one in the other's? Stay silent with nothing playing for a minute: no line? Try both
-  languages. Are the words right enough to follow?
-- **C. The window.** Click on another app: the window stays on top? Move it, resize it. When the
-  lines fill it, the newest stays visible; scroll back: your place is kept while new lines arrive,
-  and "Jump to newest" brings you back.
-- **D. Unplug.** Take the headphones off or unplug them during the session: do lines go on?
-- **E. Stop.** Press Stop in the middle of a sentence. The button says "Finishing…", the last words
-  still arrive, and the window shows "Saved:" with the file. "Show in Finder" shows it. Open it: the
-  same lines as in the window, in the same order? How long from Stop to "Saved:"?
-- **F. Again.** Press Start again: the window starts empty, and a second file is written.
-
-Then, each on its own run of `bazel run -c opt //projects/talknavi:run`:
-
-- **G. Open to running.** Quit, open again: how long from the window appearing to Start being
-  available? Is anything asked?
-- **H. No network.** Turn Wi-Fi off, run a short session: the same as before?
-- **I. Quit during a session.** Start, get a few lines, quit with ⌘Q without Stop. Does the file in
-  `~/Documents/talknavi` hold the lines that were shown?
-- **J. One permission refused.** As in Round 2, refuse the microphone, start a session, play
-  something: `other` is transcribed, and the window says why `me` is not and where to allow it?
-  Then the other way round: the window says that no sound was received from the computer, and where
-  to allow it, while `me` is transcribed? Switch both back on.
-- **K. A long session, once.** Leave a session running for two hours with something playing (a long
-  talk). At the end: is the window still quick to scroll and to stop? Does the file have every line?
-
-What to report: for each letter, "as written" or what differed; the times asked for in E and G;
-two or three lines that came out wrong, if any; a screenshot of the window during a session.
-
-What is expected, from the spec: lines within 5 s of the pause for at least nine utterances in ten;
-the right label on at least 95% of lines with headphones on; Stop to the complete file within 10 s;
-open to a running session in under 10 s once the model is there; no difference without a network.
+The checks left out of this round, with why each matters, are in
+[issue #27](https://github.com/shogotsuneto/monorepo-public/issues/27); ideas for making all of
+this lighter are in [issue #28](https://github.com/shogotsuneto/monorepo-public/issues/28).
