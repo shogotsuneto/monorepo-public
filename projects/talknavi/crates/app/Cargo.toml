@@ -22,4 +22,5 @@ talknavi-view = { path = "../view" }
 anyhow = { workspace = true }
 clap = { workspace = true }
 hound = { workspace = true }
-time = { workspace = true }
+# The session's times are local (contracts/transcript-file.md).
+time = { workspace = true, features = ["local-offset"] }

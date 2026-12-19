@@ -21,3 +21,9 @@ pub fn models() -> Option<PathBuf> {
     };
     Some(data.join("talknavi/models"))
 }
+
+/// The folder of the transcript files: `~/Documents/talknavi`
+/// (specs/014-talknavi-transcript/contracts/transcript-file.md).
+pub fn transcripts() -> Option<PathBuf> {
+    Some(home()?.join("Documents/talknavi"))
+}

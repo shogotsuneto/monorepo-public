@@ -22,7 +22,7 @@ fn words(source: &SourceView) -> String {
 }
 
 /// A level for the eye: quiet speech is a few hundredths of full scale.
-fn shown(level: f32) -> f64 {
+pub(crate) fn shown(level: f32) -> f64 {
     f64::from(level.clamp(0.0, 1.0).sqrt())
 }
 

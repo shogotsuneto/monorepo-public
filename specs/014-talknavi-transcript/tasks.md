@@ -149,21 +149,21 @@ the engine is fast enough and both sources deliver sound.
 **Independent Test**: on the Mac, start a session while a video plays and speak; both sides' words
 appear with the right label.
 
-- [ ] T027 [US1] Test first, in `projects/talknavi/crates/app/src/session.rs`: `Idle → Running →
+- [X] T027 [US1] Test first, in `projects/talknavi/crates/app/src/session.rs`: `Idle → Running →
   Finishing → Idle`; Start is refused in `Finishing` and when no source can be captured; no capture
   exists outside `Running` (data-model.md: `Session` states, `Session.sources`; FR-001, FR-004,
   FR-020). Then implement the session, wiring `capture`, the pipeline and the recogniser; the model
   is loaded when the app starts, not at Start, so that a session begins at once (SC-005)
-- [ ] T028 [US1] Test first, in `projects/talknavi/crates/view/src/state.rs`: lines are added in
+- [X] T028 [US1] Test first, in `projects/talknavi/crates/view/src/state.rs`: lines are added in
   order; the view follows the newest line unless scrolled back, and "jump to newest" restores it;
   the status text for each `SourceState` (data-model.md: `LineView`, `SessionView`, `following`;
   FR-002, FR-011, FR-021). Then implement `SessionView` and the window state
-- [ ] T029 [US1] Implement the window: the `start` and `stop` commands and the `line` and `state`
+- [X] T029 [US1] Implement the window: the `start` and `stop` commands and the `line` and `state`
   events in `projects/talknavi/crates/shell/src/main.rs` (contracts/parts.md), and in
   `projects/talknavi/crates/ui/src/lib.rs` and `projects/talknavi/crates/ui/style.css` the
   Start/Stop control, the per-source status, the line list and failures in plain words; always on
   top, movable and resizable (FR-010, FR-021, research R2); a two-hour list stays responsive (SC-007)
-- [ ] T030 [US1] Handle a device change and a source failing during a session: `SourceState::Failed`
+- [X] T030 [US1] Handle a device change and a source failing during a session: `SourceState::Failed`
   shown, the other source continues; after the Mac sleeps the session continues or is shown as
   stopped, with the file intact (spec edge cases, FR-021), with a test in
   `projects/talknavi/crates/app/src/session.rs` using a capture stub
@@ -176,15 +176,15 @@ appear with the right label.
 
 **Independent Test**: run a short session, press Stop, open the file shown and compare it with the window.
 
-- [ ] T031 [P] [US2] Test first, in `projects/talknavi/crates/core/src/transcript_file.rs`: the name
+- [X] T031 [P] [US2] Test first, in `projects/talknavi/crates/core/src/transcript_file.rs`: the name
   from the start time, `-2` when taken; the heading and line format; each line flushed; no file
   without a line; lines missed while writing failed are written first on recovery
   (contracts/transcript-file.md; data-model.md: `Session.file`; FR-012, FR-013). Then implement the
   writer as a `LineStream` subscriber
-- [ ] T032 [US2] In `projects/talknavi/crates/app/src/session.rs`: on Stop, end capture, recognise
+- [X] T032 [US2] In `projects/talknavi/crates/app/src/session.rs`: on Stop, end capture, recognise
   waiting utterances, then mark the file complete and set `Session.ended` (data-model.md:
   `Session.ended`); test that lines produced after Stop reach the file (US2 scenario 1)
-- [ ] T033 [US2] After Stop show the file's location and a "Reveal" action in
+- [X] T033 [US2] After Stop show the file's location and a "Reveal" action in
   `projects/talknavi/crates/ui/src/lib.rs`, with the `reveal` command (`open -R`) in
   `projects/talknavi/crates/shell/src/main.rs`, and show a write failure at once (FR-014, FR-021)
 
@@ -195,25 +195,25 @@ appear with the right label.
 **Independent Test**: on a Mac without the model, start the app, follow it to a working session;
 restart and nothing is asked.
 
-- [ ] T034 [US3] Test first, in `projects/talknavi/crates/app/src/first_use.rs`: the steps shown for
+- [X] T034 [US3] Test first, in `projects/talknavi/crates/app/src/first_use.rs`: the steps shown for
   each combination of `Model` state and `SourceState`; the download starts only after agreeing; Start
   is available at once when everything is ready (US3 scenarios 1, 2, 5). Then implement the state
-- [ ] T035 [US3] In `projects/talknavi/crates/ui/src/first_use.rs`, with the `agree_download`
+- [X] T035 [US3] In `projects/talknavi/crates/ui/src/first_use.rs`, with the `agree_download`
   command in `projects/talknavi/crates/shell/src/main.rs`: the first-use view — what is
   downloaded, from where, its size, progress, resume; which permission is missing and how to grant
   it, with the result of T025 for the computer's audio (FR-019, FR-020)
-- [ ] T036 [US3] Test in `projects/talknavi/crates/recognize/src/model.rs` that with the model
+- [X] T036 [US3] Test in `projects/talknavi/crates/recognize/src/model.rs` that with the model
   `Ready` no network call is made, and confirm by reading that `reqwest` is used only in that module
   and that nothing reads a key or an account (FR-016, FR-017, FR-018)
 
 ## Phase 6: Polish and the final check
 
-- [ ] T037 [P] Write `projects/talknavi/README.md`: what it does, macOS 14.6, headphones, how to
+- [X] T037 [P] Write `projects/talknavi/README.md`: what it does, macOS 14.6, headphones, how to
   build and run, where files go, the known limits (re-asked permissions after a rebuild, echo
   without headphones, "other" is everything the computer plays)
-- [ ] T038 Write "Round 3" of `projects/talknavi/docs/mac-checklist.md`: every acceptance scenario
+- [X] T038 Write "Round 3" of `projects/talknavi/docs/mac-checklist.md`: every acceptance scenario
   that needs a Mac, FR-006, and SC-001 to SC-007 (quickstart; FR-024)
-- [ ] T039 Run quickstart "In the container or CI", including step 5's deliberate breaks; report CI
+- [X] T039 Run quickstart "In the container or CI", including step 5's deliberate breaks; report CI
   time and cache size on the pull request (research R13)
 - [ ] T040 [maintainer] Mac check 3: run Round 3 and report
 - [ ] T041 Fix what T040 finds; confirm `tasks.md` matches what was implemented; update the pull

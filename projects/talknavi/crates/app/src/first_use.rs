@@ -82,6 +82,20 @@ pub struct Setup {
     pub load: Box<Load>,
 }
 
+/// First use as the app has it: the app's model, from huggingface.co, on the GPU when there is one.
+pub fn device_setup() -> Setup {
+    Setup {
+        pin: model::find(crate::DEFAULT_MODEL).expect("the app's model is pinned"),
+        models: crate::paths::models(),
+        fetch: Box::new(model::Http),
+        load: Box::new(|directory| {
+            let whisper =
+                talknavi_recognize::Whisper::load(directory, talknavi_recognize::Compute::Auto)?;
+            Ok(Box::new(whisper) as Box<dyn Recognizer>)
+        }),
+    }
+}
+
 /// Brings the session from "no model" to "Start works". Cheap to clone.
 #[derive(Clone)]
 pub struct FirstUse {

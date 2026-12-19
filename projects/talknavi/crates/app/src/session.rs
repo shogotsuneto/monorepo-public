@@ -41,6 +41,28 @@ pub enum Notice {
     State(SessionView),
 }
 
+/// The clock of this machine, in its local time. Call it before any other thread exists: the
+/// offset is read once, here, and reading it is only safe then. UTC when it cannot be read.
+pub fn local_clock() -> Clock {
+    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
+    Arc::new(move || time::OffsetDateTime::now_utc().to_offset(offset))
+}
+
+/// The world as the app has it: the real devices.
+pub fn device_world(
+    clock: Clock,
+    transcripts: PathBuf,
+    notify: Arc<dyn Fn(Notice) + Send + Sync>,
+) -> World {
+    World {
+        open: Box::new(probe::open_device),
+        microphone_permission: Box::new(talknavi_capture::microphone_permission),
+        clock,
+        transcripts,
+        notify,
+    }
+}
+
 /// A model that outlives sessions: each session's pipeline borrows it.
 type SharedRecognizer = Arc<Mutex<Box<dyn Recognizer>>>;
 

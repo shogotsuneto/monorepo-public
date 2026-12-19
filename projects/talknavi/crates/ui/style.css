@@ -3,16 +3,116 @@
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
 }
 
+html,
 body {
+  height: 100%;
+}
+
+/* The lines take what the rest leaves, and scroll by themselves. */
+body {
+  margin: 0;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+button {
+  font: inherit;
+}
+
+header button {
+  min-width: 5.5em;
+  padding: 4px 10px;
+  font-weight: 600;
+}
+
+.meters {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: 3.2em 1fr;
+  gap: 8px;
+  align-items: center;
+  color: GrayText;
+}
+
+.meter meter {
+  width: 100%;
+}
+
+.meter.not_permitted,
+.meter.failed {
+  color: #b3261e;
+}
+
+.note,
+.first-use p {
   margin: 0;
 }
 
-main {
-  padding: 8px 10px;
+.note {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, CanvasText 8%, Canvas);
+}
+
+.first-use {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, CanvasText 8%, Canvas);
+}
+
+.first-use button {
+  justify-self: start;
+}
+
+.first-use progress {
+  width: 100%;
+}
+
+.jump {
+  align-self: center;
+}
+
+footer {
+  display: grid;
+  gap: 4px;
+}
+
+.file {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  color: GrayText;
+  overflow-wrap: anywhere;
+}
+
+.tools summary {
+  color: GrayText;
+  cursor: default;
 }
 
 .problem {
-  margin: 0 0 8px;
+  margin: 0;
   padding: 6px 8px;
   border-radius: 6px;
   background: #b3261e;
@@ -20,6 +120,9 @@ main {
 }
 
 .lines {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -51,10 +154,6 @@ main {
 
 .text {
   overflow-wrap: anywhere;
-}
-
-.probe button {
-  font: inherit;
 }
 
 .sources {

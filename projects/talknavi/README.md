@@ -7,6 +7,35 @@ the machine itself; no audio or text leaves it. Why it is built this way:
 
 Status: in progress. macOS 14.6 or later on Apple silicon; Linux and Windows are in view, not built.
 
+## Using it
+
+Open the app before a meeting and press **Start**. A small window stays above the others; each time
+somebody pauses, what was said appears as a line within a few seconds. **Stop** ends the session;
+the lines still being recognised are added, and the window shows where the transcript was saved.
+
+- **Wear headphones.** Without them the microphone also hears the other side, and their words
+  appear twice, once as `me`.
+- **The first time**, the app asks before downloading its speech model (`large-v3-turbo`, 1.6 GB,
+  from huggingface.co, once), and macOS asks twice at the first Start: for the microphone, and for
+  the computer's audio. With one of them refused the other side is still transcribed, and the
+  window says what is missing. macOS does not tell an app that the computer's audio was refused:
+  the window then says that no sound has been received from the computer yet, and where to allow it.
+- **`other` is everything the computer plays**, not only the meeting: a video or a notification
+  sound that holds speech becomes a line too.
+- **Nothing leaves the Mac.** After the model's download the app makes no network connection; it
+  needs no account and no key. The audio is not stored; only the text is.
+
+Where files go:
+
+| What | Where |
+|---|---|
+| Transcripts | `~/Documents/talknavi/talknavi-YYYY-MM-DD-HHMMSS.txt`, one per session with at least one line ([format](../../specs/014-talknavi-transcript/contracts/transcript-file.md)) |
+| The model | `~/Library/Application Support/talknavi/models/` (delete the folder to get the space back) |
+
+Known limits: the app is built on the Mac that runs it and signed without an identity, so macOS may
+ask for the permissions again after a rebuild. Speech softer than the room in the first fifth of a
+second of a session can be lost. Recognition is Whisper's: names and rare terms can come out wrong.
+
 ## Layout
 
 ```text
@@ -44,7 +73,7 @@ bazel run -c opt //projects/talknavi:run -- probe                           # th
 bazel run -c opt //projects/talknavi/crates/app:transcribe -- [--model NAME] [--cpu] FILE.wav
 ```
 
-The probe (also a button in the window) opens the microphone and the computer's audio for ten
+The probe (in the window under "Check the sound", while no session runs) opens the microphone and the computer's audio for ten
 seconds and shows each one's level and state. It recognises nothing and writes nothing.
 
 `transcribe` recognises a WAV file as the app would and prints each utterance with the time

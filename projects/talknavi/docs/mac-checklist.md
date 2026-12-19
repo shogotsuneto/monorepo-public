@@ -103,3 +103,73 @@ What is expected: in the first run both sources end with "sound received". In th
 microphone shows "not permitted". The third is the open question (research.md, R12): macOS has no
 call that tells whether the computer's audio was refused, so "no sound received yet" is the likely
 answer, and what the app says to the person in that case is decided from this round.
+
+## Round 3 — the app
+
+The whole thing, as a person uses it. It takes about half an hour, plus a long session once. Have
+headphones, something that plays speech (a video, a podcast; English and Japanese if you can), and
+if possible a test call with another device or person.
+
+The model `large-v3-turbo` is already on this Mac from Round 1. Step 1 moves it away to see first
+use, and puts nothing back by itself: the app downloads it again (1.6 GB).
+
+```sh
+models="$HOME/Library/Application Support/talknavi/models"
+echo "== 1. first use: the model is moved away. In the window: read what it says, press Download, quit (Cmd-Q) at about half"
+mv "$models" "$models.round3" 2>/dev/null
+bazel run -c opt //projects/talknavi:run 2>&1 | tail -3 | cut -c1-300
+echo "== 2. first use, again: the download continues. Let it finish, then do steps A to F below, then quit"
+bazel run -c opt //projects/talknavi:run 2>&1 | tail -3 | cut -c1-300
+echo "== 3. the transcripts"
+ls -l "$HOME/Documents/talknavi" | tail -5
+echo "== 4. once the app works: the old copy of the model can go"
+echo "rm -rf \"$models.round3\""
+```
+
+In step 1, look at:
+
+- what the window says before anything is downloaded: the model's name, its size, where it comes
+  from; that nothing is downloaded until you press Download; the progress while it runs.
+
+In step 2, look at:
+
+- the download goes on from where it stopped, and says so; when it finishes, "Loading the speech
+  model…" and then Start becomes available by itself.
+
+Then, in the same run:
+
+- **A. Start.** With headphones on, press Start. macOS should not ask again (it asked in Round 2);
+  if it does, allow. The two meters, `me` and `other`, move with your voice and with what plays.
+- **B. Lines.** Speak a sentence and pause: a line labelled `me` within about five seconds of the
+  pause? Play speech: lines labelled `other`? Speak while it plays: each side on its own lines, no
+  words of one in the other's? Stay silent with nothing playing for a minute: no line? Try both
+  languages. Are the words right enough to follow?
+- **C. The window.** Click on another app: the window stays on top? Move it, resize it. When the
+  lines fill it, the newest stays visible; scroll back: your place is kept while new lines arrive,
+  and "Jump to newest" brings you back.
+- **D. Unplug.** Take the headphones off or unplug them during the session: do lines go on?
+- **E. Stop.** Press Stop in the middle of a sentence. The button says "Finishing…", the last words
+  still arrive, and the window shows "Saved:" with the file. "Show in Finder" shows it. Open it: the
+  same lines as in the window, in the same order? How long from Stop to "Saved:"?
+- **F. Again.** Press Start again: the window starts empty, and a second file is written.
+
+Then, each on its own run of `bazel run -c opt //projects/talknavi:run`:
+
+- **G. Open to running.** Quit, open again: how long from the window appearing to Start being
+  available? Is anything asked?
+- **H. No network.** Turn Wi-Fi off, run a short session: the same as before?
+- **I. Quit during a session.** Start, get a few lines, quit with ⌘Q without Stop. Does the file in
+  `~/Documents/talknavi` hold the lines that were shown?
+- **J. One permission refused.** As in Round 2, refuse the microphone, start a session, play
+  something: `other` is transcribed, and the window says why `me` is not and where to allow it?
+  Then the other way round: the window says that no sound was received from the computer, and where
+  to allow it, while `me` is transcribed? Switch both back on.
+- **K. A long session, once.** Leave a session running for two hours with something playing (a long
+  talk). At the end: is the window still quick to scroll and to stop? Does the file have every line?
+
+What to report: for each letter, "as written" or what differed; the times asked for in E and G;
+two or three lines that came out wrong, if any; a screenshot of the window during a session.
+
+What is expected, from the spec: lines within 5 s of the pause for at least nine utterances in ten;
+the right label on at least 95% of lines with headphones on; Stop to the complete file within 10 s;
+open to a running session in under 10 s once the model is there; no difference without a network.

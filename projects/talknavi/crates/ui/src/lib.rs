@@ -1,14 +1,18 @@
 //! talknavi's window content: a Leptos app compiled to wasm and loaded by the shell's web view
-//! (specs/014-talknavi-transcript/research.md, R2). It shows the lines the shell sends.
+//! (specs/014-talknavi-transcript/research.md, R2). It has no logic of its own: it sends commands
+//! and shows what the app tells it (contracts/parts.md). What it keeps, which lines it holds and
+//! whether it follows the newest, is `talknavi_view::Lines`, tested off the browser.
 //!
 //! Empty off wasm: the workspace's native builds and tools compile nothing here.
 
 #![cfg(target_arch = "wasm32")]
 
+mod first_use;
 mod probe;
 
 use leptos::prelude::*;
-use talknavi_view::{LINE_EVENT, LineView, READY_COMMAND};
+use talknavi_view::state::{REVEAL_COMMAND, START_COMMAND, STATE_EVENT, STOP_COMMAND};
+use talknavi_view::{LINE_EVENT, LineView, Lines, READY_COMMAND, SessionView, status_text};
 use wasm_bindgen::prelude::*;
 
 // Tauri's script API, present in the page because the shell sets `withGlobalTauri`.
@@ -24,10 +28,9 @@ extern "C" {
     async fn invoke(command: &str) -> Result<JsValue, JsValue>;
 }
 
-/// The payload of an event, as the type both sides share.
-fn payload<T: serde::de::DeserializeOwned>(event: &JsValue) -> Option<T> {
-    let payload = js_sys::Reflect::get(event, &"payload".into()).ok()?;
-    let json = js_sys::JSON::stringify(&payload).ok()?.as_string()?;
+/// A value from the shell, as the type both sides share.
+fn read<T: serde::de::DeserializeOwned>(value: &JsValue) -> Option<T> {
+    let json = js_sys::JSON::stringify(value).ok()?.as_string()?;
     serde_json::from_str(&json).ok()
 }
 
@@ -37,7 +40,8 @@ async fn on<T: serde::de::DeserializeOwned + 'static>(
     mut handler: impl FnMut(T) + 'static,
 ) -> Result<(), String> {
     let closure = Closure::<dyn FnMut(JsValue)>::new(move |event: JsValue| {
-        if let Some(value) = payload::<T>(&event) {
+        let payload = js_sys::Reflect::get(&event, &"payload".into()).ok();
+        if let Some(value) = payload.as_ref().and_then(read::<T>) {
             handler(value);
         }
     });
@@ -50,40 +54,177 @@ async fn on<T: serde::de::DeserializeOwned + 'static>(
     }
 }
 
+/// Calls a command and reads its reply.
+async fn call<T: serde::de::DeserializeOwned>(command: &str) -> Result<T, String> {
+    let reply = invoke(command)
+        .await
+        .map_err(|error| format!("The app did not answer \"{command}\": {error:?}"))?;
+    read(&reply).ok_or_else(|| format!("The app's answer to \"{command}\" was not understood."))
+}
+
+/// How close to the end counts as "at the newest line", in pixels.
+const NEAR: i32 = 12;
+
 #[component]
 fn App() -> impl IntoView {
-    let (lines, set_lines) = signal(Vec::<LineView>::new());
-    let (problem, set_problem) = signal(None::<String>);
+    let session = RwSignal::new(SessionView {
+        session: "idle".into(),
+        ..Default::default()
+    });
+    let lines = RwSignal::new(Lines::default());
+    let problem = RwSignal::new(None::<String>);
+    let list = NodeRef::<leptos::html::Ol>::new();
+
+    let take = move |view: SessionView| {
+        lines.update(|lines| lines.session(&view.session));
+        session.set(view);
+    };
+    // A command's reply is the new state; a failure to reach the app is shown.
+    let send = move |command: &'static str| {
+        leptos::task::spawn_local(async move {
+            match call::<SessionView>(command).await {
+                Ok(view) => take(view),
+                Err(error) => problem.set(Some(error)),
+            }
+        });
+    };
 
     leptos::task::spawn_local(async move {
-        if let Err(problem) = on(LINE_EVENT, move |line: LineView| {
-            set_lines.update(|lines| lines.push(line));
-        })
-        .await
-        {
-            return set_problem.set(Some(problem));
+        let listening = async {
+            on(LINE_EVENT, move |line: LineView| {
+                lines.update(|lines| lines.add(line));
+            })
+            .await?;
+            on(STATE_EVENT, take).await
+        };
+        if let Err(error) = listening.await {
+            return problem.set(Some(error));
         }
-        if let Err(error) = invoke(READY_COMMAND).await {
-            set_problem.set(Some(format!("Cannot reach the app: {error:?}")));
-        }
+        send(READY_COMMAND);
     });
 
+    // The newest line stays visible while the window follows.
+    Effect::new(move |_| {
+        let following = lines.with(|lines| (lines.lines.len(), lines.following).1);
+        if following && let Some(list) = list.get() {
+            request_animation_frame(move || list.set_scroll_top(list.scroll_height()));
+        }
+    });
+    let scrolled = move |_| {
+        if let Some(list) = list.get() {
+            let at_newest = list.scroll_top() + list.client_height() >= list.scroll_height() - NEAR;
+            if lines.with_untracked(|lines| lines.following) != at_newest {
+                lines.update(|lines| lines.scrolled(at_newest));
+            }
+        }
+    };
+
+    let idle = move || session.with(|s| s.session == "idle");
+    let notes = move || {
+        session.with(|s| {
+            if s.session == "idle" {
+                // Before Start only what is already known is said: a refused microphone.
+                s.sources
+                    .iter()
+                    .filter(|source| source.state == "not_permitted")
+                    .filter_map(status_text)
+                    .collect::<Vec<_>>()
+            } else {
+                s.sources.iter().filter_map(status_text).collect()
+            }
+        })
+    };
+
     view! {
-        <main>
-            <Show when=move || problem.get().is_some()>
-                <p class="problem">{move || problem.get()}</p>
+        <header>
+            <Show
+                when=move || session.with(|s| s.session == "running")
+                fallback=move || {
+                    view! {
+                        <button
+                            class="start"
+                            disabled=move || !session.with(SessionView::can_start)
+                            on:click=move |_| send(START_COMMAND)
+                        >
+                            {move || {
+                                if session.with(|s| s.session == "finishing") {
+                                    "Finishing…"
+                                } else {
+                                    "Start"
+                                }
+                            }}
+                        </button>
+                    }
+                }
+            >
+                <button class="stop" on:click=move |_| send(STOP_COMMAND)>
+                    "Stop"
+                </button>
             </Show>
-            <probe::Probe />
-            <ol class="lines">
-                <For each=move || lines.get() key=|line| line.sequence let:line>
-                    <li class=format!("line {}", line.speaker)>
-                        <span class="time">{line.time.clone()}</span>
-                        <span class="speaker">{line.speaker.clone()}</span>
-                        <span class="text">{line.text.clone()}</span>
+            <ul class="meters">
+                <For
+                    each=move || session.with(|s| s.sources.clone())
+                    key=|source| format!("{source:?}")
+                    let:source
+                >
+                    <li class=format!("meter {}", source.state)>
+                        <span>{if source.source == "microphone" { "me" } else { "other" }}</span>
+                        <meter min="0" max="1" value=probe::shown(source.level)></meter>
                     </li>
                 </For>
-            </ol>
-        </main>
+            </ul>
+        </header>
+
+        <Show when=move || problem.get().is_some()>
+            <p class="problem">{move || problem.get()}</p>
+        </Show>
+        <Show when=move || session.with(|s| s.failure.is_some())>
+            <p class="problem">{move || session.with(|s| s.failure.clone())}</p>
+        </Show>
+        <first_use::FirstUse session=session take=take problem=problem />
+        <For each=notes key=|note| note.clone() let:note>
+            <p class="note">{note}</p>
+        </For>
+
+        <ol class="lines" node_ref=list on:scroll=scrolled>
+            <For each=move || lines.with(|l| l.lines.clone()) key=|line| line.sequence let:line>
+                <li class=format!("line {}", line.speaker)>
+                    <span class="time">{line.time.clone()}</span>
+                    <span class="speaker">{line.speaker.clone()}</span>
+                    <span class="text">{line.text.clone()}</span>
+                </li>
+            </For>
+        </ol>
+        <Show when=move || !lines.with(|l| l.following)>
+            <button class="jump" on:click=move |_| lines.update(Lines::jump)>
+                "Jump to newest"
+            </button>
+        </Show>
+
+        <footer>
+            <Show when=move || session.with(|s| s.file.is_some())>
+                <p class="file">
+                    <span>
+                        {move || {
+                            if idle() { "Saved: " } else { "Saving to: " }
+                        }} {move || session.with(|s| s.file.clone())}
+                    </span>
+                    <button on:click=move |_| {
+                        leptos::task::spawn_local(async move {
+                            if let Err(error) = invoke(REVEAL_COMMAND).await {
+                                problem.set(Some(format!("Cannot show the file: {error:?}")));
+                            }
+                        });
+                    }>"Show in Finder"</button>
+                </p>
+            </Show>
+            <Show when=idle>
+                <details class="tools">
+                    <summary>"Check the sound"</summary>
+                    <probe::Probe />
+                </details>
+            </Show>
+        </footer>
     }
 }
 

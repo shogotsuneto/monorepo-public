@@ -34,6 +34,19 @@ and checked first (plan, "Order of work").
   convention only, and the browser side cannot share a crate with code that needs audio libraries);
   a plugin interface with dynamic loading (nothing needs it yet).
 
+- **As built: the session** (`app::session`). One handle shared by the window's commands and a
+  thread that looks five times a second at what the pipeline's threads reported (levels, failures,
+  the file) and tells the window only when what it shows has changed. The model is loaded once,
+  when the app starts, and lent to each session's pipeline. On Stop the devices are released on the
+  spot and a thread of its own finishes the pipeline, so the window never waits. The window and the
+  file each subscribe to the stream on a thread of their own; a file that cannot be written does not
+  hold the window back. The session's times are local: the offset is read once, before any thread
+  exists (`time`'s `local-offset`).
+- **As built: first use** (`app::first_use`). Only the model is first use's business: the
+  permissions are asked by macOS at the first Start, and the session says what is missing (FR-020).
+  The probe is offered only while no session runs, and Start is refused while a probe runs: both
+  would hold the same devices.
+
 ## R2. The window: Tauri 2 with a Leptos front end
 
 - **Decision**: Tauri 2.13 opens the window, a web view of the operating system (WKWebView on
