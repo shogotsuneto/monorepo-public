@@ -26,8 +26,11 @@ pub struct CutterConfig {
     pub min_voiced_frames: usize,
     /// Audio kept from before the start and after the end, in frames (0.2 s).
     pub margin_frames: usize,
-    /// Frames at the very start that only set the noise floor (0.2 s).
+    /// Frames at the very start that set the noise floor (0.2 s).
     pub calibration_frames: usize,
+    /// The loudest a room is taken to be at the start (RMS). Above it, the first frames are
+    /// somebody already speaking, and must not be taken for the room.
+    pub loudest_room: f32,
     /// A level that has not dipped for this long is the room, not speech, in frames (3 s).
     pub steady_frames: usize,
     /// A frame is loud when its level is this many times the noise floor…
@@ -46,6 +49,7 @@ impl Default for CutterConfig {
             min_voiced_frames: 15,
             margin_frames: 10,
             calibration_frames: 10,
+            loudest_room: 0.007,
             steady_frames: 150,
             floor_ratio: 3.0,
             min_level: 0.004,
@@ -119,10 +123,15 @@ impl Cutter {
 
     fn frame(&mut self, frame: &[f32], done: &mut Vec<Cut>) {
         let level = (frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32).sqrt();
-        // The first frames only tell how loud the room is.
+        // The first frames tell how loud the room is. They are kept as the most recent audio: if
+        // they were speech, the utterance that starts right after begins with them.
         let frame_number = (self.position / FRAME as u64) as usize;
         if frame_number < self.config.calibration_frames {
             self.noise_floor += level / self.config.calibration_frames as f32;
+            if frame_number + 1 == self.config.calibration_frames {
+                self.noise_floor = self.noise_floor.min(self.config.loudest_room);
+            }
+            self.recent.push_back(frame.to_vec());
             return;
         }
         let loud = level > (self.noise_floor * self.config.floor_ratio).max(self.config.min_level);
@@ -135,7 +144,14 @@ impl Cutter {
             }
             self.loud_run = if loud { self.loud_run + 1 } else { 0 };
             self.recent.push_back(frame.to_vec());
-            while self.recent.len() > self.config.margin_frames.max(self.config.start_frames) {
+            // Right after the first frames nothing is dropped yet: speech that began with them
+            // starts an utterance within `start_frames`.
+            let kept = if frame_number < self.config.calibration_frames + self.config.start_frames {
+                usize::MAX
+            } else {
+                self.config.margin_frames.max(self.config.start_frames)
+            };
+            while self.recent.len() > kept {
                 self.recent.pop_front();
             }
             if self.loud_run >= self.config.start_frames {
@@ -338,6 +354,17 @@ pub(crate) mod tests {
         assert_eq!(cuts.len(), 1);
         let length = seconds(cuts[0].samples.len());
         assert!((2.4..=3.0).contains(&length), "lasts {length}");
+    }
+
+    #[test]
+    fn speech_from_the_very_first_sample_is_kept() {
+        // Somebody is already speaking when the source opens (seen at Mac check 1: the first
+        // words of a recording that starts with speech were taken for the room and lost).
+        let audio = [burst(1.5, 0.1), silence(1.0)].concat();
+        let cuts = cut(&audio);
+        assert_eq!(cuts.len(), 1);
+        assert_eq!(cuts[0].start_sample, 0);
+        assert!(seconds(cuts[0].samples.len()) >= 1.5);
     }
 
     #[test]
