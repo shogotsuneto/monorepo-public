@@ -27,8 +27,8 @@ macOS, does the window open and show what the program sends, and which model is 
 
 ```sh
 out=/tmp/talknavi-round1; mkdir -p $out
-echo "== 0. the Mac: its macOS, then the SDK it builds with"
-{ sw_vers -productVersion; xcrun --show-sdk-version; } 2>&1 | tee $out/0-mac.txt
+echo "== 0. the Mac: its macOS (the SDK is in step 2's output)"
+sw_vers -productVersion 2>&1 | tee $out/0-mac.txt
 echo "== 1. tests"
 bazel test //projects/talknavi/... 2>&1 | tail -12 | cut -c1-300 | tee $out/1-test.txt
 echo "== 2. the window (quit it with Cmd-Q to go on)"

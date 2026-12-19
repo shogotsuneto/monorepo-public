@@ -94,6 +94,11 @@ and checked first (plan, "Order of work").
     downloaded `tauri` crate), read when the program is compiled because `withGlobalTauri` is on.
     Local builds can read it; a remote build could not. The other way, calling Tauri's internal
     object from `ui`, depends on names Tauri does not document.
+- **Mac check 1, second run (2026-12-19)**: with the oldest macOS set (R12) the window opens, titled
+  and on top, but white. Expected cause: the page's policy had `connect-src ipc: http://ipc.localhost`
+  only, and the wasm is loaded with `fetch`, which `connect-src` governs; the start then failed
+  without a word. The policy now names `'self'` there too, and `boot.js` writes in the window what
+  stopped the start. Not reproducible in the container (no web view): confirmed or not by the next run.
 - **Leptos without a server**: `ui` uses `leptos::mount::mount_to_body`. The browser-side crate
   universe gives `leptos` the `hydrate` feature only, for heptapedal. Read in Leptos 0.8.23's
   source: the `csr` feature differs from `hydrate` for this use by one warning printed in debug
@@ -329,8 +334,8 @@ and checked first (plan, "Order of work").
   installed SDK's version, and rules_rust passes that on to rustc; an SDK newer than the Mac's macOS
   then gives a binary the Mac refuses to open as an app (run directly, as the tests and
   `transcribe` are, it starts). `.bazelrc` now sets `--macos_minimum_os=14.6` for macOS builds, for
-  the whole repository. Expected to be the cause, confirmed or not by the next run (the block prints
-  the macOS version, the SDK version and the binary's own minimum).
+  the whole repository. Confirmed by the second run: on macOS 27.2.1 with SDK 27.3, the binary's
+  minimum is now 14.6 and the app opens.
 - **Checked on the Mac, in this order** (quickstart):
   1. *Build and speed*: the project builds under Bazel on macOS, including a shell that shows an
      empty window (proves R2's Bazel design); `transcribe` on a recording, with each model, prints
