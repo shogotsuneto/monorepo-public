@@ -133,8 +133,8 @@ of work").
   `projects/talknavi/crates/ui/src/probe.rs` (contracts/parts.md, data-model.md: `SourceState`)
 - [X] T023 Write "Round 2" of `projects/talknavi/docs/mac-checklist.md`, including refusing each
   permission in turn
-- [ ] T024 [maintainer] Mac check 2: run Round 2 and report the levels and what a refused permission shows
-- [ ] T025 Record T024's result; settle how a refused system-audio permission is detected and shown,
+- [X] T024 [maintainer] Mac check 2: run Round 2 and report the levels and what a refused permission shows
+- [X] T025 Record T024's result; settle how a refused system-audio permission is detected and shown,
   and update `spec.md` FR-020 if the finding of research R12 holds
 - [ ] T026 [maintainer] If decided later (not yet, T002): push the macOS job to
   `.github/workflows/ci.yml` from the diff the agent supplies in the pull request (research R11)

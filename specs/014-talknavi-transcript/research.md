@@ -388,6 +388,15 @@ and checked first (plan, "Order of work").
      cannot tell "refused" from "nothing is playing", and FR-020 for the "other" source is met by
      showing "no sound received from the computer yet" with the way to grant the permission, until
      the first sound arrives. The microphone's state is read through AVFoundation.
+     **Result (Mac check 2, 2026-12-19, macOS 27.2.1)**: with both allowed, both sources deliver
+     (loudest sample 0.21 for the microphone, 0.80 for the computer's audio). With the microphone
+     refused, AVFAudio says so: "not permitted". With the computer's audio refused, the source opens
+     and stays silent: "no sound received yet", as expected. **Settled**: FR-020 is reworded; the
+     app shows that note with the way to grant the permission until the first sound arrives, and
+     Start is refused only when no source opens. Also seen, not reproduced on demand: "there is no
+     audio device" for a moment when probing several times in a row. Opening again right after a
+     device was released, or while macOS is still rearranging devices, can fail; opening is now
+     tried up to three times, 0.3 s apart, at the start and after a loss (R4 said once).
   3. *The app*: the spec's acceptance scenarios, from the checklist.
 
 ## R13. Repository conventions for a project created here

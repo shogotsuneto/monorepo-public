@@ -12,6 +12,7 @@ use std::fmt;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 pub use talknavi_core::Source;
 pub use talknavi_core::pipeline::Chunk;
@@ -91,7 +92,10 @@ impl Drop for Capture {
 /// dropped.
 pub fn open(source: Source, sink: Sender<Chunk>) -> Result<Capture, CaptureError> {
     #[cfg(target_os = "macos")]
-    return supervise(move |lost| macos::stream(source, sink.clone(), lost));
+    return supervise(
+        move |lost| macos::stream(source, sink.clone(), lost),
+        Duration::from_millis(300),
+    );
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (source, sink);
@@ -120,10 +124,11 @@ impl Lost {
 
 /// Keeps a stream open on a thread of its own (a device's stream stays on the thread that made
 /// it). `opener` makes the stream; when the stream tells that its device is lost, it is dropped and
-/// `opener` is called once more: the default device may be another one by now. If that fails the
+/// `opener` is called again: the default device may be another one by now. If that fails the
 /// source has stopped, and `Capture::failure` says why.
 pub(crate) fn supervise<S>(
     mut opener: impl FnMut(Lost) -> Result<S, CaptureError> + Send + 'static,
+    pause: Duration,
 ) -> Result<Capture, CaptureError> {
     let (signals, received): (Sender<Signal>, Receiver<Signal>) = mpsc::channel();
     let failure = Arc::new(Mutex::new(None));
@@ -137,7 +142,7 @@ pub(crate) fn supervise<S>(
                 signals: signals.clone(),
                 opening,
             };
-            let mut stream = match opener(lost(opening)) {
+            let mut stream = match attempt(&mut opener, &lost(opening), pause) {
                 Ok(stream) => {
                     let _ = opened.send(Ok(()));
                     Some(stream)
@@ -155,7 +160,7 @@ pub(crate) fn supervise<S>(
                     Signal::Lost(_, reason) => {
                         drop(stream.take());
                         opening += 1;
-                        match opener(lost(opening)) {
+                        match attempt(&mut opener, &lost(opening), pause) {
                             Ok(again) => stream = Some(again),
                             Err(error) => {
                                 *failure.lock().expect("the failure") =
@@ -179,6 +184,29 @@ pub(crate) fn supervise<S>(
     }
 }
 
+/// How often a device is tried before it counts as gone.
+const ATTEMPTS: u32 = 3;
+
+/// Opens, trying again after a pause when the device is not there: right after one was released,
+/// or while the system rearranges its devices, opening can fail for a moment
+/// (specs/014-talknavi-transcript/research.md, R12). A refusal is an answer, not tried again.
+fn attempt<S>(
+    opener: &mut impl FnMut(Lost) -> Result<S, CaptureError>,
+    lost: &Lost,
+    pause: Duration,
+) -> Result<S, CaptureError> {
+    let mut tried = 1;
+    loop {
+        match opener(lost.clone()) {
+            Err(CaptureError::NoDevice | CaptureError::Failed(_)) if tried < ATTEMPTS => {
+                tried += 1;
+                std::thread::sleep(pause);
+            }
+            result => return result,
+        }
+    }
+}
+
 /// Samples as the pipeline takes them: full scale is 1.
 pub(crate) fn from_i16(samples: &[i16]) -> Vec<f32> {
     samples.iter().map(|s| f32::from(*s) / 32_768.0).collect()
@@ -195,7 +223,7 @@ pub(crate) fn from_i32(samples: &[i32]) -> Vec<f32> {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     /// Stands in for a device's stream: tells when it is dropped.
     struct Stream(Arc<AtomicU32>);
@@ -258,13 +286,16 @@ mod tests {
     #[test]
     fn a_source_that_cannot_be_opened_says_why() {
         let (_, opener) = world(0);
-        assert_eq!(supervise(opener).err(), Some(CaptureError::NoDevice));
+        assert_eq!(
+            supervise(opener, Duration::ZERO).err(),
+            Some(CaptureError::NoDevice)
+        );
     }
 
     #[test]
     fn dropping_the_capture_drops_the_stream() {
         let (world, opener) = world(9);
-        let capture = supervise(opener).unwrap();
+        let capture = supervise(opener, Duration::ZERO).unwrap();
         assert_eq!(world.opened.load(Ordering::SeqCst), 1);
         assert_eq!(world.dropped.load(Ordering::SeqCst), 0);
         drop(capture);
@@ -274,7 +305,7 @@ mod tests {
     #[test]
     fn a_lost_device_is_opened_again() {
         let (world, opener) = world(9);
-        let capture = supervise(opener).unwrap();
+        let capture = supervise(opener, Duration::ZERO).unwrap();
         let first = world.losts.recv().unwrap();
         first.tell("unplugged".into());
         until("opened again", || world.opened.load(Ordering::SeqCst) == 2);
@@ -294,7 +325,7 @@ mod tests {
     #[test]
     fn a_device_that_cannot_be_opened_again_stops_the_source_with_the_reason() {
         let (world, opener) = world(1);
-        let capture = supervise(opener).unwrap();
+        let capture = supervise(opener, Duration::ZERO).unwrap();
         world.losts.recv().unwrap().tell("unplugged".into());
         until("the failure is known", || capture.failure().is_some());
         assert_eq!(
@@ -303,6 +334,64 @@ mod tests {
         );
         assert_eq!(world.dropped.load(Ordering::SeqCst), 1);
         drop(capture);
+    }
+
+    /// An opener that fails `failures` times, then opens, then fails `failures` times again, …
+    fn flaky(
+        failures: u32,
+    ) -> (
+        Arc<AtomicU32>,
+        Receiver<Lost>,
+        impl FnMut(Lost) -> Result<Stream, CaptureError> + Send,
+    ) {
+        let (calls, dropped) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
+        let (give, losts) = mpsc::channel();
+        let counted = calls.clone();
+        let opener = move |lost: Lost| {
+            let call = counted.fetch_add(1, Ordering::SeqCst);
+            if call % (failures + 1) < failures {
+                return Err(CaptureError::NoDevice);
+            }
+            let _ = give.send(lost);
+            Ok(Stream(dropped.clone()))
+        };
+        (calls, losts, opener)
+    }
+
+    #[test]
+    fn a_device_that_is_not_there_yet_is_tried_three_times() {
+        // Seen at Mac check 2: right after a device was released, opening can fail for a moment.
+        let (calls, losts, opener) = flaky(2);
+        let capture = supervise(opener, Duration::ZERO).unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+
+        losts.recv().unwrap().tell("changed".into());
+        until("opened again at the third try", || {
+            calls.load(Ordering::SeqCst) == 6
+        });
+        assert_eq!(capture.failure(), None);
+
+        let (calls, _losts, opener) = flaky(3);
+        assert_eq!(
+            supervise(opener, Duration::ZERO).err(),
+            Some(CaptureError::NoDevice)
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn a_refused_permission_is_not_tried_again() {
+        let calls = Arc::new(AtomicU32::new(0));
+        let counted = calls.clone();
+        let opener = move |_: Lost| -> Result<Stream, CaptureError> {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Err(CaptureError::NotPermitted)
+        };
+        assert_eq!(
+            supervise(opener, Duration::ZERO).err(),
+            Some(CaptureError::NotPermitted)
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     #[test]

@@ -67,6 +67,8 @@ confirmed in the conversation is recorded here.
 - Q: When only one of the two permissions is granted, should a session start? → A: Yes. The granted
   source is transcribed and the app says how to grant the other; with neither, no session starts
   (FR-020). The alternative, refusing to start until both are granted, was explained and not chosen.
+  (Changed after Mac check 2, 2026-12-19: "with neither" cannot be detected for the computer's audio;
+  see FR-020 as it now reads.)
 - Q: Are the defaults under Assumptions accepted? → A: Yes, as listed, including headphones, "other"
   being everything the computer plays, automatic language detection, English app texts, the fixed
   transcript folder, and checks on a Mac done by hand.
@@ -155,7 +157,8 @@ reach a working session; then restart it and check that nothing is asked again.
 3. **Given** the microphone permission was refused, **When** the person presses Start, **Then** the
    app says that "me" will not be transcribed and how to allow it, and transcribes "other" alone.
 4. **Given** the system-audio permission was refused, **When** the person presses Start, **Then** the
-   app says that "other" will not be transcribed and how to allow it, and transcribes "me" alone.
+   app transcribes "me" alone and, for "other", says that no sound has been received from the
+   computer yet and how to allow it (macOS does not tell the app that it was refused: FR-020).
 5. **Given** the model is present and both permissions are granted, **When** the person starts the
    app, **Then** Start is available at once with no prompt.
 6. **Given** the model is present, **When** the Mac has no network connection, **Then** a session
@@ -179,7 +182,9 @@ reach a working session; then restart it and check that nothing is asked again.
   showing lines in the window.
 - The Mac sleeps or the lid closes during a session: on waking, the session either continues or is
   shown as stopped, with the file intact.
-- Both permissions refused: Start explains what is missing and does not begin an empty session.
+- Both permissions refused: the microphone's refusal is known and said; the computer's is not
+  (FR-020), so the session starts and shows, for "other", that no sound has been received yet and how
+  to allow it. Start is refused only when no source can be opened at all.
 - The window is visible to others if the person shares their whole screen.
 
 ## Requirements *(mandatory)*
@@ -236,8 +241,11 @@ reach a working session; then restart it and check that nothing is asked again.
 - **FR-019**: Before downloading the model, the app MUST state what is downloaded, from where and
   how large it is; it MUST show progress, and MUST verify the download before using it.
 - **FR-020**: When one permission is missing, the app MUST say which source is affected and how to
-  grant it, and MUST still transcribe the other source. When both are missing, it MUST explain what
-  is missing and MUST NOT start a session.
+  grant it, and MUST still transcribe the other source. For the computer's audio macOS does not tell
+  an app that the permission was refused: a refused source delivers silence, like a computer that
+  plays nothing (found at Mac check 2). So for that source the app MUST show, until the first sound
+  arrives, that no sound has been received yet and how to grant the permission. When no source can
+  be opened at all, it MUST explain what is missing and MUST NOT start a session.
 - **FR-021**: A failure during a session (a device lost, the file not writable, recognition failing)
   MUST be shown in the window in plain words, and MUST NOT silently stop the transcript.
 
