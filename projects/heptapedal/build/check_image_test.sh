@@ -9,7 +9,10 @@ check_site=$2  # path to check_site.sh
 failures=0
 dir=$(mktemp -d "${TEST_TMPDIR:-/tmp}/image.XXXXXX")
 
-hash() { sha256sum "$1" | cut -d' ' -f1; }
+# macOS has shasum where Linux has sha256sum; this test runs on both.
+hash() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
 
 good_config='{"architecture":"arm64","os":"linux","config":{"Env":["PATH=/usr/local/bin:/usr/bin","LEPTOS_ENV=PROD","LEPTOS_HASH_FILES=true","LEPTOS_OUTPUT_NAME=hepta","LEPTOS_SITE_ADDR=0.0.0.0:3000","LEPTOS_SITE_PKG_DIR=pkg","LEPTOS_SITE_ROOT=site"],"User":"10001:10001","WorkingDir":"/app","Cmd":["/app/hepta"],"ExposedPorts":{"3000/tcp":{}}},"rootfs":{"type":"layers"}}'
 

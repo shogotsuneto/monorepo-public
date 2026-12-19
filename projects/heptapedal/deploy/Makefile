@@ -5,7 +5,7 @@
 #
 #   make cluster-up      create the cluster (if absent) + load images + apply the baseline
 #   make cluster-down    delete the cluster
-#   make images          build the embeddings image and load it into the cluster
+#   make images          build the app and embeddings images and load them into the cluster
 #   make baseline        (re)apply deploy/helmfile.yaml.gotmpl onto a running cluster
 #   make cluster-status  nodes + app/ingress pods
 #
@@ -57,13 +57,13 @@ CLUSTER ?= hepta-local
 KUBECTL := kubectl --context kind-$(CLUSTER)
 
 # Images built locally (model baked into embeddings; the app, by Bazel) and
-# loaded into the cluster rather than pulled from a registry. Keep the tags in
+# loaded into the cluster rather than pulled from a registry. Keep the tag in
 # step with docker-compose and the charts' values.yaml.
 EMBEDDINGS_IMAGE ?= heptapedal/embeddings:local
-APP_IMAGE ?= heptapedal/app:local
-# The app image's archive, written by build-image.sh (the image's tag is set in
-# //projects/heptapedal:image_load and must stay $(APP_IMAGE)), and what the
-# macOS build runs in.
+# The app image's tag, heptapedal/app:local, is not a variable here: it is set
+# in //projects/heptapedal:image_load and is what the app chart's local values
+# name. APP_ARCHIVE is that image's archive, written by build-image.sh; the
+# builder is what the macOS build runs in.
 REPO := $(abspath $(ROOT)/../../..)
 APP_ARCHIVE := $(ROOT)/.out/app.tar
 BUILDER_IMAGE ?= heptapedal/builder:local

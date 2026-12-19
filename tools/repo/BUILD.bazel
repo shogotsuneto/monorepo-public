@@ -9,8 +9,10 @@ sh_test(
         "$(rootpath //:.mise.toml)",
         "$(rootpath //:MODULE.bazel)",
         "$(rootpath //:.claude/settings.json)",
+        "$(rootpath //projects/heptapedal/deploy/builder:Dockerfile)",
     ],
     data = [
+        "//projects/heptapedal/deploy/builder:Dockerfile",
         "//:.claude/settings.json",
         "//:.mise.toml",
         "//:MODULE.bazel",

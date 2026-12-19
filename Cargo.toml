@@ -74,8 +74,11 @@ wasm-bindgen = "=0.2.130"
 # The command that turns the browser half into the files the browser loads: it must be at the
 # library's version exactly (//tools/repo:wasm_lockfile_test), so Bazel builds it from here
 # (specs/012-heptapedal-site-bazel/research.md, R2).
-sqlx-cli = { version = "=0.8.6", default-features = false, features = ["postgres", "rustls"] }
 wasm-bindgen-cli = { version = "=0.2.130", default-features = false }
+# The command that applies the migrations in the application image: built from here at the sqlx
+# library's version, which //tools/repo:wasm_lockfile_test keeps equal
+# (specs/015-heptapedal-image-bazel/research.md, R3).
+sqlx-cli = { version = "=0.8.6", default-features = false, features = ["postgres", "rustls"] }
 console_error_panic_hook = "0.1"
 
 # Observability (server only): structured logging via tracing. `env-filter`

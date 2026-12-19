@@ -45,6 +45,14 @@ A prototype in the agent container (Linux arm64) built the image and ran the che
   in implementation; SC-004 is checked after the merge.
 - **Rejected**: an image that follows the build's mode: a person's `make images` would ship an
   unoptimized 11 MB wasm unless they remembered a flag.
+- **Differs from the source's release build**: the root `Cargo.toml` has `[profile.release]` with
+  `lto = true` and `codegen-units = 1`, which the removed Dockerfile used through
+  `cargo leptos build --release`. rules_rust does not read Cargo profiles, so `-c opt` gives the
+  optimization level without either. This was not a decision: it went unnoticed while planning and
+  was found in review. rules_rust has settings for both (`@rules_rust//rust/settings:lto` and
+  `:codegen_units`), which `opt_files`' transition could set. Their cost in build time and their
+  effect on size and speed are not measured. Left for part 3b, which publishes the image; the same
+  holds for the browser's wasm (part 2).
 
 ## R5. The image check
 

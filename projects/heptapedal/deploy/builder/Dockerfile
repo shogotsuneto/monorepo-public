@@ -11,7 +11,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git build-essential python3 \
     && rm -rf /var/lib/apt/lists/*
 
-# bazelisk at the version of the repository's .mise.toml; it reads .bazelversion for Bazel's.
+# bazelisk at the version of the repository's .mise.toml (//tools/repo:policy_test keeps the two
+# equal: change the version and both checksums together); it reads .bazelversion for Bazel's.
 ARG BAZELISK_VERSION=1.30.0
 ARG BAZELISK_SHA256_ARM64=b2bcc040c213b44586b121bda6d983c35df121b917c3a7a66fb16f2fa0df1a4f
 ARG BAZELISK_SHA256_AMD64=a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8
