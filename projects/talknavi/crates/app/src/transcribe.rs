@@ -38,6 +38,9 @@ pub struct Options {
     pub file: PathBuf,
 }
 
+/// A loaded model, and where it runs ("cpu", "metal").
+pub type Loaded = (Box<dyn Recognizer>, &'static str);
+
 /// What the command needs from outside: replaced in tests.
 pub struct World<'a> {
     /// Answers to questions are read here.
@@ -47,15 +50,12 @@ pub struct World<'a> {
     /// The folder for all models.
     pub models: Option<PathBuf>,
     pub fetch: &'a dyn Fetch,
-    /// Loads the model in a directory; also says where it runs ("cpu", "metal").
-    pub load: &'a dyn Fn(&Path, Compute) -> anyhow::Result<(Box<dyn Recognizer>, &'static str)>,
+    /// Loads the model in a directory.
+    pub load: &'a dyn Fn(&Path, Compute) -> anyhow::Result<Loaded>,
 }
 
 /// The real loader.
-pub fn load_whisper(
-    directory: &Path,
-    compute: Compute,
-) -> anyhow::Result<(Box<dyn Recognizer>, &'static str)> {
+pub fn load_whisper(directory: &Path, compute: Compute) -> anyhow::Result<Loaded> {
     let whisper = Whisper::load(directory, compute)?;
     let device = whisper.device_name();
     Ok((Box::new(whisper), device))
@@ -325,7 +325,7 @@ mod tests {
     }
 
     /// Names an utterance by its length: stands in for a model.
-    fn scripted(_: &Path, _: Compute) -> anyhow::Result<(Box<dyn Recognizer>, &'static str)> {
+    fn scripted(_: &Path, _: Compute) -> anyhow::Result<Loaded> {
         let recognizer = |samples: &[f32]| -> anyhow::Result<Option<String>> {
             Ok(Some(format!(
                 "about {} s",

@@ -78,12 +78,29 @@ and checked first (plan, "Order of work").
   - a small rule in the project runs the repository's wasm-bindgen command on `ui` and lays out
     `index.html`, the script and the wasm; heptapedal's site rule is not reused, because it is
     private to that project and does more (Tailwind, hashed names).
+- **Under Bazel, found while implementing** (tried in the container as far as Linux allows: the
+  shell's build script was run there once through a temporary target, and the macOS-only targets
+  were analysed with their restriction lifted; compiling and linking the shell is Mac check 1):
+  - Tauri's build script looks for Cargo's target directory by walking up from its output directory
+    to one called `build`, and fails without. Bazel's output directory is named after the target, so
+    the build-script target is called `build/script`.
+  - It reads the crate's `Cargo.toml`, whose versions are inherited from the workspace, so the root
+    `Cargo.toml` is among its data.
+  - It needs the variables of Tauri's own build script (`link_deps` on `tauri`). Tauri 2.11 writes
+    the paths of its permission files relative to its output directory, so they survive the sandbox.
+  - `TAURI_CONFIG` is set on the compile only: the build script does not use the content.
+    rules_rust makes the `$(execpath …)` in it absolute by itself.
+  - One path stays absolute and outside the sandbox: Tauri's script API (`bundle.global.js` in the
+    downloaded `tauri` crate), read when the program is compiled because `withGlobalTauri` is on.
+    Local builds can read it; a remote build could not. The other way, calling Tauri's internal
+    object from `ui`, depends on names Tauri does not document.
 - **Leptos without a server**: `ui` uses `leptos::mount::mount_to_body`. The browser-side crate
   universe gives `leptos` the `hydrate` feature only, for heptapedal. Read in Leptos 0.8.23's
   source: the `csr` feature differs from `hydrate` for this use by one warning printed in debug
   builds. So `ui` uses the universe as it is, with that warning; heptapedal's build is not touched.
-  `ui`'s other browser crates (`js-sys`, `web-sys`, `serde-wasm-bindgen`, `wasm-bindgen-futures`) are
-  added to the universe's list, and `//tools/repo:wasm_specs_test` is extended to read `ui`'s manifest.
+  `ui`'s other browser crates (`js-sys`, `serde_json`, `wasm-bindgen-futures`; in the end without
+  `web-sys` and `serde-wasm-bindgen`: an event's payload is turned into the shared type through
+  JSON) are added to the universe's list, and `//tools/repo:wasm_specs_test` is extended to read `ui`'s manifest.
 - **Between the app and the window**: Tauri commands (`start`, `stop`, `reveal`, `agree_download`,
   `probe`) and events (`line`, `state`). Their payloads are the types in `view`. The window holds no
   logic of its own beyond `view`'s state.
@@ -117,8 +134,18 @@ and checked first (plan, "Order of work").
   and Bazel's sandbox do not have, and bindgen); ONNX Runtime through `ort` (its build downloads a
   prebuilt library, against pinned, checked downloads); Apple's speech framework (no download and
   good Japanese, but nothing of it runs off a Mac, so recognition could not be tested here).
-- **Debug speed**: tests would run candle unoptimised. The candle crates and `gemm*` get
-  `-Copt-level=3` annotations if the recognition test (R8) is too slow without; measured in implementation.
+- **Debug speed**: measured in implementation, the recognition test (R8) takes 99 s with candle
+  unoptimised and 9 s with the candle crates and `gemm*` annotated `-Copt-level=3`; they are.
+- **"No speech", found while implementing**: for two seconds of silence, and of hiss, the `tiny`
+  model writes "you", sure of the word, while giving 0.94 and 0.86 as the probability that there is
+  no speech (0.07 for real speech). OpenAI's rule drops a text only when that probability is high
+  *and* the words are unsure, which lets these through. talknavi drops the text on the probability
+  alone (above 0.6). What it may cost: speech over loud music could be dropped; to revisit if the
+  hand checks show it.
+- **In the container** (CPU, `tiny`, optimised): 2.4 times as fast as the speech on the public
+  recording. Each utterance costs about a second whatever its length, because the model always
+  works on 30 seconds. If short utterances are too slow on the Mac with the large model, giving the
+  model a shorter window is a known lever (whisper.cpp's `audio_ctx`), at some cost in accuracy.
 
 ## R4. Audio capture: `cpal` 0.18, macOS only
 
@@ -222,7 +249,21 @@ and checked first (plan, "Order of work").
     to 25 s; inserting lines above already shown ones would make the file not append-only (FR-013).
 - **Alternatives**: a neural voice detector (Silero, through ONNX Runtime: see R3 on `ort`); it is
   the first thing to revisit if noise causes false utterances in the hand checks.
-- **Resampling**: `rubato` 5 from the device rate to 16 kHz; channels are averaged to mono.
+- **Resampling**: planned with `rubato` 5; written in `core` instead (a windowed-sinc low-pass
+  filter and linear interpolation, about sixty lines). `rubato` 5 works through an adapter
+  interface for buffers that needs more code around it than that, for one fixed target rate and
+  speech. Tests check length, pitch, level and that what 16 kHz cannot carry is removed.
+- **The cutter, found while implementing**:
+  - the first 0.2 s only set the noise floor;
+  - only quiet frames feed the floor. At first the loud frames that start an utterance raised it,
+    and the softer end of a sentence was lost (seen on the public recording: "ask what you" for
+    "ask what you can do for your country");
+  - a level that has not dipped for 3 s is taken as the room, so a noise that comes to stay (a fan)
+    ends the utterance it started instead of holding it open.
+- **Short utterances are harder**: the public recording's speaker pauses for over 0.6 s between
+  phrases, which makes four utterances; `tiny` hears the one-second "Ask not" as "As not!". A larger
+  model has more to go on; if the hand checks show the same with it, the pause that ends an
+  utterance is the setting to revisit.
 
 ## R10. The transcript file
 

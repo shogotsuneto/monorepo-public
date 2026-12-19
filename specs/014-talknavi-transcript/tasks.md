@@ -60,8 +60,8 @@ of work").
   receive every line in order; a dropped or slow subscriber does not block `publish` (contracts/parts.md,
   FR-022, SC-008). Then implement `LineStream`
 - [X] T008 [P] Test first, in `projects/talknavi/crates/core/src/resample.rs`: a 48 kHz stereo tone
-  becomes 16 kHz mono of the same length in time and the same pitch. Then implement with `rubato`
-  (research R9)
+  becomes 16 kHz mono of the same length in time and the same pitch. Then implement (in `core`
+  itself, not with `rubato` as first planned: research R9)
 - [X] T009 Test first, in `projects/talknavi/crates/core/src/cutter.rs`, on audio generated in the
   test: silence gives no utterance; a burst gives one with the right start; 0.6 s of silence ends
   it; a 40 s burst is cut into parts of at most 25 s; a 0.2 s click is dropped (data-model.md:
@@ -99,7 +99,7 @@ of work").
 - [X] T016 Implement `transcribe [--model NAME] FILE.wav` in
   `projects/talknavi/crates/app/src/bin/transcribe.rs`, with its exit codes and the printed speed
   (contracts/parts.md); a test runs it with the scripted recogniser on a generated WAV file
-- [ ] T042 [P] The smallest shell, to prove research R2's Bazel design: in
+- [X] T042 [P] The smallest shell, to prove research R2's Bazel design: in
   `projects/talknavi/crates/view/src/lib.rs` the `LineView` type; in
   `projects/talknavi/crates/ui/src/lib.rs`, `projects/talknavi/crates/ui/index.html` and
   `projects/talknavi/crates/ui/style.css` a page that shows the lines it receives; in
@@ -108,11 +108,11 @@ of work").
   program (`tauri.conf.json`, `capabilities/default.json`, `icons/icon.png`, `build.rs`,
   `src/main.rs`) that opens an always-on-top window and sends one line; and
   `projects/talknavi/build/check-macos.sh` (research R11), which must pass
-- [ ] T021 [P] Write the bundle rule and `run` target in `projects/talknavi/build/app_bundle.bzl`,
-  `projects/talknavi/build/bundle.sh`, `projects/talknavi/build/Info.plist`,
+- [X] T021 [P] Write the bundle rule and `run` target in `projects/talknavi/build/app_bundle.bzl`,
+  `projects/talknavi/build/bundle.sh`, `projects/talknavi/build/run.sh`, `projects/talknavi/build/Info.plist`,
   `projects/talknavi/build/BUILD.bazel` and `projects/talknavi/BUILD.bazel`, macOS only, signing
   with `codesign` in a local action (research R12)
-- [ ] T017 Write "Round 1" of `projects/talknavi/docs/mac-checklist.md`: one paste-in block, what to
+- [X] T017 Write "Round 1" of `projects/talknavi/docs/mac-checklist.md`: one paste-in block, what to
   expect, what to report (quickstart; FR-024, FR-006)
 - [ ] T018 [maintainer] Mac check 1: run Round 1 and report the build result, what the window shows,
   and the speed per model

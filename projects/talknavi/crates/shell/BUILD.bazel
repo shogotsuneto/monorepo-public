@@ -1,1 +1,62 @@
+load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+
+# crate_universe reads the manifest (root MODULE.bazel).
 exports_files(["Cargo.toml"])
+
+_MACOS = ["@platforms//os:macos"]
+
+# What Tauri reads beside the manifest: at build-script time and again when the program is compiled.
+_CONFIG = [
+    "Cargo.toml",
+    "tauri.conf.json",
+    # The manifest inherits its versions from the workspace, and Tauri reads them.
+    "//:Cargo.toml",
+] + glob([
+    "capabilities/**",
+    "icons/**",
+])
+
+# The name has a directory called `build` in it on purpose: Tauri's build script looks for Cargo's
+# target directory by walking up from its output directory to one called `build`, and fails without
+# (specs/014-talknavi-transcript/research.md, R2).
+cargo_build_script(
+    name = "build/script",
+    srcs = ["build.rs"],
+    aliases = aliases(build = True),
+    crate_root = "build.rs",
+    data = _CONFIG,
+    edition = "2024",
+    # Tauri's own build script tells this one whether this is a development build and where its
+    # permission files are.
+    link_deps = ["@crates//:tauri"],
+    pkg_name = "talknavi-shell",
+    target_compatible_with = _MACOS,
+    version = "0.1.0",
+    deps = all_crate_deps(build = True),
+)
+
+# The program inside talknavi.app (//projects/talknavi:app).
+rust_binary(
+    name = "talknavi",
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(),
+    compile_data = _CONFIG + ["//projects/talknavi:frontend"],
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    # The window's content is a build output, so its place is given here and not in
+    # tauri.conf.json: `tauri::generate_context!` merges this over the file and embeds the directory.
+    # (rules_rust turns the path into an absolute one.)
+    rustc_env = {
+        "TAURI_CONFIG": '{"build":{"frontendDist":"$(execpath //projects/talknavi:frontend)"}}',
+    },
+    target_compatible_with = _MACOS,
+    version = "0.1.0",
+    visibility = ["//projects/talknavi:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        ":build/script",
+        "//projects/talknavi/crates/app",
+        "//projects/talknavi/crates/view",
+    ],
+)

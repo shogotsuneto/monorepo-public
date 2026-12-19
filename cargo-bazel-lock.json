@@ -1,5 +1,5 @@
 {
-  "checksum": "c2fe68cafa898e4b07c2f076e4a936857181d7a0d1ee95f27498f115fbee3552",
+  "checksum": "6945e462965f047178b73cc6dcb247f9f9e5a17f54d9086ec25090a788afba8c",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -31461,6 +31461,12 @@
           {
             "id": "serde 1.0.230",
             "target": "serde"
+          }
+        ],
+        "deps_dev": [
+          {
+            "id": "serde_json 1.0.157",
+            "target": "serde_json"
           }
         ],
         "edition": "2024"

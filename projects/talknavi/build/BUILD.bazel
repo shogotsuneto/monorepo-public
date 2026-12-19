@@ -1,0 +1,24 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
+# How talknavi's window content and app are put together
+# (specs/014-talknavi-transcript/research.md, R2 and R12).
+
+sh_binary(
+    name = "make_frontend",
+    srcs = ["make_frontend.sh"],
+    visibility = ["//projects/talknavi:__pkg__"],
+)
+
+sh_binary(
+    name = "bundle",
+    srcs = ["bundle.sh"],
+    visibility = ["//projects/talknavi:__pkg__"],
+)
+
+exports_files(
+    [
+        "Info.plist",
+        "run.sh",
+    ],
+    visibility = ["//projects/talknavi:__pkg__"],
+)

@@ -1,0 +1,54 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  padding: 8px 10px;
+}
+
+.problem {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #b3261e;
+  color: #fff;
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: auto 3.2em 1fr;
+  gap: 0 8px;
+  padding: 3px 0;
+}
+
+.time {
+  color: GrayText;
+  font-variant-numeric: tabular-nums;
+}
+
+.speaker {
+  font-weight: 600;
+}
+
+.line.me .speaker {
+  color: #1a73e8;
+}
+
+.line.other .speaker {
+  color: #c26401;
+}
+
+.text {
+  overflow-wrap: anywhere;
+}

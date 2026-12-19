@@ -31,4 +31,5 @@ rust_test(
     name = "view_test",
     size = "small",
     crate = ":view",
+    deps = ["@crates//:serde_json"],
 )

@@ -3,6 +3,7 @@ load("@rules_rust//rust:defs.bzl", "rust_shared_library")
 # crate_universe reads the manifest (root MODULE.bazel).
 exports_files([
     "Cargo.toml",
+    "boot.js",
     "index.html",
     "style.css",
 ])
