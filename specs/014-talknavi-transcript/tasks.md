@@ -114,9 +114,9 @@ of work").
   with `codesign` in a local action (research R12)
 - [X] T017 Write "Round 1" of `projects/talknavi/docs/mac-checklist.md`: one paste-in block, what to
   expect, what to report (quickstart; FR-024, FR-006)
-- [ ] T018 [maintainer] Mac check 1: run Round 1 and report the build result, what the window shows,
+- [X] T018 [maintainer] Mac check 1: run Round 1 and report the build result, what the window shows,
   and the speed per model
-- [ ] T019 Record T018's result in the pull request; fix the shell's build if it failed, and decide
+- [X] T019 Record T018's result in the pull request; fix the shell's build if it failed, and decide
   the model, or the fallback engine (research R2, R3, R5); a change from the plan goes under
   "Changed from the plan"
 
