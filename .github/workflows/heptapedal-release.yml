@@ -60,6 +60,7 @@ jobs:
       - name: Check that the tagged commit is on main
         run: |
           git fetch --no-tags origin main
+          # main's latest commit, then: is the tagged commit one of its ancestors (or itself)?
           if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
             echo "::error::$GITHUB_REF_NAME is not on main; nothing was published."
             exit 1
@@ -68,6 +69,8 @@ jobs:
       - name: Log in to the registry
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The run's own token, passed on stdin so it is not on a command line; docker for the
+        # image, helm for the chart.
         run: |
           echo "$GITHUB_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
           echo "$GITHUB_TOKEN" | helm registry login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
@@ -80,11 +83,14 @@ jobs:
           VERSION: ${{ steps.v.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Ask the registry and GitHub for each of the three parts; a failed lookup means absent.
           chart=false; image=false; page=false
           if helm show chart "oci://$PACKAGES/charts/heptapedal-app" --version "$VERSION" >/dev/null 2>&1; then chart=true; fi
           if docker manifest inspect "$PACKAGES/heptapedal-app:$VERSION" >/dev/null 2>&1; then image=true; fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then page=true; fi
+          # The later steps skip what exists.
           printf 'chart=%s\nimage=%s\npage=%s\n' "$chart" "$image" "$page" | tee -a "$GITHUB_OUTPUT"
+          # Chart and page both there: the release is complete and is not replaced.
           if [[ $chart == true && $page == true ]]; then
             echo "::error::$VERSION is already released; a release is not replaced."
             exit 1
@@ -93,7 +99,9 @@ jobs:
       - name: Install bazelisk
         if: steps.exists.outputs.chart != 'true'
         run: |
+          # The version pinned in .mise.toml (the line bazelisk = "X.Y.Z").
           version=$(sed -n 's/^bazelisk *= *"\([^"]*\)".*/\1/p' .mise.toml)
+          # Download it as "bazel" and put it on the PATH of the later steps.
           mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSL -o "$RUNNER_TEMP/bin/bazel" \
             "https://github.com/bazelbuild/bazelisk/releases/download/v${version}/bazelisk-linux-amd64"
@@ -134,6 +142,7 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
+          # A copy of the chart with the version and the image written in, then packed and pushed.
           out="$RUNNER_TEMP/chart"
           mkdir -p "$out"
           "$PUBLISH/stamp_chart.sh" "$CHART_DIR" "$out/heptapedal-app" "$VERSION" \
@@ -146,6 +155,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PRERELEASE: ${{ steps.v.outputs.prerelease }}
         run: |
+          # Notes from the merged pull requests; --verify-tag refuses to create a missing tag.
           args=(--title "$GITHUB_REF_NAME" --generate-notes --verify-tag)
           if [[ $PRERELEASE == true ]]; then args+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" "${args[@]}"

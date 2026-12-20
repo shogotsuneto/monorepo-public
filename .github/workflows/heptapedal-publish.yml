@@ -2,7 +2,7 @@
 # application: development versions (specs/016-heptapedal-publish/contracts/publishing.md).
 #
 #   image  ghcr.io/shogotsuneto/monorepo-public/heptapedal-app          sha-<commit>, main
-#   chart  ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app   <next>-dev.<commit>, 0.0.0-main
+#   chart  ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app   <next>-dev.g<commit>, 0.0.0-main
 #
 # Runs on main only. It uses the token GitHub gives the run, with packages: write; there is no
 # stored secret (constitution IV). What decides something is in tested scripts
@@ -66,7 +66,9 @@ jobs:
       # As in ci.yml: bazelisk at .mise.toml's version, and main's caches, read only.
       - name: Install bazelisk
         run: |
+          # The version pinned in .mise.toml (the line bazelisk = "X.Y.Z").
           version=$(sed -n 's/^bazelisk *= *"\([^"]*\)".*/\1/p' .mise.toml)
+          # Download it as "bazel" and put it on the PATH of the later steps.
           mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSL -o "$RUNNER_TEMP/bin/bazel" \
             "https://github.com/bazelbuild/bazelisk/releases/download/v${version}/bazelisk-linux-amd64"
@@ -90,7 +92,10 @@ jobs:
       - name: Compute versions
         id: v
         run: |
+          # The chart's committed version, the floor for the next one.
           committed=$(sed -n 's/^version: *//p' "$CHART_DIR/Chart.yaml")
+          # The release tags' names, from GitHub (the checkout holds no tags), into version.sh;
+          # its key=value lines become this step's outputs.
           git ls-remote --tags origin 'refs/tags/heptapedal/v*' | cut -f2 \
             | "$PUBLISH/version.sh" dev "$committed" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
 
@@ -102,6 +107,8 @@ jobs:
       - name: Log in to the registry
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The run's own token, passed on stdin so it is not on a command line; docker for the
+        # image, helm for the chart.
         run: |
           echo "$GITHUB_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
           echo "$GITHUB_TOKEN" | helm registry login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
@@ -123,6 +130,7 @@ jobs:
           IMAGE_TAG: ${{ steps.v.outputs.image_tag }}
         run: |
           for version in "$VERSION" "$MOVING_VERSION"; do
+            # A copy of the chart with this version and the image, packed and pushed.
             out="$RUNNER_TEMP/chart-$version"
             mkdir -p "$out"
             "$PUBLISH/stamp_chart.sh" "$CHART_DIR" "$out/heptapedal-app" "$version" \
