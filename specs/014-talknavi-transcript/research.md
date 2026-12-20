@@ -433,3 +433,7 @@ and checked first (plan, "Order of work").
   A check nobody runs proves nothing; a short one that is run does.
 - **Cost**: SC-001 to SC-007 are not measured before the merge, and first use in the window, a
   refused permission during a session and quitting during a session are first seen in real use.
+- **Result (Round 3, run by the maintainer on 2026-12-19)**: one session, four sentences, four
+  lines: both of the Mac's sentences as `other`, both read sentences as `me`, English and Japanese,
+  every word right ("三時" written "3時"). The file was written and complete after Stop. What the
+  person saw in the window (the delay of each line, the meters, "Saved:") was not reported.

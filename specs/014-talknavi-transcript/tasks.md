@@ -215,10 +215,10 @@ restart and nothing is asked.
   that needs a Mac, FR-006, and SC-001 to SC-007 (quickstart; FR-024)
 - [X] T039 Run quickstart "In the container or CI", including step 5's deliberate breaks; report CI
   time and cache size on the pull request (research R13)
-- [ ] T040 [maintainer] Mac check 3: run Round 3 and report
+- [X] T040 [maintainer] Mac check 3: run Round 3 and report
   Round 3 is one short session since 2026-12-19; the acceptance checks left out of it are done
   after the merge and are issue #27, not a task here.
-- [ ] T041 Fix what T040 finds; confirm `tasks.md` matches what was implemented; update the pull
+- [X] T041 Fix what T040 finds; confirm `tasks.md` matches what was implemented; update the pull
   request's description, with decisions and "Changed from the plan"; mark it ready for review
 
 ## Dependencies & Execution Order
