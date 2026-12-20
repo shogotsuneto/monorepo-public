@@ -166,9 +166,12 @@ repository it was imported from (`ORIGIN`).
   bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt, both halves
   ```
 
-- **Not available yet**: the application's container image (`docker/app/Dockerfile`) cannot be built
-  from this repository, and neither can the local Kubernetes setup that builds it
-  ([`deploy/README.md`](deploy/README.md)). No release is made from here.
+- **Image**: `//projects/heptapedal:image` is the application's container image, assembled by Bazel
+  from the server, the agent authorization server, the optimized site, the migrations and the `sqlx`
+  command, on Linux only; `image_test` checks it against
+  [its contract](../../specs/015-heptapedal-image-bazel/contracts/image.md). The local Kubernetes
+  setup loads it into a Kind cluster ([`deploy/README.md`](deploy/README.md)). No image is published
+  and no release is made from here yet.
 - **Versions**: crate versions and the lockfiles are in the repository's root; after changing one, run
   `tools/repo/repin.sh` (root `README.md`, "Updating a crate").
 

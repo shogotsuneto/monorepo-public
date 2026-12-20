@@ -41,7 +41,7 @@ bazel run //projects/heptapedal:serve
 
 Pre-release schema work edits migration files in place; resetting the local DB after an edit is `docker compose down -v && docker compose up -d && sqlx migrate run`.
 
-The application's container image (`docker/app/Dockerfile`) and the local Kubernetes setup that builds it (`deploy/`) do not work from this repository yet, and no release is made from here.
+The application's container image is `//projects/heptapedal:image` (Bazel, Linux only; `image_test` checks its files, settings and that its programs start with the image's own libraries — see `specs/015-heptapedal-image-bazel/contracts/image.md`). `deploy/` loads it into a local Kind cluster with `make cluster-up`; on macOS that build runs in a Linux container. Changing a path, port, user or setting the charts rely on goes through a new spec (the contract is a merged record and is not edited), and changes the image target and its check (`build/check_image.sh`) together. No image is published and no release is made from here yet.
 
 ## Architecture
 

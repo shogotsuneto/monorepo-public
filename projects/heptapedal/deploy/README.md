@@ -6,11 +6,9 @@ A production-like local environment on [Kind](https://kind.sigs.k8s.io)
 input is a config file — everything in-cluster is a set of Helm releases applied
 with [helmfile](https://helmfile.readthedocs.io).
 
-> **Not available from this repository yet.** The app's image build copies a Cargo
-> workspace from this directory, and that is now in the repository's root. Until
-> images are built here, `make images`, and so the default `make cluster-up`, fails
-> on the app. `APP=remote` still works: it uses an image published earlier by the
-> repository this project was imported from
+> The app's image is built by the repository's Bazel build (`//projects/heptapedal:image`);
+> nothing is published from this repository yet. `APP=remote` uses an image published
+> earlier by the repository this project was imported from
 > ([below](#trying-the-ghcr-published-dev-artifacts-appremote--embeddingsremote)).
 
 Production packages the app as a Helm chart and deploys it with **Argo CD**;
@@ -39,16 +37,28 @@ deploy/
     app-secret/                 # local chart: the app's Secret (DATABASE_URL + Supabase), and agent-auth's with OAUTH=on
     gateway/                    # local chart: Gateway API objects for ROUTING=gateway (GatewayClass + Gateway + Envoy Gateway EnvoyProxy)
     heptapedal-app/             # the hepta server + Ingress (local) / HTTPRoute (prod Gateway API) + migrate Job, and agent-auth with oauth.enabled (published to GHCR as charts/heptapedal-app)
+  builder/Dockerfile            # macOS only: the Linux container Bazel runs in to build the app image
+  build-image.sh                # builds the app image with Bazel and writes its archive (called by the Makefile)
   Makefile                      # the imperative seam: idempotent up / down / images / status
 ```
 
-The images (`docker/embeddings/Dockerfile`, model baked in; `docker/app/Dockerfile`,
-the cargo-leptos build) are built and loaded into the cluster by `make images`.
-The embeddings image is shared with docker-compose.
+The images are built and loaded into the cluster by `make images`: the embeddings
+image from `docker/embeddings/Dockerfile` (model baked in; shared with
+docker-compose), the app image by Bazel (`//projects/heptapedal:image`, the same
+server, site and migrations the tests use). On Linux `make` calls Bazel directly.
+On macOS it runs the same build inside a Linux container (`builder/Dockerfile`),
+because Bazel on macOS produces macOS programs; Bazel's cache lives on the Docker
+volume `heptapedal-bazel-cache`, so only the first build is long. Remove the
+volume (`docker volume rm heptapedal-bazel-cache`) to start clean.
+
+After a code change, `make images` builds and loads the new image and restarts the
+app's deployments. Migrations run when the chart is applied (`make baseline`).
 
 ## Prerequisites
 
-- [Docker](https://www.docker.com/) running (Kind nodes are containers).
+- [Docker](https://www.docker.com/) running (Kind nodes are containers; on macOS
+  the app image is also built in one). On Linux, the repository's Bazel
+  (`bazelisk`, see the root `.mise.toml`) builds the app image directly.
 - [`kind`](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) and
   [`kubectl`](https://kubernetes.io/docs/tasks/tools/) on `PATH`
   (`brew install kind kubectl`).
@@ -82,8 +92,8 @@ open http://localhost:8088      # the app (redirects to /login)
 `make` targets are idempotent and pin every `kubectl` call to the
 `kind-hepta-local` context, so they never touch your other clusters. The first
 `cluster-up` is slow: it builds the embeddings image (downloads the model,
-~470 MB) and the app image (a full cargo-leptos release build) — both cached by
-Docker thereafter.
+~470 MB) and the app image (a full optimized build with Bazel) — both cached
+thereafter.
 
 ## Postgres (dev database)
 
@@ -128,8 +138,8 @@ emulation — which is why a 1–2 Gi limit can't hold it.)
 ## App
 
 The `app` release runs the `hepta` server (Leptos SSR + `/api` + `/mcp`) in the
-`hepta` namespace, from the locally built `docker/app/Dockerfile` image (a full
-cargo-leptos build — native arch, so no emulation). The **Ingress** routes every
+`hepta` namespace, from the image Bazel builds (`//projects/heptapedal:image` —
+native arch, so no emulation). The **Ingress** routes every
 path to it (issue #11's single same-origin entry), and the app self-serves the
 static bundle; splitting `/pkg/*` to a dedicated front is the later #11 step.
 
@@ -350,6 +360,6 @@ Pinned for reproducibility; bump them deliberately:
 - **Embeddings** — the TEI base image and model in
   `docker/embeddings/Dockerfile` (`TEI_IMAGE` / `MODEL_ID` build args). Pin
   `TEI_IMAGE` to a released tag for reproducible builds.
-- **App** — the Rust builder / runtime base images in `docker/app/Dockerfile`
-  (`rust:1-bookworm`, `debian:bookworm-slim`). Pin to a specific patch for
-  reproducible builds.
+- **App** — the base image (`gcr.io/distroless/cc-debian13`, by digest) and the
+  `sqlx` command's version are pinned in the repository's root (`MODULE.bazel`,
+  `Cargo.toml`); the builder container for macOS in `builder/Dockerfile`.

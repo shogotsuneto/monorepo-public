@@ -50,6 +50,18 @@ lock Cargo.lock "app 0.1.0" "leptos 0.8.2" "wasm-bindgen 0.2.130"
 lock Cargo.wasm.lock "direct-cargo-bazel-deps 0.0.1" "leptos 0.8.2" "wasm-bindgen 0.2.130"
 expect "no wasm-bindgen command" 1 "wasm-bindgen-cli: not in Cargo.lock"
 
+# The sqlx command of heptapedal's image (specs/015-heptapedal-image-bazel/research.md, R3)
+wasm=("direct-cargo-bazel-deps 0.0.1" "leptos 0.8.2" "wasm-bindgen 0.2.130")
+lock Cargo.wasm.lock "${wasm[@]}"
+lock Cargo.lock "${root[@]}" "sqlx 0.8.6" "sqlx-cli 0.8.6"
+expect "sqlx and its command at the same version" 0 "OK"
+
+lock Cargo.lock "${root[@]}" "sqlx 0.8.7" "sqlx-cli 0.8.6"
+expect "sqlx and its command at different versions" 1 "sqlx 0.8.7 and sqlx-cli 0.8.6"
+
+lock Cargo.lock "${root[@]}" "sqlx 0.8.6"
+expect "sqlx without its command is fine" 0 "OK"
+
 # A changed layout must not pass as an empty subset
 lock Cargo.lock "${root[@]}"
 lock Cargo.wasm.lock

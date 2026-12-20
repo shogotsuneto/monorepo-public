@@ -1,5 +1,5 @@
 {
-  "checksum": "2c2f15789c84ad5f8e6a08e464a5ab9738c7f85814a20ad78b12be1e5d3146ad",
+  "checksum": "3df174822438d01c9f9cc5331c6ebff20fefa81c94dc8d42b5a85a71a13de2b1",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -2003,6 +2003,70 @@
       ],
       "version": "0.12.6"
     },
+    "backoff 0.4.0": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "futures",
+          "futures-core",
+          "pin-project-lite",
+          "tokio",
+          "tokio_1"
+        ],
+        "deps": [
+          {
+            "id": "futures-core 0.3.34",
+            "target": "futures_core"
+          },
+          {
+            "id": "getrandom 0.2.17",
+            "target": "getrandom"
+          },
+          {
+            "id": "instant 0.1.13",
+            "target": "instant"
+          },
+          {
+            "id": "pin-project-lite 0.2.19",
+            "target": "pin_project_lite"
+          },
+          {
+            "id": "rand 0.8.8",
+            "target": "rand"
+          },
+          {
+            "alias": "tokio_1",
+            "id": "tokio 1.54.2",
+            "target": "tokio"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "backoff",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "backoff",
+      "package_url": "https://github.com/ihrwein/backoff",
+      "repository": {
+        "Http": {
+          "sha256": "b62ddb9cb1ec0a098ad4bbf9344d0713fa193ae1a80af55febcff2627b6a00c1",
+          "url": "https://static.crates.io/crates/backoff/0.4.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "backoff",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.4.0"
+    },
     "base16 0.2.1": {
       "common_attrs": {
         "crate_features": [
@@ -3430,6 +3494,41 @@
       ],
       "version": "0.11.1"
     },
+    "cargo-platform 0.1.9": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "serde 1.0.230",
+            "target": "serde"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "cargo_platform",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "cargo-platform",
+      "package_url": "https://github.com/rust-lang/cargo",
+      "repository": {
+        "Http": {
+          "sha256": "e35af189006b9c0f00a064685c727031e3ed2d8020f7ba284d78cc2671bd36ea",
+          "url": "https://static.crates.io/crates/cargo-platform/0.1.9/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "cargo_platform",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.9"
+    },
     "cargo-platform 0.3.3": {
       "common_attrs": {
         "deps": {
@@ -3474,6 +3573,63 @@
         }
       ],
       "version": "0.3.3"
+    },
+    "cargo_metadata 0.18.1": {
+      "common_attrs": {
+        "crate_features": [
+          "default"
+        ],
+        "deps": [
+          {
+            "id": "camino 1.2.6",
+            "target": "camino"
+          },
+          {
+            "id": "cargo-platform 0.1.9",
+            "target": "cargo_platform"
+          },
+          {
+            "id": "semver 1.0.28",
+            "target": "semver"
+          },
+          {
+            "id": "serde 1.0.230",
+            "target": "serde"
+          },
+          {
+            "id": "serde_json 1.0.157",
+            "target": "serde_json"
+          },
+          {
+            "id": "thiserror 1.0.69",
+            "target": "thiserror"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "cargo_metadata",
+      "license": "MIT",
+      "license_file": "LICENSE-MIT",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "cargo_metadata",
+      "package_url": "https://github.com/oli-obk/cargo_metadata",
+      "repository": {
+        "Http": {
+          "sha256": "2d886547e41f740c616ae73108f6eb70afe6d940c7bc697cb30f13daec073037",
+          "url": "https://static.crates.io/crates/cargo_metadata/0.18.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "cargo_metadata",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.18.1"
     },
     "cargo_metadata 0.23.1": {
       "common_attrs": {
@@ -3959,11 +4115,13 @@
           "color",
           "default",
           "derive",
+          "env",
           "error-context",
           "help",
           "std",
           "suggestions",
-          "usage"
+          "usage",
+          "wrap_help"
         ],
         "deps": [
           {
@@ -4008,11 +4166,13 @@
       "common_attrs": {
         "crate_features": [
           "color",
+          "env",
           "error-context",
           "help",
           "std",
           "suggestions",
-          "usage"
+          "usage",
+          "wrap_help"
         ],
         "deps": [
           {
@@ -4030,6 +4190,10 @@
           {
             "id": "strsim 0.11.1",
             "target": "strsim"
+          },
+          {
+            "id": "terminal_size 0.4.4",
+            "target": "terminal_size"
           }
         ],
         "edition": "2024"
@@ -4494,6 +4658,67 @@
         }
       ],
       "version": "0.15.27"
+    },
+    "console 0.15.11": {
+      "common_attrs": {
+        "crate_features": [
+          "ansi-parsing",
+          "default",
+          "unicode-width"
+        ],
+        "deps": {
+          "common": [
+            {
+              "id": "libc 0.2.191",
+              "target": "libc"
+            },
+            {
+              "id": "once_cell 1.21.4",
+              "target": "once_cell"
+            },
+            {
+              "id": "unicode-width 0.2.3",
+              "target": "unicode_width"
+            }
+          ],
+          "selects": {
+            "cfg(windows)": [
+              {
+                "id": "encode_unicode 1.0.0",
+                "target": "encode_unicode"
+              },
+              {
+                "id": "windows-sys 0.59.0",
+                "target": "windows_sys"
+              }
+            ]
+          }
+        },
+        "edition": "2021"
+      },
+      "library_target_name": "console",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "console",
+      "package_url": "https://github.com/console-rs/console",
+      "repository": {
+        "Http": {
+          "sha256": "054ccb5b10f9f2cbf51eb355ca1d05c2d279ce1804688d0db74b4733a5aeafd8",
+          "url": "https://static.crates.io/crates/console/0.15.11/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "console",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.15.11"
     },
     "console 0.16.8": {
       "common_attrs": {
@@ -7157,6 +7382,48 @@
         }
       ],
       "version": "2.1.1"
+    },
+    "dialoguer 0.11.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "console 0.15.11",
+            "target": "console"
+          },
+          {
+            "id": "shell-words 1.1.1",
+            "target": "shell_words"
+          },
+          {
+            "id": "thiserror 1.0.69",
+            "target": "thiserror"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "dialoguer",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "MIT"
+      ],
+      "name": "dialoguer",
+      "package_url": "https://github.com/console-rs/dialoguer",
+      "repository": {
+        "Http": {
+          "sha256": "658bce805d770f407bc62102fca7c2c64ceef2fbcb2b8bd19d2765ce093980de",
+          "url": "https://static.crates.io/crates/dialoguer/0.11.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "dialoguer",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.11.0"
     },
     "digest 0.10.7": {
       "common_attrs": {
@@ -14845,6 +15112,40 @@
         }
       ],
       "version": "0.22.0"
+    },
+    "instant 0.1.13": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "cfg-if 1.0.5",
+            "target": "cfg_if"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "instant",
+      "license": "BSD-3-Clause",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "BSD-3-Clause"
+      ],
+      "name": "instant",
+      "package_url": "https://github.com/sebcrozet/instant",
+      "repository": {
+        "Http": {
+          "sha256": "e0242819d153cba4b4b05a5a8f2a7e9bbf97b6055b2a002b395c96b5ff3c0222",
+          "url": "https://static.crates.io/crates/instant/0.1.13/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "instant",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.13"
     },
     "interpolator 0.5.0": {
       "common_attrs": {
@@ -25849,7 +26150,8 @@
           "alloc",
           "default",
           "fs",
-          "std"
+          "std",
+          "termios"
         ],
         "deps": {
           "common": [
@@ -28559,6 +28861,39 @@
       ],
       "version": "0.1.7"
     },
+    "shell-words 1.1.1": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "std"
+        ],
+        "edition": "2015"
+      },
+      "library_target_name": "shell_words",
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "shell-words",
+      "package_url": "https://github.com/tmiasko/shell-words",
+      "repository": {
+        "Http": {
+          "sha256": "dc6fe69c597f9c37bfeeeeeb33da3530379845f10be461a66d16d03eca2ded77",
+          "url": "https://static.crates.io/crates/shell-words/1.1.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "shell_words",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.1.1"
+    },
     "shlex 1.3.0": {
       "common_attrs": {
         "crate_features": [
@@ -29371,10 +29706,13 @@
           "migrate",
           "postgres",
           "runtime-tokio",
+          "runtime-tokio-rustls",
           "sqlx-macros",
           "sqlx-postgres",
           "time",
+          "tls-rustls-ring",
           "tls-rustls-ring-native-roots",
+          "tls-rustls-ring-webpki",
           "uuid"
         ],
         "deps": [
@@ -29420,12 +29758,104 @@
       ],
       "version": "0.8.6"
     },
+    "sqlx-cli 0.8.6": {
+      "common_attrs": {
+        "crate_features": [
+          "postgres",
+          "rustls"
+        ],
+        "deps": [
+          {
+            "id": "anyhow 1.0.105",
+            "target": "anyhow"
+          },
+          {
+            "id": "backoff 0.4.0",
+            "target": "backoff"
+          },
+          {
+            "id": "cargo_metadata 0.18.1",
+            "target": "cargo_metadata"
+          },
+          {
+            "id": "chrono 0.4.46",
+            "target": "chrono"
+          },
+          {
+            "id": "clap 4.6.10",
+            "target": "clap"
+          },
+          {
+            "id": "console 0.15.11",
+            "target": "console"
+          },
+          {
+            "id": "dialoguer 0.11.0",
+            "target": "dialoguer"
+          },
+          {
+            "id": "dotenvy 0.15.7",
+            "target": "dotenvy"
+          },
+          {
+            "id": "filetime 0.2.30",
+            "target": "filetime"
+          },
+          {
+            "id": "futures 0.3.34",
+            "target": "futures"
+          },
+          {
+            "id": "glob 0.3.4",
+            "target": "glob"
+          },
+          {
+            "id": "serde_json 1.0.157",
+            "target": "serde_json"
+          },
+          {
+            "id": "sqlx 0.8.6",
+            "target": "sqlx"
+          },
+          {
+            "id": "tokio 1.54.2",
+            "target": "tokio"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "sqlx_cli",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "sqlx-cli",
+      "package_url": "https://github.com/launchbadge/sqlx",
+      "repository": {
+        "Http": {
+          "sha256": "4ddab32a90a16a1c7c9265f410761341cbbc70b27fe7f9563f41ae5c2b4ef1c4",
+          "url": "https://static.crates.io/crates/sqlx-cli/0.8.6/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "sqlx_cli",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.8.6"
+    },
     "sqlx-core 0.8.6": {
       "common_attrs": {
         "crate_features": [
           "_rt-tokio",
           "_tls-rustls",
           "_tls-rustls-ring-native-roots",
+          "_tls-rustls-ring-webpki",
           "any",
           "crc",
           "default",
@@ -29440,7 +29870,8 @@
           "time",
           "tokio",
           "tokio-stream",
-          "uuid"
+          "uuid",
+          "webpki-roots"
         ],
         "deps": [
           {
@@ -29562,6 +29993,10 @@
           {
             "id": "uuid 1.29.3",
             "target": "uuid"
+          },
+          {
+            "id": "webpki-roots 0.26.11",
+            "target": "webpki_roots"
           }
         ],
         "edition": "2021"
@@ -29596,6 +30031,7 @@
         "crate_features": [
           "_rt-tokio",
           "_tls-rustls-ring-native-roots",
+          "_tls-rustls-ring-webpki",
           "default",
           "derive",
           "json",
@@ -29659,6 +30095,7 @@
         "crate_features": [
           "_rt-tokio",
           "_tls-rustls-ring-native-roots",
+          "_tls-rustls-ring-webpki",
           "default",
           "derive",
           "json",
@@ -30181,6 +30618,29 @@
         }
       ],
       "version": "0.8.6"
+    },
+    "sqlx-tool 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "clap 4.6.10",
+            "target": "clap"
+          },
+          {
+            "id": "sqlx-cli 0.8.6",
+            "target": "sqlx_cli"
+          },
+          {
+            "id": "tokio 1.54.2",
+            "target": "tokio"
+          }
+        ],
+        "edition": "2024"
+      },
+      "name": "sqlx-tool",
+      "repository": null,
+      "targets": [],
+      "version": "0.0.0"
     },
     "sse-stream 0.2.6": {
       "common_attrs": {
@@ -32845,6 +33305,52 @@
         }
       ],
       "version": "0.5.1"
+    },
+    "terminal_size 0.4.4": {
+      "common_attrs": {
+        "deps": {
+          "common": [],
+          "selects": {
+            "cfg(unix)": [
+              {
+                "id": "rustix 1.1.6",
+                "target": "rustix"
+              }
+            ],
+            "cfg(windows)": [
+              {
+                "id": "windows-sys 0.61.2",
+                "target": "windows_sys"
+              }
+            ]
+          }
+        },
+        "edition": "2021"
+      },
+      "library_target_name": "terminal_size",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "terminal_size",
+      "package_url": "https://github.com/eminence/terminal-size",
+      "repository": {
+        "Http": {
+          "sha256": "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874",
+          "url": "https://static.crates.io/crates/terminal_size/0.4.4/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "terminal_size",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.4.4"
     },
     "thiserror 1.0.69": {
       "build_script_attrs": {},
@@ -37666,6 +38172,76 @@
       ],
       "version": "1.0.12"
     },
+    "webpki-roots 0.26.11": {
+      "common_attrs": {
+        "deps": [
+          {
+            "alias": "parent",
+            "id": "webpki-roots 1.0.12",
+            "target": "webpki_roots"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "webpki_roots",
+      "license": "CDLA-Permissive-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "CDLA-Permissive-2.0"
+      ],
+      "name": "webpki-roots",
+      "package_url": "https://github.com/rustls/webpki-roots",
+      "repository": {
+        "Http": {
+          "sha256": "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9",
+          "url": "https://static.crates.io/crates/webpki-roots/0.26.11/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "webpki_roots",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.26.11"
+    },
+    "webpki-roots 1.0.12": {
+      "common_attrs": {
+        "deps": [
+          {
+            "alias": "pki_types",
+            "id": "rustls-pki-types 1.16.0",
+            "target": "rustls_pki_types"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "webpki_roots",
+      "license": "CDLA-Permissive-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "CDLA-Permissive-2.0"
+      ],
+      "name": "webpki-roots",
+      "package_url": "https://github.com/rustls/webpki-roots",
+      "repository": {
+        "Http": {
+          "sha256": "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297",
+          "url": "https://static.crates.io/crates/webpki-roots/1.0.12/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "webpki_roots",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "1.0.12"
+    },
     "webview2-com 0.39.1": {
       "common_attrs": {
         "deps": [
@@ -38791,6 +39367,41 @@
         }
       ],
       "version": "0.52.0"
+    },
+    "windows-sys 0.59.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "windows-targets 0.52.6",
+            "target": "windows_targets"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "windows_sys",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "license-apache-2.0",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "windows-sys",
+      "package_url": "https://github.com/microsoft/windows-rs",
+      "repository": {
+        "Http": {
+          "sha256": "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b",
+          "url": "https://static.crates.io/crates/windows-sys/0.59.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "windows_sys",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.59.0"
     },
     "windows-sys 0.61.2": {
       "common_attrs": {
@@ -41237,6 +41848,7 @@
     "serde_json 1.0.157",
     "sha2 0.10.9",
     "sqlx 0.8.6",
+    "sqlx-cli 0.8.6",
     "tauri 2.13.1",
     "tauri-build 2.8.1",
     "time 0.3.55",
@@ -41262,6 +41874,7 @@
     "hepta-jwks 0.1.0": "projects/heptapedal/crates/jwks",
     "hepta-server 0.1.0": "projects/heptapedal/crates/server",
     "hepta-smoke 0.1.0": "projects/heptapedal/crates/smoke",
+    "sqlx-tool 0.0.0": "tools/sqlx",
     "talknavi-app 0.1.0": "projects/talknavi/crates/app",
     "talknavi-capture 0.1.0": "projects/talknavi/crates/capture",
     "talknavi-core 0.1.0": "projects/talknavi/crates/core",

@@ -104,7 +104,7 @@ host instead, use a mode that asks before each action. Why it is built this way:
   `node_modules` are not overwritten with Linux builds.
 - **Network allowlist.** Outbound connections are limited to the list in
   `.devcontainer/init-firewall.sh` (Anthropic, OpenAI, GitHub, Bazel, crates, npm, mise, PyPI,
-  Hugging Face);
+  Hugging Face, Google's container registry);
   anything else is refused at once. Add hosts there when a build needs one.
 - **Connectors off.** claude.ai connectors (Gmail and the like, tied to the account you log in
   with) are disabled in `.devcontainer/managed-settings.json`; their traffic goes through
@@ -429,7 +429,7 @@ readable here. Details are in [`AGENTS.md`](AGENTS.md) ("Decisions and how to fi
 | — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
 | 1 | Agent environment: isolated Dev Container per worktree, Orca integration ([specs/003-agent-environment](specs/003-agent-environment/)) | done |
 | 2 | Import procedure: files only into `projects/<name>/`, pre-import scan, `ORIGIN` record, tag prefixes ([specs/005-import-procedure](specs/005-import-procedure/)) | done |
-| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; built, tested and run with Bazel ([specs/009-heptapedal-bazel-build](specs/009-heptapedal-bazel-build/), [specs/012-heptapedal-site-bazel](specs/012-heptapedal-site-bazel/)); next: images and release |
+| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; built, tested and run with Bazel ([specs/009-heptapedal-bazel-build](specs/009-heptapedal-bazel-build/), [specs/012-heptapedal-site-bazel](specs/012-heptapedal-site-bazel/)); image built by Bazel, local cluster ([specs/015-heptapedal-image-bazel](specs/015-heptapedal-image-bazel/)); next: publishing and release |
 | — | talknavi, created here: a macOS app that shows a meeting as labelled transcript lines ([specs/014-talknavi-transcript](specs/014-talknavi-transcript/)) | in progress |
 | … | Further projects, each through its own import spec | — |
 

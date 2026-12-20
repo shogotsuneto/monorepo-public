@@ -1,0 +1,15 @@
+load("@crates//:defs.bzl", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+
+exports_files(["Cargo.toml"])
+
+# The sqlx command (specs/015-heptapedal-image-bazel/research.md).
+rust_binary(
+    name = "sqlx",
+    srcs = ["src/main.rs"],
+    # Without it, the crate would be named after the target, `sqlx`, like the library.
+    crate_name = "sqlx_tool",
+    edition = "2024",
+    visibility = ["//visibility:public"],
+    deps = all_crate_deps(normal = True),
+)

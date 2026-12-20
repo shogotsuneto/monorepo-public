@@ -1,0 +1,2 @@
+# The app image archive built by `make images`
+/.out/

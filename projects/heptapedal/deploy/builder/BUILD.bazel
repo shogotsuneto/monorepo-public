@@ -1,0 +1,6 @@
+# The builder's Dockerfile is not built by Bazel. It is exported so that the repository's policy test
+# can compare its bazelisk version with .mise.toml's.
+exports_files(
+    ["Dockerfile"],
+    visibility = ["//tools/repo:__pkg__"],
+)
