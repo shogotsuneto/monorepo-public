@@ -145,3 +145,6 @@
   - Checked in the container with stand-ins for `kubectl`, `docker` and `make` (the order of the
     commands, the parsing with and without a port, the cleanup on success and on failure). The
     real run is the maintainer's.
+- Result (2026-12-20, the maintainer, on macOS against the production cluster): the image's `sqlx`
+  connected with `PGSSLMODE=require` and listed five migrations, all installed; the block printed
+  `ok: connected over TLS`. SC-006 is met.

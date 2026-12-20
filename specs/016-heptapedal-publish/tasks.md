@@ -52,18 +52,18 @@
 
 - [X] T012 [US4] Confirm in the library's source how `PGSSLMODE` is read and fix quickstart's block
   if needed (research R9)
-- [ ] T013 [maintainer] [US4] Paste quickstart's host block and report; the agent records the result
+- [X] T013 [maintainer] [US4] Paste quickstart's host block and report; the agent records the result
   in research R9 and handles a failure (SC-006)
 
 ## Phase 7: Polish
 
 - [X] T014 `bazel test //...`, `bazel build --config=lint //...`, quickstart's first part
-- [ ] T015 Confirm this file matches what was done; open the issue named below; write the pull
+- [X] T015 Confirm this file matches what was done; open the issue named below; write the pull
   request description; mark it ready
 
 Work after the merge (an issue, not a task): the environment, the first publication and its time
 (SC-001), `APP=remote` from the new packages (SC-002), a pre-release tag and the refusal to replace
-it (quickstart, "After the merge").
+it (quickstart, "After the merge"): issue #30.
 
 ## Dependencies
 
