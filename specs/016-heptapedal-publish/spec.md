@@ -21,10 +21,10 @@
 
 **Worked example**: In: a pull request that changes a page is merged to `main`. Out: the image
 built by the repository's build and checked by `image_test`, published as `sha-abc1234`, and the
-chart as `0.3.7-dev.abc1234`, pointing at exactly that image. The person sees the new versions in
+chart as `0.3.7-dev.gabc1234`, pointing at exactly that image. The person sees the new versions in
 the repository's package list. Later they push the tag `heptapedal/v0.3.7`: the image and the chart
 appear as `0.3.7` and a release page is created. From then on development versions are
-`0.3.8-dev.<commit>`, computed from the tag; nobody edits a version. A pull request, from a fork or
+`0.3.8-dev.g<commit>`, computed from the tag; nobody edits a version. A pull request, from a fork or
 not, publishes nothing.
 
 **Manual work left to a person** (the tag, the workflow files and the TLS check were in the picture,

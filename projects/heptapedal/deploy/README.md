@@ -252,7 +252,7 @@ make cluster-up APP=remote EMBEDDINGS=remote     # fresh cluster, both remote
 make baseline   APP=remote                       # re-point just the app on a running one
 
 # Pin a build or a release instead of the moving version:
-make baseline APP=remote        APP_CHART_VERSION=0.3.8-dev.<commit>
+make baseline APP=remote        APP_CHART_VERSION=0.3.8-dev.g<commit>
 make baseline APP=remote        APP_CHART_VERSION=0.3.7
 make baseline EMBEDDINGS=remote EMBEDDINGS_CHART_VERSION=0.2.1-dev.<sha>
 ```
@@ -290,14 +290,14 @@ Nothing a pull request starts can publish.
 
 | When | Image `…/monorepo-public/heptapedal-app` | Chart `…/monorepo-public/charts/heptapedal-app` |
 |---|---|---|
-| A merge to `main` that changes the app ([`heptapedal-publish.yml`](../../../.github/workflows/heptapedal-publish.yml)) | `sha-<commit>`, and `main` (moves) | `<next>-dev.<commit>`, and `0.0.0-main` (moves) |
+| A merge to `main` that changes the app ([`heptapedal-publish.yml`](../../../.github/workflows/heptapedal-publish.yml)) | `sha-<commit>`, and `main` (moves) | `<next>-dev.g<commit>`, and `0.0.0-main` (moves) |
 | A tag `heptapedal/vX.Y.Z` ([`heptapedal-release.yml`](../../../.github/workflows/heptapedal-release.yml)) | `X.Y.Z` | `X.Y.Z` |
 
 - The image is `//projects/heptapedal:image`, built with `--config=release` (link-time optimization
   for the server programs) and checked by `image_test` in the same run before it is pushed.
 - A chart always points at the image of its own run, by a tag that does not move.
 - `<next>` is the patch after the highest release tag: after `heptapedal/v0.3.7`, builds are
-  `0.3.8-dev.<commit>`. Before the first release it is the chart's committed `version:` (0.3.7).
+  `0.3.8-dev.g<commit>`. Before the first release it is the chart's committed `version:` (0.3.7).
   The rules are in [`publish/version.sh`](publish/version.sh), with tests.
 - The workflows use the token GitHub gives each run; there is no stored secret. Both jobs name the
   environment `heptapedal-publish`, which the repository's settings limit to `main` and the release
@@ -346,12 +346,14 @@ the cluster.
 
 ```bash
 bash <<'EOF'
+# 1. Settings: the address must be exported; the namespace defaults to hepta.
 set -eu
 : "${DATABASE_URL:?export DATABASE_URL first}"
 ns=${NAMESPACE:-hepta}
 cd "$(git rev-parse --show-toplevel)/projects/heptapedal/deploy"
 
-# The database's host and port, taken from the address and never printed.
+# 2. Take the database's host and port out of the address (user:password@host:port/db?...),
+#    without printing them, and stop if this machine already uses that port.
 rest=${DATABASE_URL#*://}; authority=${rest%%[/?]*}; hostport=${authority##*@}
 host=${hostport%%:*}; port=5432
 case $hostport in *:*) port=${hostport##*:} ;; esac
@@ -359,6 +361,7 @@ if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
   echo "FAIL: something on this machine already listens on the database's port; stop it first"; exit 1
 fi
 
+# 3. Whatever happens next, stop the port-forward and delete the pod on the way out.
 pod=tls-check-$$; pf=
 cleanup() {
   [ -z "$pf" ] || kill "$pf" 2>/dev/null || true
@@ -366,9 +369,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# 4. Build the image here and load it into Docker as heptapedal/app:local.
 make app-archive && docker load -i .out/app.tar
 
-# A pod that only passes bytes on to the database; TLS stays between sqlx and the database.
+# 5. Start a pod in the cluster that only passes bytes on to the database (TLS stays between
+#    sqlx and the database), and wait until it runs.
 kubectl -n "$ns" create -f - <<YAML
 apiVersion: v1
 kind: Pod
@@ -389,6 +394,7 @@ spec:
         capabilities: {drop: [ALL]}
 YAML
 kubectl -n "$ns" wait --for=condition=Ready "pod/$pod" --timeout=120s
+# 6. Forward the database's port on this machine to the pod, and wait until it answers.
 kubectl -n "$ns" port-forward "pod/$pod" "$port:5432" >/dev/null &
 pf=$!
 n=0
@@ -397,7 +403,8 @@ until (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
   sleep 1
 done
 
-# The address is used as it is: its host name is pointed at this machine, where the forward listens.
+# 7. Run the image's sqlx, which must connect over TLS; it only lists the migrations. The address
+#    is used as it is: inside the container its host name points at this machine.
 if docker run --rm --add-host "$host:host-gateway" -e DATABASE_URL -e PGSSLMODE=require \
      heptapedal/app:local sqlx migrate info --source /app/migrations; then
   echo "ok: connected over TLS"

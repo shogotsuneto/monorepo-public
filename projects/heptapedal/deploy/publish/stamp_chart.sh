@@ -10,13 +10,19 @@
 # (and in stamp_chart_test, which runs on the real chart) instead of publishing a chart that points
 # at the local image. Exits 1 on any problem.
 set -euo pipefail
+
+# --- Check the arguments -------------------------------------------------------------------------
 if [[ $# -ne 5 ]]; then
   echo "usage: stamp_chart.sh CHART_DIR OUT_DIR VERSION IMAGE_REPOSITORY IMAGE_TAG" >&2
   exit 1
 fi
 chart=$1 out=$2 version=$3 repository=$4 tag=$5
 
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+# A version as Helm accepts it: numbers and pre-release parts of digits without a leading zero
+# (the same rule as version.sh).
+number='(0|[1-9][0-9]*)'
+identifier='(0|[1-9][0-9]*|[0-9]*[A-Za-z][0-9A-Za-z]*)'
+if [[ ! "$version" =~ ^$number\.$number\.$number(-$identifier(\.$identifier)*)?$ ]]; then
   echo "'$version' is not a version" >&2
   exit 1
 fi
@@ -28,13 +34,23 @@ if [[ -e "$out" ]]; then
   echo "$out exists already" >&2
   exit 1
 fi
+
+# --- Copy the chart ------------------------------------------------------------------------------
 cp -R "$chart" "$out"
 chmod -R u+w "$out"
+
+# --- Write the five values into the copy ---------------------------------------------------------
 
 # set_line FILE NAME PATTERN NEW_LINE [BLOCK]: replace the one line matching PATTERN; with BLOCK,
 # only inside the top-level block of that name.
 set_line() {
   local file=$1 name=$2 pattern=$3 new=$4 block=${5:-} count
+  # awk writes the edited file to FILE.new and the number of lines it replaced to stderr, which
+  # becomes count. Line by line:
+  #   - without BLOCK every line counts as inside; with it, each top-level key (a line starting
+  #     with neither a space nor "#") starts a block, and only "BLOCK:" is the one we want;
+  #   - inside it, a line matching PATTERN is replaced by NEW_LINE and counted;
+  #   - every other line is copied as it is.
   count=$(awk -v pattern="$pattern" -v new="$new" -v block="$block" '
     BEGIN { inside = (block == "") }
     block != "" && /^[^ #]/ { inside = ($0 == block ":") }
@@ -42,12 +58,15 @@ set_line() {
     { print }
     END { print n + 0 > "/dev/stderr" }
   ' "$file" 2>&1 > "$file.new")
+  # Zero lines means the chart changed shape; two means the value is ambiguous. Either way, stop.
   if [[ "$count" != 1 ]]; then
     echo "$(basename "$file"): want exactly one line for $name, found $count" >&2
     exit 1
   fi
   mv "$file.new" "$file"
 }
+
+# The version and appVersion in Chart.yaml; the image the chart installs in values.yaml.
 set_line "$out/Chart.yaml" version '^version: ' "version: $version"
 set_line "$out/Chart.yaml" appVersion '^appVersion: ' "appVersion: \"$tag\""
 set_line "$out/values.yaml" image.repository '^  repository: ' "  repository: $repository" image

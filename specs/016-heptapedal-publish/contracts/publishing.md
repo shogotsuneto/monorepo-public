@@ -13,7 +13,7 @@ Registry: `ghcr.io`. Packages (private):
 |---|---|---|
 | Image | `sha-<commit, 7 characters>` | no |
 | Image | `main` | yes |
-| Chart | `<next>-dev.<commit, 7 characters>` | no |
+| Chart | `<next>-dev.g<commit, 7 characters>` | no |
 | Chart | `0.0.0-main` | yes |
 
 Both charts set `image.repository` to the image's name, `image.tag` to `sha-<commit>`,

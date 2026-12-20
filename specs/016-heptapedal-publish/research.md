@@ -5,10 +5,17 @@
 - **Decision**: `version.sh` computes every version.
   - Release: the tag `heptapedal/vX.Y.Z` or `heptapedal/vX.Y.Z-<pre>` gives the version. Anything
     else is refused.
-  - Development: `<next>-dev.<commit>` where `<next>` is the patch after the highest final release
+  - Development: `<next>-dev.g<commit>` where `<next>` is the patch after the highest final release
     among the repository's `heptapedal/v*` tags, and not lower than the chart's committed version
     (0.3.7 until the first release). The tags are read from the remote in the workflow and passed
     to the script, so the script needs no git and is tested with lists of tags.
+  - Changed in review: the commit is written after a `g`. A pre-release part made only of digits
+    may not start with `0` (semantic versioning), and Helm refuses it, so a commit such as
+    `0123456…` (about 1 in 270) would have failed the publishing run at the chart, after the image
+    was pushed. The letter makes the part never numeric. The same rule now also refuses release
+    tags such as `heptapedal/v0.3.7-rc.01`, in `version.sh` and in `stamp_chart.sh`. Rejected:
+    dropping the commit from the version (two merges would collide) or trimming leading zeros (two
+    commits could give the same version).
   - The moving chart version is `0.0.0-main`: a constant, so that "the latest from `main`" needs no
     knowledge of releases. The moving image tag is `main`.
 - **Rationale**: the source repository kept "the next version" in `Chart.yaml` and opened a pull

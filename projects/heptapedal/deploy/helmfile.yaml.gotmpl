@@ -157,7 +157,7 @@ releases:
     # IfNotPresent then uses that local copy, which runs under the Docker VM's
     # qemu emulation. The default is the moving version that follows main,
     # 0.0.0-main (specs/016-heptapedal-publish/contracts/publishing.md); override
-    # to pin a build with APP_CHART_VERSION=<next>-dev.<commit> or a release with
+    # to pin a build with APP_CHART_VERSION=<next>-dev.g<commit> or a release with
     # X.Y.Z (or point elsewhere with APP_CHART).
     chart: {{ env "APP_CHART" | default "oci://ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app" }}
     version: {{ env "APP_CHART_VERSION" | default "0.0.0-main" }}

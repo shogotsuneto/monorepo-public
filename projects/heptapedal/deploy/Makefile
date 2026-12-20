@@ -21,13 +21,13 @@
 #             APP=remote        app chart from oci://…/monorepo-public/charts/heptapedal-app,
 #                               published from this repository (which pins its image);
 #                               moving version 0.0.0-main; pin a build with
-#                               APP_CHART_VERSION=<next>-dev.<commit>, a release with X.Y.Z.
+#                               APP_CHART_VERSION=<next>-dev.g<commit>, a release with X.Y.Z.
 #             EMBEDDINGS=remote embeddings chart from oci://…/charts/heptapedal-embeddings,
 #                               as the source repository published it (which pins its
 #                               image); moving version `<ver>-dev`, where `<ver>` is the
 #                               committed Chart.yaml `version:`.
 #     e.g.  make cluster-up APP=remote EMBEDDINGS=remote
-#           make baseline  APP=remote APP_CHART_VERSION=0.3.8-dev.abc1234
+#           make baseline  APP=remote APP_CHART_VERSION=0.3.8-dev.gabc1234
 #           make baseline  EMBEDDINGS=remote EMBEDDINGS_CHART_VERSION=0.2.0-dev.abc1234
 #
 # ROUTING selects the entry surface (default `ingress`):
@@ -93,7 +93,7 @@ export OAUTH
 #
 # The app is published from this repository (specs/016-heptapedal-publish):
 # 0.0.0-main is the moving version that follows main; a build is
-# <next>-dev.<commit> and a release X.Y.Z.
+# <next>-dev.g<commit> and a release X.Y.Z.
 #
 # Embeddings are not published from here yet: these are the packages of the
 # repository this project was imported from, whose moving version is the

@@ -13,6 +13,7 @@
 set -euo pipefail
 image=$1 check_site=$2 name=$3 start=${4:-}
 
+# --- Read the manifest and the configuration -----------------------------------------------------
 blob() { echo "$image/blobs/sha256/${1#sha256:}"; }
 digests() { grep -o 'sha256:[0-9a-f]\{64\}' || true; }
 
@@ -30,6 +31,7 @@ if [[ -z "$config_digest" || -z "$layers" ]]; then
 fi
 config=$(tr -d ' \n\t' < "$(blob "$config_digest")")
 
+# --- Check the configuration: user, directory, command, port, label, settings --------------------
 problems=()
 has() { [[ "$config" == *"$1"* ]]; }
 has '"User":"10001:10001"' || problems+=("user: want 10001:10001")
@@ -45,6 +47,7 @@ for setting in LEPTOS_OUTPUT_NAME="$name" LEPTOS_SITE_ROOT=site LEPTOS_SITE_PKG_
   has "\"$setting\"" || problems+=("setting: want $setting")
 done
 
+# --- Unpack the layers into a temporary directory ------------------------------------------------
 root=$(mktemp -d "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/image-root.XXXXXX")
 trap 'chmod -R u+rwx "$root" 2>/dev/null; rm -rf "$root"' EXIT
 for layer in $layers; do
@@ -53,6 +56,7 @@ for layer in $layers; do
   tar -xpf "$(blob "$layer")" -C "$root" 2>/dev/null || true
 done
 
+# --- Check the files: programs, migrations, permissions, the site --------------------------------
 # The image's user is neither the files' owner nor in their group: the "other" bits decide.
 other_can() { # other_can r|x FILE
   local mode
@@ -82,6 +86,7 @@ elif ! site_out=$(bash "$check_site" "$root/app/site" "$root/app/hash.txt" "$nam
   while IFS= read -r line; do problems+=("$line"); done <<< "$site_out"
 fi
 
+# --- With --start: start each program with the image's own libraries -----------------------------
 if [[ "$start" == "--start" && ${#problems[@]} -eq 0 ]]; then
   loader=$(find "$root" -type f -name 'ld-linux-*.so.*' | head -n 1)
   libc=$(find "$root" -name 'libc.so.6' | head -n 1)
@@ -102,6 +107,7 @@ if [[ "$start" == "--start" && ${#problems[@]} -eq 0 ]]; then
   fi
 fi
 
+# --- Report --------------------------------------------------------------------------------------
 if [[ ${#problems[@]} -gt 0 ]]; then
   printf '%s\n' "${problems[@]}"
   echo "FAIL: ${#problems[@]} problem(s) in the image (specs/015-heptapedal-image-bazel/contracts/image.md)" >&2
