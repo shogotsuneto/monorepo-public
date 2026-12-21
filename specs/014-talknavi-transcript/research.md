@@ -34,7 +34,7 @@ and checked first (plan, "Order of work").
   convention only, and the browser side cannot share a crate with code that needs audio libraries);
   a plugin interface with dynamic loading (nothing needs it yet).
 
-- **As built: the session** (`app::session`). One handle shared by the window's commands and a
+- **As built: the session** (`app::session`, now `app::recorder`, the `Recorder`). One handle shared by the window's commands and a
   thread that looks five times a second at what the pipeline's threads reported (levels, failures,
   the file) and tells the window only when what it shows has changed. The model is loaded once,
   when the app starts, and lent to each session's pipeline. On Stop the devices are released on the
@@ -42,7 +42,7 @@ and checked first (plan, "Order of work").
   file each subscribe to the stream on a thread of their own; a file that cannot be written does not
   hold the window back. The session's times are local: the offset is read once, before any thread
   exists (`time`'s `local-offset`).
-- **As built: first use** (`app::first_use`). Only the model is first use's business: the
+- **As built: first use** (`app::first_use`, now `app::model_setup`). Only the model is first use's business: the
   permissions are asked by macOS at the first Start, and the session says what is missing (FR-020).
   The probe is offered only while no session runs, and Start is refused while a probe runs: both
   would hold the same devices.
@@ -193,6 +193,8 @@ and checked first (plan, "Order of work").
   `small` and `large-v3-turbo` got every word of both recordings right, and "Ask not" where `tiny`
   heard "As not!". `large-v3-turbo` wrote the 19-second Japanese utterance without punctuation,
   `small` with it. The CPU fallback stays for Macs where Metal refuses.
+  The window says so in a note, with the reason (added after review of #23); before, only the
+  `transcribe` command did, and in the window lines just came late.
 - **Found in the same run: the first words can be lost.** The Japanese recording begins with speech
   at its very first sample, and "おはようございます" is missing with every model: the first line starts at
   1.4 s. The cutter measures the room from the first frames (R9) and took the speech for the room.
@@ -336,6 +338,14 @@ and checked first (plan, "Order of work").
   phrases, which makes four utterances; `tiny` hears the one-second "Ask not" as "As not!". A larger
   model has more to go on; if the hand checks show the same with it, the pause that ends an
   utterance is the setting to revisit.
+- **Times after a gap in the audio** (added after review of #23): a line's time is counted from
+  the source's first chunk by its samples, so time without audio (a device opened again, the Mac
+  asleep) went uncounted, and later lines were early by it. Each chunk's arrival is now compared
+  with the time its samples give; more than a second apart is a gap: speech open before it ends
+  there, and the count starts again from the clock. Devices deliver unevenly by tens of
+  milliseconds; a second keeps that from being taken for a gap. A clock set forward or back is a
+  gap too, which keeps the times right. Alternatives: the device's own timestamps (cpal gives them,
+  but they are the device's clock, not the time of day); counting only, as before.
 
 ## R10. The transcript file
 
@@ -346,6 +356,14 @@ and checked first (plan, "Order of work").
 - **Documents needs its own prompt**: macOS asks once for access to the Documents folder. The spec
   gained an assumption for it. An alternative without the prompt is a folder in the home directory.
 - **"Reveal"** (FR-014) runs `open -R <file>`.
+- **When writing fails** (added after review of #23): the file is kept from the moment it is
+  created, and its heading waits like a line, so a full disk does not make one file per line. The
+  writer remembers where the last whole line ends and cuts the file back there before it writes
+  again, so a line cut off by a full disk is not left in it. A write that works clears the
+  window's message. At the end of a session the waiting lines get one more try; lines still not in
+  the file are counted in the window, with "Try again", until the next Start. Not chosen: asking
+  before the next Start (one more prompt for a rare case), or a second file elsewhere (a second
+  place to look).
 
 ## R11. Checking macOS code without a Mac
 
@@ -437,3 +455,17 @@ and checked first (plan, "Order of work").
   lines: both of the Mac's sentences as `other`, both read sentences as `me`, English and Japanese,
   every word right ("三時" written "3時"). The file was written and complete after Stop. What the
   person saw in the window (the delay of each line, the meters, "Saved:") was not reported.
+
+### Added 2026-12-21: names and states, after the first review of #23
+
+- **"Session" means one run** from Start to Stop, as in the spec. What runs the sessions and keeps
+  what outlives them (the model, the last file) is the `Recorder`; what the window is shown is the
+  `AppView`. What the code called first use is the model's setup (`ModelSetup`, `ModelState`): it
+  covers the model only, and runs at every launch. "First use" stays the user story's name.
+- **The states travel as enums** (`Phase`, `ModelStatus`, `SourceName`, `SourceStatus`), with the
+  same snake-case names as before in the JSON: a misspelt state no longer compiles. Their names are
+  also the window's CSS classes.
+- **The probe's hold on the devices is the recorder's** to know: the window disables Start while
+  it runs, where Start used to do nothing without saying why.
+- **Start runs off the main thread**, so the window does not stand still while a missing device is
+  tried three times.

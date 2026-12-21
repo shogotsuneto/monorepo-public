@@ -42,7 +42,7 @@ second of a session can be lost. Recognition is Whisper's: names and rare terms 
 crates/core       types, the line stream, cutting audio into utterances, the transcript file
 crates/recognize  Whisper (candle), the model and its download
 crates/capture    the microphone and the computer's audio (macOS)
-crates/app        the session and first use, without a window; the `transcribe` command
+crates/app        the recorder and its sessions, the model's setup, without a window; `transcribe`
 crates/view       the messages between the app and the window; the window's state
 crates/ui         the window's content (Leptos, compiled to wasm)
 crates/shell      the Tauri program that opens the window (macOS)

@@ -221,6 +221,12 @@ restart and nothing is asked.
 - [X] T041 Fix what T040 finds; confirm `tasks.md` matches what was implemented; update the pull
   request's description, with decisions and "Changed from the plan"; mark it ready for review
 
+Review of #23, first pass (2026-12-21), done after the pull request was marked ready: names
+(`Recorder`, `Session`, `AppView`, `ModelSetup`), typed states, the probe's hold on the devices, Start
+off the main thread, dark-mode colours, line times after a gap, the file on a full disk, the file's
+failure and "Try again", the note when the GPU is not used (research R3, R9, R10 and the 2026-12-21
+section).
+
 ## Dependencies & Execution Order
 
 - Phase 1 → Phase 2 → Phases 3 to 5 → Phase 6. T002 gates everything after it.

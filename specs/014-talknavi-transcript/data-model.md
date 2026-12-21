@@ -1,6 +1,6 @@
 # Data Model: talknavi — live transcript with "me" and "other"
 
-Types live in `projects/talknavi/crates/core` unless noted; `Session` is in `app`. Nothing here is stored except the
+Types live in `projects/talknavi/crates/core` unless noted; `Recorder` and `Session` are in `app`. Nothing here is stored except the
 transcript file and the model files.
 
 ## Source
@@ -56,8 +56,24 @@ One run from Start to Stop.
 | `sources` | SourceState per Source | at least one not `NotPermitted`/`Failed`, or the session does not start (FR-020) |
 | `file` | path, optional | set when the first line is written (research R10) |
 
-States: `Idle → Running → Finishing → Idle`. `Finishing` is between Stop and the last line: capture
-has ended, waiting utterances are still recognised (US2, scenario 1). Start is refused in `Finishing`.
+A session is always running or finishing: `Running` until Stop, then `Finishing` until the last
+line: capture has ended, waiting utterances are still recognised (US2, scenario 1).
+
+## Recorder (in `app`)
+
+Lives as long as the app. Runs sessions, one at a time, and keeps what outlives them: the model, the
+model's state, and the last session's file and any lines not in it.
+
+Phases: `Idle → Running → Finishing → Idle` (`Idle`: no session). Start is refused unless `Idle`,
+while the probe holds the devices, and until the model is `Ready`. Lines a session could not write
+by its end are kept until the next Start, with "Try again" offered (review of #23).
+
+## The model's setup (in `app`)
+
+Where the model stands, from launch to `Ready`: `NeedsModel` (asked before any download, FR-019),
+`Downloading`, `DownloadFailed` (agreeing again continues), `Loading` (every launch), `LoadFailed`,
+`Ready` (with the reason when it runs without the GPU). "First use" is the user story; this runs on
+every launch.
 
 ## Line stream
 
@@ -73,12 +89,13 @@ in this slice: the window and the transcript file. See [contracts/parts.md](cont
 | `files` | for each of `config.json`, `tokenizer.json`, `model.safetensors`: address at a pinned revision, size, SHA-256 |
 | state on disk | `Missing`, `Partial(bytes)`, `Ready` (all files present under their final names, checksums verified at download) |
 
-## LineView and SessionView (in `view`)
+## LineView and AppView (in `view`)
 
 What the window is told ([contracts/parts.md](contracts/parts.md)). `LineView` is a
-`TranscriptLine` with its time already written as text. `SessionView` carries the session's state,
-each `SourceState`, the first-use step, download progress, the file's location and at most one
-failure message. The window's own state is which lines it holds, and `following`: true while the
+`TranscriptLine` with its time already written as text. `AppView` carries the recorder's phase,
+each source's state, the model's state and download progress, whether the probe runs, the file's
+location, at most one failure of the session, and the file's failure with the number of lines not in
+it. The states travel as snake-case names of enums that both sides share. The window's own state is which lines it holds, and `following`: true while the
 newest line is kept visible, false once the person scrolls back, true again on "jump to newest"
 (FR-011).
 
