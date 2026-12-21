@@ -102,6 +102,11 @@ impl Pipeline {
     }
 }
 
+/// Further than this between the clock and the audio's own count of time, the audio has had a gap
+/// (specs/014-talknavi-transcript/research.md, R9). Devices deliver unevenly by tens of
+/// milliseconds; a device opened again or a Mac that slept leaves seconds or more.
+const GAP: Duration = Duration::seconds(1);
+
 fn cut(
     source: Source,
     chunks: Receiver<Chunk>,
@@ -111,8 +116,9 @@ fn cut(
 ) {
     let mut cutter = Cutter::new(CutterConfig::default());
     let mut resampler: Option<Resampler> = None;
-    // The time of the cutter's first sample.
-    let mut origin: Option<OffsetDateTime> = None;
+    // The time of the cutter's first sample, and how many samples it has been given since.
+    let mut anchor: Option<OffsetDateTime> = None;
+    let mut given: u64 = 0;
     let at = |origin: OffsetDateTime, sample: u64| {
         origin + Duration::seconds_f64(sample as f64 / f64::from(SAMPLE_RATE))
     };
@@ -125,14 +131,34 @@ fn cut(
         let _ = events.send(Event::Level(source, peak));
         // A chunk is stamped when it arrives, so its first sample is that much earlier.
         let frames = chunk.samples.len() / usize::from(chunk.channels);
-        let origin = *origin.get_or_insert_with(|| {
-            clock() - Duration::seconds_f64(frames as f64 / f64::from(chunk.rate))
-        });
+        let heard = clock() - Duration::seconds_f64(frames as f64 / f64::from(chunk.rate));
+        let origin = match anchor {
+            Some(origin) if (heard - at(origin, given)).abs() <= GAP => origin,
+            Some(before) => {
+                // A gap: time passed without audio. Speech open before it ends there, and the
+                // count of samples starts again from the clock.
+                if let Some(done) = cutter.flush()
+                    && utterances
+                        .send(Utterance {
+                            source,
+                            started: at(before, done.start_sample),
+                            samples: done.samples,
+                        })
+                        .is_err()
+                {
+                    return;
+                }
+                heard - Duration::seconds_f64(given as f64 / f64::from(SAMPLE_RATE))
+            }
+            None => heard,
+        };
+        anchor = Some(origin);
         // A new device may deliver another format.
         if resampler.as_ref().map(Resampler::format) != Some((chunk.rate, chunk.channels)) {
             resampler = Some(Resampler::new(chunk.rate, chunk.channels));
         }
         let samples = resampler.as_mut().expect("just set").push(&chunk.samples);
+        given += samples.len() as u64;
         for done in cutter.push(&samples) {
             let started = at(origin, done.start_sample);
             if utterances
@@ -147,7 +173,7 @@ fn cut(
             }
         }
     }
-    if let (Some(done), Some(origin)) = (cutter.flush(), origin) {
+    if let (Some(done), Some(origin)) = (cutter.flush(), anchor) {
         let _ = utterances.send(Utterance {
             source,
             started: at(origin, done.start_sample),
@@ -212,8 +238,9 @@ mod tests {
 
     const T0: OffsetDateTime = datetime!(2026-12-18 14:00:00 +9);
 
-    fn fixed_clock() -> Clock {
-        Arc::new(|| T0)
+    /// Chunks arriving at the pace of their audio, without a gap.
+    fn steady() -> Clock {
+        arrivals(usize::MAX, 0.0)
     }
 
     /// Names an utterance by how loud it is: stands in for a model.
@@ -247,7 +274,7 @@ mod tests {
         let stream = LineStream::new();
         let lines = stream.subscribe();
         let (events, _kept) = channel();
-        let mut pipeline = Pipeline::start(by_loudness(), stream, fixed_clock(), events);
+        let mut pipeline = Pipeline::start(by_loudness(), stream, steady(), events);
         let microphone = pipeline.input(Source::Microphone);
         let computer = pipeline.input(Source::ComputerAudio);
 
@@ -278,15 +305,15 @@ mod tests {
             (lines[1].speaker, lines[1].text.as_str()),
             (Speaker::Other, "soft")
         );
-        // The first chunk (100 ms) arrived at T0, so the audio began at T0 - 0.1 s.
+        // The first chunk (100 ms) arrived at T0 + 0.1 s, so the audio began at T0.
         let offset = |l: &TranscriptLine| (l.started - T0).as_seconds_f64();
         assert!(
-            (0.6..=0.95).contains(&offset(&lines[0])),
+            (0.7..=1.05).contains(&offset(&lines[0])),
             "{}",
             offset(&lines[0])
         );
         assert!(
-            (1.6..=1.95).contains(&offset(&lines[1])),
+            (1.7..=2.05).contains(&offset(&lines[1])),
             "{}",
             offset(&lines[1])
         );
@@ -297,7 +324,7 @@ mod tests {
         let stream = LineStream::new();
         let lines = stream.subscribe();
         let (events, reported) = channel();
-        let mut pipeline = Pipeline::start(by_loudness(), stream, fixed_clock(), events);
+        let mut pipeline = Pipeline::start(by_loudness(), stream, steady(), events);
         let microphone = pipeline.input(Source::Microphone);
         feed(
             &microphone,
@@ -334,7 +361,7 @@ mod tests {
     fn levels_are_reported_per_source() {
         let stream = LineStream::new();
         let (events, reported) = channel();
-        let mut pipeline = Pipeline::start(by_loudness(), stream, fixed_clock(), events);
+        let mut pipeline = Pipeline::start(by_loudness(), stream, steady(), events);
         let computer = pipeline.input(Source::ComputerAudio);
         feed(&computer, &burst(0.2, 0.5));
         drop(computer);
@@ -349,7 +376,7 @@ mod tests {
         let stream = LineStream::new();
         let lines = stream.subscribe();
         let (events, _kept) = channel();
-        let mut pipeline = Pipeline::start(by_loudness(), stream, fixed_clock(), events);
+        let mut pipeline = Pipeline::start(by_loudness(), stream, steady(), events);
         let microphone = pipeline.input(Source::Microphone);
         feed(&microphone, &silence(1.0));
         // The same second of speech, now from a 48 kHz stereo device.
@@ -375,6 +402,75 @@ mod tests {
             lines.try_iter().map(|l| l.text).collect::<Vec<_>>(),
             vec!["loud"]
         );
+    }
+
+    /// A clock that gives each chunk the time it arrived: the first 100 ms chunk at T0 + 0.1 s, the
+    /// next 0.1 s later, and so on, with a pause of `gap` seconds in front of chunk `gap_at`. Each
+    /// source's thread reads the clock once per chunk, in order, so each thread is counted apart.
+    fn arrivals(gap_at: usize, gap: f64) -> Clock {
+        let calls = std::sync::Mutex::new(std::collections::HashMap::new());
+        Arc::new(move || {
+            let mut calls = calls.lock().unwrap();
+            let count = calls.entry(std::thread::current().id()).or_insert(0);
+            let n = *count;
+            *count += 1;
+            let paused = if n >= gap_at { gap } else { 0.0 };
+            T0 + Duration::seconds_f64(0.1 * (n + 1) as f64 + paused)
+        })
+    }
+
+    fn lines_of(clock: Clock, audio: &[f32]) -> Vec<TranscriptLine> {
+        let stream = LineStream::new();
+        let lines = stream.subscribe();
+        let (events, _kept) = channel();
+        let mut pipeline = Pipeline::start(by_loudness(), stream, clock, events);
+        let microphone = pipeline.input(Source::Microphone);
+        feed(&microphone, audio);
+        drop(microphone);
+        pipeline.finish();
+        lines.try_iter().collect()
+    }
+
+    #[test]
+    fn after_a_gap_in_the_audio_lines_have_the_time_they_were_said() {
+        // Speech at 1 s; then a minute without audio (a device opened again, the Mac asleep); then
+        // speech 1 s after the audio resumes. 30 chunks of 100 ms come before the gap.
+        let audio = [
+            silence(1.0),
+            burst(1.0, 0.5),
+            silence(1.0),
+            silence(1.0),
+            burst(1.0, 0.5),
+            silence(1.0),
+        ]
+        .concat();
+        let lines = lines_of(arrivals(30, 60.0), &audio);
+        let offsets: Vec<f64> = lines
+            .iter()
+            .map(|l| (l.started - T0).as_seconds_f64())
+            .collect();
+        assert_eq!(offsets.len(), 2, "{offsets:?}");
+        assert!((0.7..=1.05).contains(&offsets[0]), "{offsets:?}");
+        assert!((63.7..=64.05).contains(&offsets[1]), "{offsets:?}");
+    }
+
+    #[test]
+    fn speech_before_and_after_a_gap_is_not_joined() {
+        // The audio stops in the middle of speech and resumes in the middle of speech.
+        let audio = [silence(1.0), burst(1.0, 0.5), burst(1.0, 0.5), silence(1.0)].concat();
+        let lines = lines_of(arrivals(20, 60.0), &audio);
+        assert_eq!(lines.len(), 2, "one line for each side of the gap");
+        assert!((lines[1].started - lines[0].started).as_seconds_f64() > 59.0);
+    }
+
+    #[test]
+    fn audio_that_arrives_unevenly_but_without_a_gap_keeps_its_times() {
+        // Devices deliver in bursts: a chunk late by half a second is not a gap.
+        let audio = [silence(1.0), burst(1.0, 0.5), silence(1.0)].concat();
+        let lines = lines_of(arrivals(12, 0.5), &audio);
+        assert_eq!(lines.len(), 1);
+        let offset = (lines[0].started - T0).as_seconds_f64();
+        assert!((0.7..=1.05).contains(&offset), "{offset}");
     }
 
     #[test]
