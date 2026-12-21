@@ -98,6 +98,16 @@
   files. With no stored secret there is nothing else to guard; the constitution asks for the
   environment and it is where a secret would go.
 - The release page is made with `gh release create --generate-notes`.
+- Changed in review: the release job checks that the tagged commit is on `main` before it runs any
+  file from the checkout. The checkout is the tagged commit, so `version.sh` from an unmerged commit
+  used to run first, in a job that can write releases and packages. Both workflows also check out
+  with `persist-credentials: false`, so that scripts do not find the token in git's settings; the
+  repository is public, so `git fetch` and `git ls-remote` need none.
+- What that does not close: for a tag, GitHub runs the workflow file as it is in the tagged commit.
+  Commits of this change's branch hold the release workflow with the old order, and stay in the
+  history after the merge. Someone who can push branches and tags can build on one of them without
+  touching a workflow file. No rule in the repository restricts creating tags. Closing it takes a
+  setting outside the files, such as an environment for releases that waits for a person's approval.
 
 ## R6. Tools on the runner
 
