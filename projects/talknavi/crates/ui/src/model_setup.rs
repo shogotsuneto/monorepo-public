@@ -81,6 +81,9 @@ pub fn ModelSetup(
         <Show when=move || status() == ModelStatus::Loading>
             <p class="note">"Loading the speech model…"</p>
         </Show>
+        <Show when=move || first().note.is_some()>
+            <p class="note">{move || first().note}</p>
+        </Show>
         <Show when=move || status() == ModelStatus::LoadFailed>
             <p class="problem">
                 "The speech model could not be loaded: " {move || first().reason}

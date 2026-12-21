@@ -83,6 +83,8 @@ pub struct ModelView {
     pub megabytes: u64,
     pub done_megabytes: u64,
     pub reason: Option<String>,
+    /// Something to know about the model at work, in plain words: it runs without the GPU.
+    pub note: Option<String>,
 }
 
 impl AppView {
@@ -356,6 +358,7 @@ mod tests {
                 megabytes: 1621,
                 done_megabytes: 1621,
                 reason: None,
+                note: None,
             },
             probing: false,
             file: Some("/tmp/a.txt".into()),
@@ -366,7 +369,7 @@ mod tests {
         let json = serde_json::to_string(&view).unwrap();
         assert_eq!(
             json,
-            r#"{"phase":"running","sources":[],"model":{"state":"ready","name":"large-v3-turbo","from":"huggingface.co","megabytes":1621,"done_megabytes":1621,"reason":null},"probing":false,"file":"/tmp/a.txt","failure":null,"file_failure":null,"unsaved":0}"#
+            r#"{"phase":"running","sources":[],"model":{"state":"ready","name":"large-v3-turbo","from":"huggingface.co","megabytes":1621,"done_megabytes":1621,"reason":null,"note":null},"probing":false,"file":"/tmp/a.txt","failure":null,"file_failure":null,"unsaved":0}"#
         );
         assert_eq!(serde_json::from_str::<AppView>(&json).unwrap(), view);
     }

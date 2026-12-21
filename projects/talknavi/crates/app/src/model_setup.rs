@@ -30,7 +30,10 @@ pub enum ModelState {
     },
     Loading,
     LoadFailed(String),
-    Ready,
+    Ready {
+        /// Why the GPU is not used, when it is not.
+        without_gpu: Option<String>,
+    },
 }
 
 /// The model's state from what is on disk, before anything was asked or done.
@@ -57,7 +60,7 @@ pub fn view(state: &ModelState, pin: &ModelPin) -> ModelView {
         }
         ModelState::Loading => (ModelStatus::Loading, total, None),
         ModelState::LoadFailed(reason) => (ModelStatus::LoadFailed, total, Some(reason.clone())),
-        ModelState::Ready => (ModelStatus::Ready, total, None),
+        ModelState::Ready { .. } => (ModelStatus::Ready, total, None),
     };
     ModelView {
         state: status,
@@ -71,10 +74,26 @@ pub fn view(state: &ModelState, pin: &ModelPin) -> ModelView {
             done / 1_000_000
         },
         reason,
+        note: match state {
+            ModelState::Ready {
+                without_gpu: Some(why),
+            } => Some(format!(
+                "Speech is recognised without the GPU ({why}), so lines may arrive later than \
+                 usual."
+            )),
+            _ => None,
+        },
     }
 }
 
-pub type Load = dyn Fn(&Path) -> anyhow::Result<Box<dyn Recognizer>> + Send + Sync;
+/// A loaded model, and why it runs without the GPU when it does: it is then slower, and the
+/// window says so (specs/014-talknavi-transcript/research.md, R3).
+pub struct Loaded {
+    pub recognizer: Box<dyn Recognizer>,
+    pub without_gpu: Option<String>,
+}
+
+pub type Load = dyn Fn(&Path) -> anyhow::Result<Loaded> + Send + Sync;
 
 /// What the model's setup needs from outside.
 pub struct ModelWorld {
@@ -94,7 +113,10 @@ pub fn device_model_world() -> ModelWorld {
         load: Box::new(|directory| {
             let whisper =
                 talknavi_recognize::Whisper::load(directory, talknavi_recognize::Compute::Auto)?;
-            Ok(Box::new(whisper) as Box<dyn Recognizer>)
+            Ok(Loaded {
+                without_gpu: whisper.gpu_refused().map(Into::into),
+                recognizer: Box::new(whisper),
+            })
         }),
     }
 }
@@ -195,9 +217,12 @@ impl ModelSetup {
     fn load(&self, directory: &Path) {
         self.set(ModelState::Loading);
         match (self.world.load)(directory) {
-            Ok(recognizer) => {
+            Ok(Loaded {
+                recognizer,
+                without_gpu,
+            }) => {
                 self.recorder.set_recognizer(recognizer);
-                self.set(ModelState::Ready);
+                self.set(ModelState::Ready { without_gpu });
             }
             Err(error) => self.set(ModelState::LoadFailed(brief(&format!("{error:#}")))),
         }
@@ -294,6 +319,10 @@ mod tests {
     }
 
     fn make(name: &str, load_fails: bool) -> Made {
+        make_with(name, load_fails, None)
+    }
+
+    fn make_with(name: &str, load_fails: bool, without_gpu: Option<String>) -> Made {
         let dir = temp(name);
         let (world, _) = world(dir.join("transcripts"));
         let recorder = Recorder::new(world);
@@ -315,10 +344,12 @@ mod tests {
                 if load_fails {
                     anyhow::bail!("the weights are broken\nat tensor 12")
                 }
-                Ok(
-                    Box::new(|_: &[f32]| -> anyhow::Result<Option<String>> { Ok(None) })
-                        as Box<dyn Recognizer>,
-                )
+                Ok(Loaded {
+                    recognizer: Box::new(|_: &[f32]| -> anyhow::Result<Option<String>> {
+                        Ok(None)
+                    }),
+                    without_gpu: without_gpu.clone(),
+                })
             }),
         };
         Made {
@@ -388,7 +419,7 @@ mod tests {
                 .as_deref(),
             Some("x")
         );
-        let ready = view(&ModelState::Ready, pin);
+        let ready = view(&ModelState::Ready { without_gpu: None }, pin);
         assert_eq!(
             (ready.state, ready.done_megabytes),
             (ModelStatus::Ready, 1621)
@@ -435,10 +466,12 @@ mod tests {
                     fail_after: made.fail_after.clone(),
                 }),
                 load: Box::new(|_| {
-                    Ok(
-                        Box::new(|_: &[f32]| -> anyhow::Result<Option<String>> { Ok(None) })
-                            as Box<dyn Recognizer>,
-                    )
+                    Ok(Loaded {
+                        recognizer: Box::new(|_: &[f32]| -> anyhow::Result<Option<String>> {
+                            Ok(None)
+                        }),
+                        without_gpu: None,
+                    })
                 }),
             },
         );
@@ -466,6 +499,27 @@ mod tests {
         assert_eq!(status(&made), ModelStatus::Ready);
         // The file that had arrived was not fetched again.
         assert_eq!(made.calls.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_model_that_runs_without_the_gpu_is_said() {
+        let made = make_with("cpu", false, Some("Metal refused the shaders".into()));
+        made.setup.begin_now();
+        made.setup.agree_now();
+        let view = made.recorder.view().model;
+        assert_eq!(view.state, ModelStatus::Ready);
+        assert_eq!(
+            view.note.as_deref(),
+            Some(
+                "Speech is recognised without the GPU (Metal refused the shaders), so lines may \
+                 arrive later than usual."
+            )
+        );
+        // With the GPU there is nothing to say.
+        let made = make("gpu", false);
+        made.setup.begin_now();
+        made.setup.agree_now();
+        assert_eq!(made.recorder.view().model.note, None);
     }
 
     #[test]
