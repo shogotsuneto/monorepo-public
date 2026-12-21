@@ -62,6 +62,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false # scripts from the checkout do not find the token in git's settings
 
       # As in ci.yml: bazelisk at .mise.toml's version, and main's caches, read only.
       - name: Install bazelisk

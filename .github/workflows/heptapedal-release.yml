@@ -49,14 +49,10 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # to see whether the tagged commit is on main
+          persist-credentials: false # scripts from the checkout do not find the token in git's settings
 
-      # Refuses a tag of another form before anything else happens.
-      - name: Read the version from the tag
-        id: v
-        run: |
-          "$PUBLISH/version.sh" release "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
-
-      # Only what was merged, and so reviewed and tested, is released.
+      # Only what was merged, and so reviewed and tested, is released. This comes before any step that
+      # runs a file from the checkout: those files are the tagged commit's own (research.md, R5).
       - name: Check that the tagged commit is on main
         run: |
           git fetch --no-tags origin main
@@ -65,6 +61,12 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is not on main; nothing was published."
             exit 1
           fi
+
+      # Refuses a tag of another form before anything is built or published.
+      - name: Read the version from the tag
+        id: v
+        run: |
+          "$PUBLISH/version.sh" release "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
 
       - name: Log in to the registry
         env:
