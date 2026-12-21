@@ -42,7 +42,8 @@ Cargo.wasm.lock, cargo-bazel-lock-wasm.json   the same for crates built for the 
 .mise.agent.toml          agent tool versions (Node, gh, Claude Code, Codex), read by the agent image only
 .specify/                 Spec Kit: constitution, templates, scripts
 specs/NNN-<slug>/         spec, plan and tasks per change (created by Spec Kit)
-.github/workflows/        ci.yml (required check, no secrets), renovate.yml
+.github/workflows/        ci.yml (required check, no secrets), renovate.yml, heptapedal-publish.yml and
+                          heptapedal-release.yml (main and release tags only)
 .github/pull_request_template.md   every pull request links its spec
 .git-blame-ignore-revs    bulk mechanical commits that blame skips
 renovate.json5            dependency update policy
@@ -381,6 +382,8 @@ The order matters, because a push publishes the files at once and for good:
   [contracts/origin-record.md](specs/005-import-procedure/contracts/origin-record.md) and
   [its additions](specs/007-import-replacement/contracts/origin-record.md).
 - **Releases** made here are tagged `<name>/vX.Y.Z`. The source's old tags stay in the source.
+  heptapedal's are published by a workflow when the tag is pushed
+  ([its deploy README](projects/heptapedal/deploy/README.md#cutting-a-release)).
 
 ### Projects not yet integrated
 
@@ -427,7 +430,7 @@ readable here. Details are in [`AGENTS.md`](AGENTS.md) ("Decisions and how to fi
 | — | Decision records without ADRs ([specs/001-decision-records](specs/001-decision-records/)) | done |
 | 1 | Agent environment: isolated Dev Container per worktree, Orca integration ([specs/003-agent-environment](specs/003-agent-environment/)) | done |
 | 2 | Import procedure: files only into `projects/<name>/`, pre-import scan, `ORIGIN` record, tag prefixes ([specs/005-import-procedure](specs/005-import-procedure/)) | done |
-| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; built, tested and run with Bazel ([specs/009-heptapedal-bazel-build](specs/009-heptapedal-bazel-build/), [specs/012-heptapedal-site-bazel](specs/012-heptapedal-site-bazel/)); image built by Bazel, local cluster ([specs/015-heptapedal-image-bazel](specs/015-heptapedal-image-bazel/)); next: publishing and release |
+| 3 | First project: heptapedal (Rust / Leptos) — import ([specs/006-heptapedal-import](specs/006-heptapedal-import/)), Bazel build, images, release | import done; built, tested and run with Bazel ([specs/009-heptapedal-bazel-build](specs/009-heptapedal-bazel-build/), [specs/012-heptapedal-site-bazel](specs/012-heptapedal-site-bazel/)); image built by Bazel, local cluster ([specs/015-heptapedal-image-bazel](specs/015-heptapedal-image-bazel/)); image and chart published, releases from tags ([specs/016-heptapedal-publish](specs/016-heptapedal-publish/)); not yet: the embeddings image |
 | … | Further projects, each through its own import spec | — |
 
 ## License
