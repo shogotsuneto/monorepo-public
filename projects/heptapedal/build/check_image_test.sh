@@ -4,6 +4,7 @@
 # programs is checked on the real image (//projects/heptapedal:image_test).
 set -uo pipefail
 
+# --- Arguments and helpers ------------------------------------------------------------------------
 check=$1       # path to check_image.sh
 check_site=$2  # path to check_site.sh
 failures=0
@@ -14,7 +15,8 @@ hash() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }
 
-good_config='{"architecture":"arm64","os":"linux","config":{"Env":["PATH=/usr/local/bin:/usr/bin","LEPTOS_ENV=PROD","LEPTOS_HASH_FILES=true","LEPTOS_OUTPUT_NAME=hepta","LEPTOS_SITE_ADDR=0.0.0.0:3000","LEPTOS_SITE_PKG_DIR=pkg","LEPTOS_SITE_ROOT=site"],"User":"10001:10001","WorkingDir":"/app","Cmd":["/app/hepta"],"ExposedPorts":{"3000/tcp":{}}},"rootfs":{"type":"layers"}}'
+# --- Fixtures: a correct configuration, a tree of files, an image made from them ------------------
+good_config='{"architecture":"arm64","os":"linux","config":{"Env":["PATH=/usr/local/bin:/usr/bin","LEPTOS_ENV=PROD","LEPTOS_HASH_FILES=true","LEPTOS_OUTPUT_NAME=hepta","LEPTOS_SITE_ADDR=0.0.0.0:3000","LEPTOS_SITE_PKG_DIR=pkg","LEPTOS_SITE_ROOT=site"],"User":"10001:10001","WorkingDir":"/app","Cmd":["/app/hepta"],"ExposedPorts":{"3000/tcp":{}},"Labels":{"org.opencontainers.image.source":"https://github.com/shogotsuneto/monorepo-public"}},"rootfs":{"type":"layers"}}'
 
 # new_root: a tree with everything the contract names
 new_root() {
@@ -63,6 +65,7 @@ new_image() {
   printf '{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"}]}\n' "$m" > "$image/index.json"
 }
 
+# --- The check, run on one fixture ----------------------------------------------------------------
 # expect NAME WANT_EXIT WANT_OUTPUT
 expect() {
   local out code
@@ -76,9 +79,11 @@ expect() {
   fi
 }
 
+# --- A correct image passes -----------------------------------------------------------------------
 new_root; new_image "$good_config"
 expect "everything in place" 0 "OK"
 
+# --- Missing or unusable files are reported -------------------------------------------------------
 for gone in app/hepta app/hepta-agent-auth usr/local/bin/sqlx app/hash.txt; do
   new_root; rm "$root/$gone"; new_image "$good_config"
   expect "no /$gone" 1 "/$gone: missing"
@@ -99,12 +104,14 @@ expect "no agent-auth migrations" 1 "/app/agent-auth/migrations: no .sql file"
 new_root; echo more >> "$root"/app/site/pkg/hepta.*.css; new_image "$good_config"
 expect "site names that do not match hash.txt" 1 "css:"
 
+# --- A wrong configuration is reported, one change at a time --------------------------------------
 new_root
 for change in \
   's|"User":"10001:10001"|"User":"0"| @@ user: want 10001:10001' \
   's|"WorkingDir":"/app"|"WorkingDir":"/"| @@ working directory: want /app' \
   's|"Cmd":\["/app/hepta"\]|"Cmd":["/bin/sh"]| @@ command: want /app/hepta' \
   's|"3000/tcp"|"8080/tcp"| @@ port: want 3000/tcp' \
+  's|monorepo-public"|another"| @@ label: want org.opencontainers.image.source' \
   's|LEPTOS_HASH_FILES=true|LEPTOS_HASH_FILES=false| @@ setting: want LEPTOS_HASH_FILES=true' \
   's|"LEPTOS_SITE_ROOT=site"|"X=1"| @@ setting: want LEPTOS_SITE_ROOT=site' \
   's|LEPTOS_SITE_ADDR=0.0.0.0:3000|LEPTOS_SITE_ADDR=127.0.0.1:3000| @@ setting: want LEPTOS_SITE_ADDR=0.0.0.0:3000'; do
@@ -112,12 +119,14 @@ for change in \
   expect "${change#* @@ }" 1 "${change#* @@ }"
 done
 
+# --- Several problems, and a layout that cannot be read -------------------------------------------
 new_root; rm "$root/app/hepta"; chmod 0644 "$root/usr/local/bin/sqlx"; new_image "$good_config"
 expect "every problem is listed" 1 "2 problem(s)"
 
 new_root; new_image "$good_config"; echo '{}' > "$image/index.json"
 expect "an unreadable layout" 2 "no manifest"
 
+# --- Result ---------------------------------------------------------------------------------------
 if [[ $failures -gt 0 ]]; then
   echo "$failures case(s) failed" >&2
   exit 1

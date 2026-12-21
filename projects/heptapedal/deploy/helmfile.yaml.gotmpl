@@ -155,12 +155,12 @@ releases:
     # APP=remote` (docker pull --platform=linux/amd64 + kind load, exactly like
     # the embeddings image) rather than pulled by the node — pullPolicy
     # IfNotPresent then uses that local copy, which runs under the Docker VM's
-    # qemu emulation. The default is the moving `<ver>-dev` pointer, derived from
-    # the committed chart `version:` so it tracks a version bump; override to pin
-    # a build with APP_CHART_VERSION=<ver>-dev.<sha> (or point elsewhere with
-    # APP_CHART).
-    chart: {{ env "APP_CHART" | default "oci://ghcr.io/shogotsuneto/charts/heptapedal-app" }}
-    version: {{ env "APP_CHART_VERSION" | default (printf "%s-dev" (readFile "charts/heptapedal-app/Chart.yaml" | fromYaml).version) }}
+    # qemu emulation. The default is the moving version that follows main,
+    # 0.0.0-main (specs/016-heptapedal-publish/contracts/publishing.md); override
+    # to pin a build with APP_CHART_VERSION=<next>-dev.g<commit> or a release with
+    # X.Y.Z (or point elsewhere with APP_CHART).
+    chart: {{ env "APP_CHART" | default "oci://ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app" }}
+    version: {{ env "APP_CHART_VERSION" | default "0.0.0-main" }}
 {{- else }}
     chart: ./charts/heptapedal-app
 {{- end }}

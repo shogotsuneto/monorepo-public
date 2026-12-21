@@ -1,0 +1,28 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# What the publishing workflows decide, as scripts with tests, so that a mistake shows in a pull
+# request and not on main (specs/016-heptapedal-publish/contracts/publishing.md).
+exports_files(["version.sh", "stamp_chart.sh"])
+
+sh_test(
+    name = "version_test",
+    size = "small",
+    srcs = ["version_test.sh"],
+    args = ["$(rootpath version.sh)"],
+    data = ["version.sh"],
+)
+
+sh_test(
+    name = "stamp_chart_test",
+    size = "small",
+    srcs = ["stamp_chart_test.sh"],
+    args = [
+        "$(rootpath stamp_chart.sh)",
+        "$(rootpath //projects/heptapedal:deploy/charts/heptapedal-app/Chart.yaml)",
+    ],
+    data = [
+        "stamp_chart.sh",
+        "//projects/heptapedal:app_chart",
+        "//projects/heptapedal:deploy/charts/heptapedal-app/Chart.yaml",
+    ],
+)

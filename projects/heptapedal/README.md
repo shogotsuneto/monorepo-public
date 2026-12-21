@@ -170,8 +170,11 @@ repository it was imported from (`ORIGIN`).
   from the server, the agent authorization server, the optimized site, the migrations and the `sqlx`
   command, on Linux only; `image_test` checks it against
   [its contract](../../specs/015-heptapedal-image-bazel/contracts/image.md). The local Kubernetes
-  setup loads it into a Kind cluster ([`deploy/README.md`](deploy/README.md)). No image is published
-  and no release is made from here yet.
+  setup loads it into a Kind cluster ([`deploy/README.md`](deploy/README.md)).
+- **Publishing and releases**: each merge to `main` that changes the application publishes the
+  image and its chart as a development version; pushing a tag `heptapedal/vX.Y.Z` publishes a
+  release ([`deploy/README.md`](deploy/README.md#how-the-app-is-published)). The published build
+  uses `--config=release`.
 - **Versions**: crate versions and the lockfiles are in the repository's root; after changing one, run
   `tools/repo/repin.sh` (root `README.md`, "Updating a crate").
 

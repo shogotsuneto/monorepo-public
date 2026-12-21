@@ -1,4 +1,4 @@
-load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load", "oci_push")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
@@ -131,6 +131,9 @@ oci_image(
         "LEPTOS_SITE_ROOT": "site",
     },
     exposed_ports = ["3000/tcp"],
+    # The registry links the published package to the repository named here
+    # (specs/016-heptapedal-publish/research.md, R2).
+    labels = {"org.opencontainers.image.source": "https://github.com/shogotsuneto/monorepo-public"},
     tars = [":image_layer"],
     target_compatible_with = LINUX_ONLY,
     # Numeric, so that Kubernetes' runAsNonRoot can verify it; the chart sets the same.
@@ -144,6 +147,15 @@ oci_load(
     name = "image_load",
     image = ":image",
     repo_tags = ["heptapedal/app:local"],
+    target_compatible_with = LINUX_ONLY,
+)
+
+# Run by the publishing workflows only, with --config=release and the tags as arguments
+# (specs/016-heptapedal-publish/contracts/publishing.md). It needs a registry login to do anything.
+oci_push(
+    name = "image_push",
+    image = ":image",
+    repository = "ghcr.io/shogotsuneto/monorepo-public/heptapedal-app",
     target_compatible_with = LINUX_ONLY,
 )
 
@@ -162,4 +174,16 @@ sh_test(
         "//projects/heptapedal/build:check_site.sh",
     ],
     target_compatible_with = LINUX_ONLY,
+)
+
+# The application's chart, for the test of the script that stamps it for publishing.
+filegroup(
+    name = "app_chart",
+    srcs = glob(["deploy/charts/heptapedal-app/**"]),
+    visibility = ["//projects/heptapedal/deploy/publish:__pkg__"],
+)
+
+exports_files(
+    ["deploy/charts/heptapedal-app/Chart.yaml"],
+    visibility = ["//projects/heptapedal/deploy/publish:__pkg__"],
 )

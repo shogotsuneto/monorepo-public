@@ -1,0 +1,164 @@
+# Publishes a release of heptapedal's application when a tag heptapedal/vX.Y.Z (or
+# heptapedal/vX.Y.Z-<pre>) is pushed (specs/016-heptapedal-publish/contracts/publishing.md):
+#
+#   image         ghcr.io/shogotsuneto/monorepo-public/heptapedal-app:X.Y.Z
+#   chart         ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app at X.Y.Z
+#   release page  titled with the tag
+#
+#   git tag heptapedal/v0.3.7 <commit on main> && git push origin heptapedal/v0.3.7
+#
+# The tag is the version; no file changes because of a release (research.md, R1). A release is
+# not replaced: a run for a version that is complete fails without publishing; a run that failed
+# half-way can be started again and does only what is missing (research.md, R4).
+name: heptapedal release
+
+on:
+  push:
+    tags:
+      - "heptapedal/v*"
+
+permissions:
+  contents: read
+
+# A release is never cancelled half-way.
+concurrency:
+  group: heptapedal-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # with -o pipefail
+
+env:
+  REGISTRY: ghcr.io
+  PACKAGES: ghcr.io/shogotsuneto/monorepo-public
+  CHART_DIR: projects/heptapedal/deploy/charts/heptapedal-app
+  PUBLISH: projects/heptapedal/deploy/publish
+
+jobs:
+  release:
+    name: publish image and chart (release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Limited to main and the release tags in the repository's settings (research.md, R5).
+    environment: heptapedal-publish
+    permissions:
+      contents: write # the release page
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # to see whether the tagged commit is on main
+          persist-credentials: false # scripts from the checkout do not find the token in git's settings
+
+      # Only what was merged, and so reviewed and tested, is released. This comes before any step that
+      # runs a file from the checkout: those files are the tagged commit's own (research.md, R5).
+      - name: Check that the tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          # main's latest commit, then: is the tagged commit one of its ancestors (or itself)?
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME is not on main; nothing was published."
+            exit 1
+          fi
+
+      # Refuses a tag of another form before anything is built or published.
+      - name: Read the version from the tag
+        id: v
+        run: |
+          "$PUBLISH/version.sh" release "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Log in to the registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The run's own token, passed on stdin so it is not on a command line; docker for the
+        # image, helm for the chart.
+        run: |
+          echo "$GITHUB_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GITHUB_TOKEN" | helm registry login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
+
+      # The chart is pushed last, so a version whose chart exists is complete and stays as it is.
+      # An image without a chart is left from a run that failed in between: it is kept.
+      - name: See what exists already
+        id: exists
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Ask the registry and GitHub for each of the three parts; a failed lookup means absent.
+          chart=false; image=false; page=false
+          if helm show chart "oci://$PACKAGES/charts/heptapedal-app" --version "$VERSION" >/dev/null 2>&1; then chart=true; fi
+          if docker manifest inspect "$PACKAGES/heptapedal-app:$VERSION" >/dev/null 2>&1; then image=true; fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then page=true; fi
+          # The later steps skip what exists.
+          printf 'chart=%s\nimage=%s\npage=%s\n' "$chart" "$image" "$page" | tee -a "$GITHUB_OUTPUT"
+          # Chart and page both there: the release is complete and is not replaced.
+          if [[ $chart == true && $page == true ]]; then
+            echo "::error::$VERSION is already released; a release is not replaced."
+            exit 1
+          fi
+
+      - name: Install bazelisk
+        if: steps.exists.outputs.chart != 'true'
+        run: |
+          # The version pinned in .mise.toml (the line bazelisk = "X.Y.Z").
+          version=$(sed -n 's/^bazelisk *= *"\([^"]*\)".*/\1/p' .mise.toml)
+          # Download it as "bazel" and put it on the PATH of the later steps.
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/bazel" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/v${version}/bazelisk-linux-amd64"
+          chmod +x "$RUNNER_TEMP/bin/bazel"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Restore downloads
+        if: steps.exists.outputs.chart != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/bazel-repo/content_addressable
+          key: bazel-repo-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock', 'cargo-bazel-lock.json') }}
+
+      # What the publishing workflow saved on main, read only: it builds the same (heptapedal-publish.yml).
+      - name: Restore build results
+        if: steps.exists.outputs.chart != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/bazel-disk
+          key: heptapedal-release-disk-${{ runner.os }}-${{ github.sha }}
+          restore-keys: heptapedal-release-disk-${{ runner.os }}-
+
+      # The published build has link-time optimization, which pull requests' CI does not build:
+      # check this build before anything is pushed (research.md, R3).
+      - name: Check the image
+        if: steps.exists.outputs.chart != 'true'
+        run: bazel test --config=ci --config=release //projects/heptapedal:image_test
+
+      - name: Push the image
+        if: steps.exists.outputs.chart != 'true' && steps.exists.outputs.image != 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          bazel run --config=ci --config=release //projects/heptapedal:image_push -- \
+            --repository "$PACKAGES/heptapedal-app" --tag "$VERSION"
+
+      - name: Push the chart
+        if: steps.exists.outputs.chart != 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          # A copy of the chart with the version and the image written in, then packed and pushed.
+          out="$RUNNER_TEMP/chart"
+          mkdir -p "$out"
+          "$PUBLISH/stamp_chart.sh" "$CHART_DIR" "$out/heptapedal-app" "$VERSION" \
+            "$PACKAGES/heptapedal-app" "$VERSION"
+          helm package "$out/heptapedal-app" --destination "$out"
+          helm push "$out/heptapedal-app-$VERSION.tgz" "oci://$PACKAGES/charts"
+
+      - name: Create the release page
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRERELEASE: ${{ steps.v.outputs.prerelease }}
+        run: |
+          # Notes from the merged pull requests; --verify-tag refuses to create a missing tag.
+          args=(--title "$GITHUB_REF_NAME" --generate-notes --verify-tag)
+          if [[ $PRERELEASE == true ]]; then args+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "${args[@]}"

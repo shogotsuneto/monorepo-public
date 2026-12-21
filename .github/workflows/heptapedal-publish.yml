@@ -1,0 +1,175 @@
+# Publishes heptapedal's application image and chart after each merge to main that changes the
+# application: development versions (specs/016-heptapedal-publish/contracts/publishing.md).
+#
+#   image  ghcr.io/shogotsuneto/monorepo-public/heptapedal-app          sha-<commit>, main
+#   chart  ghcr.io/shogotsuneto/monorepo-public/charts/heptapedal-app   <next>-dev.g<commit>, 0.0.0-main
+#
+# Runs on main only. It uses the token GitHub gives the run, with packages: write; there is no
+# stored secret (constitution IV). What decides something is in tested scripts
+# (projects/heptapedal/deploy/publish); this file only calls them, Bazel and helm.
+name: heptapedal publish
+
+on:
+  push:
+    branches: [main]
+    # The application's inputs. Documents and other projects do not publish.
+    paths:
+      - "projects/heptapedal/**"
+      - "!projects/heptapedal/**/*.md"
+      - "tools/sqlx/**"
+      - "tools/wasm-bindgen/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Cargo.wasm.lock"
+      - "cargo-bazel-lock.json"
+      - "cargo-bazel-lock-wasm.json"
+      - "MODULE.bazel"
+      - "MODULE.bazel.lock"
+      - ".bazelrc"
+      - ".bazelversion"
+      - ".github/workflows/heptapedal-publish.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# The newest main wins: a newer merge replaces a publication still under way.
+concurrency:
+  group: heptapedal-publish
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # with -o pipefail
+
+env:
+  REGISTRY: ghcr.io
+  PACKAGES: ghcr.io/shogotsuneto/monorepo-public
+  CHART_DIR: projects/heptapedal/deploy/charts/heptapedal-app
+  PUBLISH: projects/heptapedal/deploy/publish
+
+jobs:
+  publish:
+    name: publish image and chart (development)
+    # A manual start from another branch publishes nothing.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Limited to main and the release tags in the repository's settings (research.md, R5).
+    environment: heptapedal-publish
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false # scripts from the checkout do not find the token in git's settings
+
+      # As in ci.yml: bazelisk at .mise.toml's version, and the downloads that ci keeps for main.
+      - name: Install bazelisk
+        run: |
+          # The version pinned in .mise.toml (the line bazelisk = "X.Y.Z").
+          version=$(sed -n 's/^bazelisk *= *"\([^"]*\)".*/\1/p' .mise.toml)
+          # Download it as "bazel" and put it on the PATH of the later steps.
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/bazel" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/v${version}/bazelisk-linux-amd64"
+          chmod +x "$RUNNER_TEMP/bin/bazel"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Restore downloads
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/bazel-repo/content_addressable
+          key: bazel-repo-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock', 'cargo-bazel-lock.json') }}
+
+      # This workflow's own build results, saved at the end of the job. ci's hold the build without
+      # link-time optimization, of which this one can use almost nothing: the first run took over 18
+      # minutes with them (research.md, R7). The name must not start with ci's "bazel-disk-", or ci
+      # would restore these.
+      - name: Restore build results
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/bazel-disk
+          key: heptapedal-release-disk-${{ runner.os }}-${{ github.sha }}
+          restore-keys: heptapedal-release-disk-${{ runner.os }}-
+
+      # The development version is the patch after the highest release tag (research.md, R1).
+      - name: Compute versions
+        id: v
+        run: |
+          # The chart's committed version, the floor for the next one.
+          committed=$(sed -n 's/^version: *//p' "$CHART_DIR/Chart.yaml")
+          # The release tags' names, from GitHub (the checkout holds no tags), into version.sh;
+          # its key=value lines become this step's outputs.
+          git ls-remote --tags origin 'refs/tags/heptapedal/v*' | cut -f2 \
+            | "$PUBLISH/version.sh" dev "$committed" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+
+      # Bazel touches each build result it uses; what stays older than this file was not used.
+      - name: Mark the start
+        run: touch "$RUNNER_TEMP/start"
+
+      # The published build has link-time optimization, which pull requests' CI does not build:
+      # check this build before anything is pushed (research.md, R3).
+      - name: Check the image
+        run: bazel test --config=ci --config=release //projects/heptapedal:image_test
+
+      - name: Log in to the registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The run's own token, passed on stdin so it is not on a command line; docker for the
+        # image, helm for the chart.
+        run: |
+          echo "$GITHUB_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GITHUB_TOKEN" | helm registry login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push the image
+        env:
+          IMAGE_TAG: ${{ steps.v.outputs.image_tag }}
+          MOVING_IMAGE_TAG: ${{ steps.v.outputs.moving_image_tag }}
+        run: |
+          bazel run --config=ci --config=release //projects/heptapedal:image_push -- \
+            --repository "$PACKAGES/heptapedal-app" --tag "$IMAGE_TAG" --tag "$MOVING_IMAGE_TAG"
+
+      # The same chart twice: under the version that names the commit, and under the moving one.
+      # Both point at this run's image by the tag that does not move.
+      - name: Push the chart
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          MOVING_VERSION: ${{ steps.v.outputs.moving_version }}
+          IMAGE_TAG: ${{ steps.v.outputs.image_tag }}
+        run: |
+          for version in "$VERSION" "$MOVING_VERSION"; do
+            # A copy of the chart with this version and the image, packed and pushed.
+            out="$RUNNER_TEMP/chart-$version"
+            mkdir -p "$out"
+            "$PUBLISH/stamp_chart.sh" "$CHART_DIR" "$out/heptapedal-app" "$version" \
+              "$PACKAGES/heptapedal-app" "$IMAGE_TAG"
+            helm package "$out/heptapedal-app" --destination "$out"
+            helm push "$out/heptapedal-app-$version.tgz" "oci://$PACKAGES/charts"
+          done
+
+      # After the pushes, so that saving does not delay them. As in ci.yml: keep only what this build
+      # used, so that the cache holds one build instead of growing.
+      - name: Trim build results
+        id: trim
+        run: |
+          # Stop Bazel, then delete what this run did not touch.
+          bazel shutdown
+          find ~/.cache/bazel-disk -type f ! -newer "$RUNNER_TEMP/start" -delete
+          # Save only below a limit, so that this does not push ci's caches out of GitHub's 10 GB.
+          size=$(du -sm ~/.cache/bazel-disk | cut -f1)
+          echo "build results: ${size} MB"
+          if [ "$size" -le 3072 ]; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The build cache is ${size} MB, over the limit of 3072 MB, and was not saved."
+          fi
+
+      # The release workflow restores these too: a tag's run can read main's caches.
+      - name: Save build results
+        if: steps.trim.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/bazel-disk
+          key: heptapedal-release-disk-${{ runner.os }}-${{ github.sha }}

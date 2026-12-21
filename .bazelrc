@@ -20,6 +20,12 @@ build:lint --output_groups=+clippy_checks
 build:lint --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
 build:lint --output_groups=+rustfmt_checks
 
+# The build that is published: link-time optimization for the server programs, as the release
+# profile in Cargo.toml asks of cargo. Used by heptapedal's publishing workflows only; it costs about
+# two minutes per build (specs/016-heptapedal-publish/research.md, R3).
+build:release --@rules_rust//rust/settings:lto=fat
+build:release --@rules_rust//rust/settings:codegen_units=1
+
 # CI
 # Fail when MODULE.bazel.lock is stale.
 common:ci --lockfile_mode=error
