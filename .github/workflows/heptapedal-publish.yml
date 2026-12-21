@@ -65,7 +65,7 @@ jobs:
         with:
           persist-credentials: false # scripts from the checkout do not find the token in git's settings
 
-      # As in ci.yml: bazelisk at .mise.toml's version, and main's caches, read only.
+      # As in ci.yml: bazelisk at .mise.toml's version, and the downloads that ci keeps for main.
       - name: Install bazelisk
         run: |
           # The version pinned in .mise.toml (the line bazelisk = "X.Y.Z").
@@ -83,12 +83,16 @@ jobs:
           path: ~/.cache/bazel-repo/content_addressable
           key: bazel-repo-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock', 'cargo-bazel-lock.json') }}
 
+      # This workflow's own build results, saved at the end of the job. ci's hold the build without
+      # link-time optimization, of which this one can use almost nothing: the first run took over 18
+      # minutes with them (research.md, R7). The name must not start with ci's "bazel-disk-", or ci
+      # would restore these.
       - name: Restore build results
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/bazel-disk
-          key: bazel-disk-${{ runner.os }}-${{ github.sha }}
-          restore-keys: bazel-disk-${{ runner.os }}-
+          key: heptapedal-release-disk-${{ runner.os }}-${{ github.sha }}
+          restore-keys: heptapedal-release-disk-${{ runner.os }}-
 
       # The development version is the patch after the highest release tag (research.md, R1).
       - name: Compute versions
@@ -100,6 +104,10 @@ jobs:
           # its key=value lines become this step's outputs.
           git ls-remote --tags origin 'refs/tags/heptapedal/v*' | cut -f2 \
             | "$PUBLISH/version.sh" dev "$committed" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+
+      # Bazel touches each build result it uses; what stays older than this file was not used.
+      - name: Mark the start
+        run: touch "$RUNNER_TEMP/start"
 
       # The published build has link-time optimization, which pull requests' CI does not build:
       # check this build before anything is pushed (research.md, R3).
@@ -140,3 +148,28 @@ jobs:
             helm package "$out/heptapedal-app" --destination "$out"
             helm push "$out/heptapedal-app-$version.tgz" "oci://$PACKAGES/charts"
           done
+
+      # After the pushes, so that saving does not delay them. As in ci.yml: keep only what this build
+      # used, so that the cache holds one build instead of growing.
+      - name: Trim build results
+        id: trim
+        run: |
+          # Stop Bazel, then delete what this run did not touch.
+          bazel shutdown
+          find ~/.cache/bazel-disk -type f ! -newer "$RUNNER_TEMP/start" -delete
+          # Save only below a limit, so that this does not push ci's caches out of GitHub's 10 GB.
+          size=$(du -sm ~/.cache/bazel-disk | cut -f1)
+          echo "build results: ${size} MB"
+          if [ "$size" -le 3072 ]; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The build cache is ${size} MB, over the limit of 3072 MB, and was not saved."
+          fi
+
+      # The release workflow restores these too: a tag's run can read main's caches.
+      - name: Save build results
+        if: steps.trim.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/bazel-disk
+          key: heptapedal-release-disk-${{ runner.os }}-${{ github.sha }}
