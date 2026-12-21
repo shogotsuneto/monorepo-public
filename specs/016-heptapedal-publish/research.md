@@ -108,6 +108,8 @@
   history after the merge. Someone who can push branches and tags can build on one of them without
   touching a workflow file. No rule in the repository restricts creating tags. Closing it takes a
   setting outside the files, such as an environment for releases that waits for a person's approval.
+  Left open, the maintainer's decision: a release here publishes an image and a chart and does not
+  reach production by itself, so an approval on every release is not worth its cost.
 
 ## R6. Tools on the runner
 
