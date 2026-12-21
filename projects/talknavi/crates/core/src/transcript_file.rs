@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use time::OffsetDateTime;
@@ -35,14 +35,43 @@ pub fn clock_time(time: OffsetDateTime) -> String {
         .expect("a time formats")
 }
 
+/// Where the file's bytes go: the file itself, or in tests a disk that fills up.
+pub(crate) trait Output: Send {
+    /// Writes all of `bytes` at the end and flushes them; on failure part of them may be written.
+    fn append(&mut self, bytes: &[u8]) -> io::Result<()>;
+    /// Drops everything after the first `length` bytes; the next append continues there.
+    fn cut(&mut self, length: u64) -> io::Result<()>;
+}
+
+impl Output for File {
+    fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.write_all(bytes)?;
+        self.flush()
+    }
+
+    fn cut(&mut self, length: u64) -> io::Result<()> {
+        self.set_len(length)?;
+        self.seek(SeekFrom::Start(length)).map(|_| ())
+    }
+}
+
+type Wrap = Box<dyn Fn(File) -> Box<dyn Output> + Send>;
+
 /// Appends each line as it arrives and flushes it. The file is created at the first line, under a
-/// name no existing file has. When writing fails, the lines wait and are written first when it
-/// works again, so the file has no gap.
+/// name no existing file has, and kept from then on. When writing fails, the lines wait and are
+/// written first when it works again, so the file has no gap; a line that was only partly written
+/// is cut off and written again whole.
 pub struct TranscriptWriter {
     directory: PathBuf,
     started: OffsetDateTime,
-    file: Option<(PathBuf, File)>,
+    file: Option<(PathBuf, Box<dyn Output>)>,
+    /// The bytes in the file that end with a whole line: what stays when a write fails.
+    whole: u64,
+    /// True when a write failed: something after `whole` may have to be cut off.
+    broken: bool,
+    /// The text not yet in the file, the heading first.
     waiting: VecDeque<String>,
+    pub(crate) output: Wrap,
 }
 
 impl TranscriptWriter {
@@ -51,18 +80,23 @@ impl TranscriptWriter {
             directory: directory.into(),
             started,
             file: None,
+            whole: 0,
+            broken: false,
             waiting: VecDeque::new(),
+            output: Box::new(|file| Box::new(file)),
         }
     }
 
-    /// The file, once its first line has been written.
+    /// The file, once it exists.
     pub fn path(&self) -> Option<&Path> {
         self.file.as_ref().map(|(path, _)| path.as_path())
     }
 
     /// Lines not yet in the file because writing failed.
     pub fn waiting(&self) -> usize {
-        self.waiting.len()
+        // Once the file exists, the heading waits too until it is written.
+        let heading = self.file.is_some() && self.whole == 0;
+        self.waiting.len() - usize::from(heading)
     }
 
     pub fn write(&mut self, line: &TranscriptLine) -> io::Result<()> {
@@ -76,12 +110,22 @@ impl TranscriptWriter {
             return Ok(());
         }
         if self.file.is_none() {
-            self.file = Some(self.create()?);
+            let (path, file) = self.create()?;
+            self.file = Some((path, (self.output)(file)));
+            self.waiting.push_front(heading(self.started));
         }
-        let (_, file) = self.file.as_mut().expect("the file was just created");
+        let (_, file) = self.file.as_mut().expect("the file exists");
+        if self.broken {
+            file.cut(self.whole)?;
+            self.broken = false;
+        }
         while let Some(text) = self.waiting.front() {
-            writeln!(file, "{text}")?;
-            file.flush()?;
+            let bytes = format!("{text}\n");
+            if let Err(error) = file.append(bytes.as_bytes()) {
+                self.broken = true;
+                return Err(error);
+            }
+            self.whole += bytes.len() as u64;
             self.waiting.pop_front();
         }
         Ok(())
@@ -103,10 +147,7 @@ impl TranscriptWriter {
             let path = self.directory.join(name);
             // create_new: an existing file is never opened for writing.
             match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(mut file) => {
-                    writeln!(file, "{}", heading(self.started))?;
-                    return Ok((path, file));
-                }
+                Ok(file) => return Ok((path, file)),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e),
             }
@@ -122,6 +163,8 @@ impl TranscriptWriter {
 mod tests {
     use super::*;
     use crate::line::Speaker;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use time::macros::datetime;
 
     fn temp(name: &str) -> PathBuf {
@@ -203,6 +246,85 @@ mod tests {
             std::fs::read_to_string(first.path().unwrap())
                 .unwrap()
                 .ends_with("me: first session\n")
+        );
+    }
+
+    /// A file on a disk with `room` bytes left: a write that does not fit writes what fits, then
+    /// fails, as a full disk does.
+    struct Tight {
+        file: File,
+        room: Arc<AtomicUsize>,
+    }
+
+    impl Output for Tight {
+        fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+            let room = self.room.load(Ordering::SeqCst);
+            let fits = bytes.len().min(room);
+            self.file.append(&bytes[..fits])?;
+            self.room.store(room - fits, Ordering::SeqCst);
+            if fits < bytes.len() {
+                return Err(io::Error::new(
+                    io::ErrorKind::StorageFull,
+                    "the disk is full",
+                ));
+            }
+            Ok(())
+        }
+
+        fn cut(&mut self, length: u64) -> io::Result<()> {
+            self.file.cut(length)
+        }
+    }
+
+    fn tight(dir: &Path, room: usize) -> (TranscriptWriter, Arc<AtomicUsize>) {
+        let room = Arc::new(AtomicUsize::new(room));
+        let left = room.clone();
+        let mut writer = TranscriptWriter::new(dir, datetime!(2026-12-18 14:00:05 +9));
+        writer.output = Box::new(move |file| {
+            Box::new(Tight {
+                file,
+                room: left.clone(),
+            })
+        });
+        (writer, room)
+    }
+
+    fn files_in(dir: &Path) -> usize {
+        std::fs::read_dir(dir).unwrap().count()
+    }
+
+    #[test]
+    fn a_full_disk_at_the_first_line_leaves_one_file_not_one_per_line() {
+        let dir = temp("full-heading");
+        let (mut writer, room) = tight(&dir, 0);
+        assert!(writer.write(&line(1, Speaker::Me, "one", 1)).is_err());
+        assert!(writer.write(&line(2, Speaker::Me, "two", 2)).is_err());
+        assert_eq!(files_in(&dir), 1);
+        room.store(usize::MAX / 2, Ordering::SeqCst);
+        writer.write(&line(3, Speaker::Me, "three", 3)).unwrap();
+        assert_eq!(files_in(&dir), 1);
+        assert_eq!(
+            std::fs::read_to_string(writer.path().unwrap()).unwrap(),
+            "talknavi transcript — started 2026-12-18 14:00\n\
+             [14:00:01] me: one\n[14:00:02] me: two\n[14:00:03] me: three\n"
+        );
+    }
+
+    #[test]
+    fn a_line_cut_off_by_a_full_disk_is_written_again_whole_not_after_its_piece() {
+        let dir = temp("full-line");
+        let heading = "talknavi transcript — started 2026-12-18 14:00\n".len();
+        let first = "[14:00:01] me: one\n".len();
+        // Room for the heading, the first line and five bytes of the second.
+        let (mut writer, room) = tight(&dir, heading + first + 5);
+        writer.write(&line(1, Speaker::Me, "one", 1)).unwrap();
+        assert!(writer.write(&line(2, Speaker::Other, "two", 2)).is_err());
+        room.store(usize::MAX / 2, Ordering::SeqCst);
+        writer.write(&line(3, Speaker::Me, "three", 3)).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(writer.path().unwrap()).unwrap(),
+            "talknavi transcript — started 2026-12-18 14:00\n\
+             [14:00:01] me: one\n[14:00:02] other: two\n[14:00:03] me: three\n"
         );
     }
 
