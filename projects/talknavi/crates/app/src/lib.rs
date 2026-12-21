@@ -1,10 +1,10 @@
-//! What talknavi's window drives, without a window: the session, the first-use steps, and the
+//! What talknavi's window drives, without a window: the recorder and its sessions, the model's setup, and the
 //! `transcribe` command (specs/014-talknavi-transcript/research.md, R1).
 
-pub mod first_use;
+pub mod model_setup;
 pub mod paths;
 pub mod probe;
-pub mod session;
+pub mod recorder;
 pub mod transcribe;
 
 /// The model the app uses (specs/014-talknavi-transcript/research.md, R5).

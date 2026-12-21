@@ -1,9 +1,10 @@
-//! The session: from Start to the last line after Stop
-//! (specs/014-talknavi-transcript/data-model.md: `Session`).
+//! The recorder: runs sessions, one at a time, and keeps what outlives them (the model, its state)
+//! (specs/014-talknavi-transcript/data-model.md: `Recorder`, `Session`). A session is one run, from
+//! Start to the last line after Stop.
 //!
-//! `Idle → Running → Finishing → Idle`. Capture exists only while `Running`. `Finishing` is between
-//! Stop and the last line: the devices are released, utterances still waiting are recognised and
-//! written. The window and the transcript file are two subscribers of the line stream
+//! `Idle → Running → Finishing → Idle`. Capture exists only while a session runs. `Finishing` is
+//! between Stop and the last line: the devices are released, utterances still waiting are
+//! recognised and written. The window and the transcript file are two subscribers of the line stream
 //! (contracts/parts.md); nothing here knows the window.
 
 use std::path::PathBuf;
@@ -15,7 +16,7 @@ use talknavi_capture::{CaptureError, Chunk, Permission};
 use talknavi_core::pipeline::{Clock, Event, Pipeline};
 use talknavi_core::transcript_file::{TranscriptWriter, clock_time};
 use talknavi_core::{LineStream, Recognizer, Source, SourceState, TranscriptLine};
-use talknavi_view::{FirstUseView, LineView, SessionView, SourceView};
+use talknavi_view::{AppView, LineView, ModelView, SourceView};
 
 use crate::probe::{self, Opened};
 
@@ -24,7 +25,7 @@ type Tried = Result<Box<dyn Opened>, CaptureError>;
 
 pub type Open = Box<dyn Fn(Source, Sender<Chunk>) -> Tried + Send>;
 
-/// What the session needs from outside, so that tests can stand in for it.
+/// What the recorder needs from outside, so that tests can stand in for it.
 pub struct World {
     pub open: Open,
     pub microphone_permission: Box<dyn Fn() -> Permission + Send>,
@@ -38,7 +39,7 @@ pub struct World {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Notice {
     Line(LineView),
-    State(SessionView),
+    State(AppView),
 }
 
 /// The clock of this machine, in its local time. Call it before any other thread exists: the
@@ -73,7 +74,7 @@ struct FileState {
     failure: Option<String>,
 }
 
-struct Running {
+struct Session {
     /// Each source, open or not. Dropping an open one releases its device.
     captures: Vec<(Source, Tried)>,
     /// Taken when the session is finished.
@@ -88,7 +89,7 @@ struct Running {
 
 enum Phase {
     Idle,
-    Running(Box<Running>),
+    Running(Box<Session>),
     Finishing,
 }
 
@@ -96,16 +97,16 @@ struct Inner {
     world: World,
     phase: Phase,
     recognizer: Option<SharedRecognizer>,
-    first_use: FirstUseView,
+    model: ModelView,
     file: Option<PathBuf>,
     failure: Option<String>,
     /// What the window was last told.
-    told: Option<SessionView>,
+    told: Option<AppView>,
 }
 
-/// The session's handle: cheap to clone, used from the window's commands and from a ticking thread.
+/// The recorder's handle: cheap to clone, used from the window's commands and from a ticking thread.
 #[derive(Clone)]
-pub struct Session {
+pub struct Recorder {
     inner: Arc<Mutex<Inner>>,
 }
 
@@ -125,14 +126,14 @@ fn line_view(line: &TranscriptLine) -> LineView {
     }
 }
 
-impl Session {
+impl Recorder {
     pub fn new(world: World) -> Self {
         Self {
             inner: Arc::new(Mutex::new(Inner {
                 world,
                 phase: Phase::Idle,
                 recognizer: None,
-                first_use: FirstUseView::default(),
+                model: ModelView::default(),
                 file: None,
                 failure: None,
                 told: None,
@@ -150,19 +151,19 @@ impl Session {
     }
 
     /// What stands between the person and Start, as `first_use` works it out.
-    pub fn set_first_use(&self, first_use: FirstUseView) {
+    pub fn set_model(&self, model: ModelView) {
         let mut inner = self.lock();
-        inner.first_use = first_use;
+        inner.model = model;
         inner.tell();
     }
 
-    pub fn view(&self) -> SessionView {
+    pub fn view(&self) -> AppView {
         self.lock().view()
     }
 
     /// Start. Refused, with nothing opened, while a session runs or is being finished and while
     /// there is no model; refused with the reason when no source can be opened (FR-020).
-    pub fn start(&self) -> SessionView {
+    pub fn start(&self) -> AppView {
         let mut inner = self.lock();
         inner.start();
         inner.tell()
@@ -170,7 +171,7 @@ impl Session {
 
     /// Stop: the devices are released at once; the session is `Finishing` until the last waiting
     /// utterance is recognised and written.
-    pub fn stop(&self) -> SessionView {
+    pub fn stop(&self) -> AppView {
         let mut inner = self.lock();
         if !matches!(inner.phase, Phase::Running(_)) {
             return inner.view();
@@ -178,15 +179,15 @@ impl Session {
         let Phase::Running(running) = std::mem::replace(&mut inner.phase, Phase::Finishing) else {
             unreachable!("checked just above");
         };
-        let session = self.clone();
+        let recorder = self.clone();
         std::thread::Builder::new()
             .name("talknavi-finish".into())
-            .spawn(move || session.finish(*running))
+            .spawn(move || recorder.finish(*running))
             .expect("a thread starts");
         inner.tell()
     }
 
-    fn finish(&self, mut running: Running) {
+    fn finish(&self, mut running: Session) {
         // The devices first: no audio after Stop.
         running.captures.clear();
         if let Some(pipeline) = running.pipeline.take() {
@@ -304,7 +305,7 @@ impl Inner {
             })
             .expect("a thread starts");
 
-        self.phase = Phase::Running(Box::new(Running {
+        self.phase = Phase::Running(Box::new(Session {
             captures,
             pipeline: Some(pipeline),
             events,
@@ -351,8 +352,8 @@ impl Inner {
             .collect()
     }
 
-    fn view(&self) -> SessionView {
-        SessionView {
+    fn view(&self) -> AppView {
+        AppView {
             session: match self.phase {
                 Phase::Idle => "idle",
                 Phase::Running(_) => "running",
@@ -360,14 +361,14 @@ impl Inner {
             }
             .into(),
             sources: self.sources(),
-            first_use: self.first_use.clone(),
+            model: self.model.clone(),
             file: self.file.as_ref().map(|path| path.display().to_string()),
             failure: self.failure.clone(),
         }
     }
 
     /// Tells the window what it shows now, if that differs from what it was last told.
-    fn tell(&mut self) -> SessionView {
+    fn tell(&mut self) -> AppView {
         let view = self.view();
         if self.told.as_ref() != Some(&view) {
             self.told = Some(view.clone());
@@ -378,7 +379,7 @@ impl Inner {
 }
 
 /// Takes in what the running session's threads have reported.
-fn take_in(running: &mut Running, failure: &mut Option<String>, path: &mut Option<PathBuf>) {
+fn take_in(running: &mut Session, failure: &mut Option<String>, path: &mut Option<PathBuf>) {
     running.levels = [0.0; 2];
     for event in running.events.try_iter() {
         match event {
@@ -429,7 +430,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// What a test holds of the world it gave the session.
+    /// What a test holds of the world it gave the recorder.
     #[derive(Clone, Default)]
     pub(crate) struct Hands {
         /// Where each open source's audio goes.
@@ -466,7 +467,7 @@ pub(crate) mod tests {
                 .collect()
         }
 
-        fn states(&self) -> Vec<SessionView> {
+        fn states(&self) -> Vec<AppView> {
             self.notices
                 .lock()
                 .unwrap()
@@ -523,12 +524,12 @@ pub(crate) mod tests {
         })
     }
 
-    fn ready(name: &str) -> (Session, Hands, PathBuf) {
+    fn ready(name: &str) -> (Recorder, Hands, PathBuf) {
         let dir = temp(name);
         let (world, hands) = world(dir.clone());
-        let session = Session::new(world);
-        session.set_recognizer(scripted());
-        (session, hands, dir)
+        let recorder = Recorder::new(world);
+        recorder.set_recognizer(scripted());
+        (recorder, hands, dir)
     }
 
     fn tone(seconds: f32) -> Vec<f32> {
@@ -549,7 +550,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn state_of(view: &SessionView, source: &str) -> String {
+    fn state_of(view: &AppView, source: &str) -> String {
         view.sources
             .iter()
             .find(|s| s.source == source)
@@ -560,11 +561,11 @@ pub(crate) mod tests {
 
     #[test]
     fn a_session_goes_from_idle_to_running_to_finishing_to_idle() {
-        let (session, hands, dir) = ready("states");
-        assert_eq!(session.view().session, "idle");
+        let (recorder, hands, dir) = ready("states");
+        assert_eq!(recorder.view().session, "idle");
         assert!(hands.opened.lock().unwrap().is_empty());
 
-        assert_eq!(session.start().session, "running");
+        assert_eq!(recorder.start().session, "running");
         assert_eq!(
             *hands.opened.lock().unwrap(),
             [Source::Microphone, Source::ComputerAudio]
@@ -585,16 +586,16 @@ pub(crate) mod tests {
             }]
         );
 
-        let stopping = session.stop().session;
+        let stopping = recorder.stop().session;
         assert!(stopping == "finishing" || stopping == "idle", "{stopping}");
         until("the session is idle again", || {
-            session.view().session == "idle"
+            recorder.view().session == "idle"
         });
         // No capture exists outside a running session.
         assert_eq!(hands.released.lock().unwrap().len(), 2);
         assert!(hands.sinks.lock().unwrap().is_empty());
 
-        let file = session.view().file.expect("the session wrote a file");
+        let file = recorder.view().file.expect("the session wrote a file");
         assert!(file.starts_with(dir.to_str().unwrap()), "{file}");
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
@@ -608,8 +609,8 @@ pub(crate) mod tests {
 
     #[test]
     fn each_side_gets_its_own_label() {
-        let (session, hands, _) = ready("labels");
-        session.start();
+        let (recorder, hands, _) = ready("labels");
+        recorder.start();
         hands.say(
             Source::ComputerAudio,
             [silence(0.5), tone(1.0), silence(1.0)].concat(),
@@ -632,26 +633,26 @@ pub(crate) mod tests {
                 ("me".into(), "about 3 s".into())
             ]
         );
-        session.stop();
-        until("idle", || session.view().session == "idle");
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
     }
 
     #[test]
     fn speech_still_open_at_stop_reaches_the_window_and_the_file() {
         // US2, scenario 1: Stop in the middle of a sentence.
-        let (session, hands, _) = ready("late");
-        session.start();
+        let (recorder, hands, _) = ready("late");
+        recorder.start();
         hands.say(Source::Microphone, [silence(0.5), tone(2.0)].concat());
         // Give the cutter's thread the audio before the device is released.
-        session.tick();
+        recorder.tick();
         until("the audio was taken in", || {
-            session.tick();
-            session.view().sources[0].peak > 0.0
+            recorder.tick();
+            recorder.view().sources[0].peak > 0.0
         });
-        session.stop();
-        until("idle", || session.view().session == "idle");
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
         assert_eq!(hands.lines().len(), 1);
-        let file = session.view().file.expect("a file");
+        let file = recorder.view().file.expect("a file");
         assert!(
             std::fs::read_to_string(file)
                 .unwrap()
@@ -663,61 +664,61 @@ pub(crate) mod tests {
     fn start_is_refused_while_the_last_session_is_being_finished() {
         let dir = temp("finishing");
         let (world, hands) = world(dir);
-        let session = Session::new(world);
+        let recorder = Recorder::new(world);
         // A model that takes as long as the test wants.
         let (go, wait) = channel::<()>();
         let wait = Mutex::new(wait);
-        session.set_recognizer(Box::new(
+        recorder.set_recognizer(Box::new(
             move |_: &[f32]| -> anyhow::Result<Option<String>> {
                 let _ = wait.lock().unwrap().recv();
                 Ok(Some("late".into()))
             },
         ));
-        session.start();
+        recorder.start();
         hands.say(
             Source::Microphone,
             [silence(0.5), tone(2.0), silence(1.0)].concat(),
         );
         until("the audio was taken in", || {
-            session.tick();
-            session.view().sources[0].peak > 0.0
+            recorder.tick();
+            recorder.view().sources[0].peak > 0.0
         });
-        assert_eq!(session.stop().session, "finishing");
-        assert_eq!(session.start().session, "finishing");
+        assert_eq!(recorder.stop().session, "finishing");
+        assert_eq!(recorder.start().session, "finishing");
         assert_eq!(
             hands.opened.lock().unwrap().len(),
             2,
             "nothing was opened again"
         );
         // Stop again changes nothing either.
-        assert_eq!(session.stop().session, "finishing");
+        assert_eq!(recorder.stop().session, "finishing");
 
         go.send(()).unwrap();
-        until("idle", || session.view().session == "idle");
+        until("idle", || recorder.view().session == "idle");
         assert_eq!(hands.lines().len(), 1);
-        assert_eq!(session.start().session, "running");
-        session.stop();
+        assert_eq!(recorder.start().session, "running");
+        recorder.stop();
         drop(go);
-        until("idle again", || session.view().session == "idle");
+        until("idle again", || recorder.view().session == "idle");
     }
 
     #[test]
     fn without_a_model_start_does_nothing() {
         let (world, hands) = world(temp("no-model"));
-        let session = Session::new(world);
-        assert_eq!(session.start().session, "idle");
+        let recorder = Recorder::new(world);
+        assert_eq!(recorder.start().session, "idle");
         assert!(hands.opened.lock().unwrap().is_empty());
     }
 
     #[test]
     fn one_source_that_does_not_open_leaves_the_other_transcribed() {
-        let (session, hands, _) = ready("one");
+        let (recorder, hands, _) = ready("one");
         hands
             .refuse
             .lock()
             .unwrap()
             .insert(Source::ComputerAudio, CaptureError::NoDevice);
-        let view = session.start();
+        let view = recorder.start();
         assert_eq!(view.session, "running");
         assert_eq!(state_of(&view, "computer"), "failed");
         assert_eq!(state_of(&view, "microphone"), "waiting");
@@ -727,37 +728,37 @@ pub(crate) mod tests {
             [silence(0.5), tone(1.0), silence(1.0)].concat(),
         );
         until("my line", || hands.lines().len() == 1);
-        session.tick();
-        assert_eq!(state_of(&session.view(), "microphone"), "capturing");
-        session.stop();
-        until("idle", || session.view().session == "idle");
+        recorder.tick();
+        assert_eq!(state_of(&recorder.view(), "microphone"), "capturing");
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
     }
 
     #[test]
     fn a_refused_microphone_is_said_before_start_and_the_computer_is_still_transcribed() {
-        let (session, hands, _) = ready("refused");
+        let (recorder, hands, _) = ready("refused");
         *hands.permission.lock().unwrap() = Some(Permission::Refused);
-        assert_eq!(state_of(&session.view(), "microphone"), "not_permitted");
-        assert_eq!(state_of(&session.view(), "computer"), "off");
+        assert_eq!(state_of(&recorder.view(), "microphone"), "not_permitted");
+        assert_eq!(state_of(&recorder.view(), "computer"), "off");
 
-        let view = session.start();
+        let view = recorder.start();
         assert_eq!(view.session, "running");
         assert_eq!(state_of(&view, "microphone"), "not_permitted");
         // Silent until something plays: refused or not, the app cannot tell (FR-020).
         assert_eq!(state_of(&view, "computer"), "waiting");
-        session.stop();
-        until("idle", || session.view().session == "idle");
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
     }
 
     #[test]
     fn when_no_source_opens_the_session_does_not_start_and_says_why() {
-        let (session, hands, _) = ready("none");
+        let (recorder, hands, _) = ready("none");
         {
             let mut refuse = hands.refuse.lock().unwrap();
             refuse.insert(Source::Microphone, CaptureError::NotPermitted);
             refuse.insert(Source::ComputerAudio, CaptureError::NoDevice);
         }
-        let view = session.start();
+        let view = recorder.start();
         assert_eq!(view.session, "idle");
         assert_eq!(
             view.failure.as_deref(),
@@ -769,23 +770,23 @@ pub(crate) mod tests {
         assert_eq!(view.file, None);
         // It can be tried again.
         hands.refuse.lock().unwrap().clear();
-        assert_eq!(session.start().session, "running");
-        assert_eq!(session.view().failure, None);
-        session.stop();
-        until("idle", || session.view().session == "idle");
+        assert_eq!(recorder.start().session, "running");
+        assert_eq!(recorder.view().failure, None);
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
     }
 
     #[test]
     fn a_source_lost_during_the_session_is_shown_and_the_other_goes_on() {
-        let (session, hands, _) = ready("lost");
-        session.start();
+        let (recorder, hands, _) = ready("lost");
+        recorder.start();
         hands
             .lost
             .lock()
             .unwrap()
             .insert(Source::Microphone, "the device went away".into());
-        session.tick();
-        let view = session.view();
+        recorder.tick();
+        let view = recorder.view();
         assert_eq!(view.session, "running");
         assert_eq!(state_of(&view, "microphone"), "failed");
         assert_eq!(
@@ -800,9 +801,9 @@ pub(crate) mod tests {
             [silence(0.5), tone(1.0), silence(1.0)].concat(),
         );
         until("other's line", || hands.lines().len() == 1);
-        session.stop();
-        until("idle", || session.view().session == "idle");
-        assert!(session.view().file.is_some(), "the file is intact");
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
+        assert!(recorder.view().file.is_some(), "the file is intact");
     }
 
     #[test]
@@ -812,34 +813,34 @@ pub(crate) mod tests {
         let blocked = dir.join("not-a-folder");
         std::fs::write(&blocked, "x").unwrap();
         let (world, hands) = world(blocked);
-        let session = Session::new(world);
-        session.set_recognizer(scripted());
-        session.start();
+        let recorder = Recorder::new(world);
+        recorder.set_recognizer(scripted());
+        recorder.start();
         hands.say(
             Source::Microphone,
             [silence(0.5), tone(1.0), silence(1.0)].concat(),
         );
         until("the line shows", || hands.lines().len() == 1);
         until("the failure is said", || {
-            session.tick();
-            session.view().failure.is_some()
+            recorder.tick();
+            recorder.view().failure.is_some()
         });
-        let failure = session.view().failure.unwrap();
+        let failure = recorder.view().failure.unwrap();
         assert!(
             failure.starts_with("The transcript file cannot be written"),
             "{failure}"
         );
-        assert_eq!(session.view().session, "running");
-        session.stop();
-        until("idle", || session.view().session == "idle");
+        assert_eq!(recorder.view().session, "running");
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
     }
 
     #[test]
     fn a_failed_recognition_is_said_and_the_session_goes_on() {
         let (world, hands) = world(temp("recognition"));
-        let session = Session::new(world);
+        let recorder = Recorder::new(world);
         let mut first = true;
-        session.set_recognizer(Box::new(
+        recorder.set_recognizer(Box::new(
             move |_: &[f32]| -> anyhow::Result<Option<String>> {
                 if std::mem::take(&mut first) {
                     anyhow::bail!("the model broke")
@@ -847,39 +848,39 @@ pub(crate) mod tests {
                 Ok(Some("fine".into()))
             },
         ));
-        session.start();
+        recorder.start();
         hands.say(
             Source::Microphone,
             [silence(0.5), tone(1.0), silence(1.0)].concat(),
         );
         until("the failure is said", || {
-            session.tick();
-            session.view().failure.is_some()
+            recorder.tick();
+            recorder.view().failure.is_some()
         });
         assert_eq!(
-            session.view().failure.as_deref(),
+            recorder.view().failure.as_deref(),
             Some(
                 "A part of the speech could not be recognised (the model broke). The session goes on."
             )
         );
         hands.say(Source::Microphone, [tone(1.0), silence(1.0)].concat());
         until("the next line", || hands.lines().len() == 1);
-        session.stop();
-        until("idle", || session.view().session == "idle");
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
     }
 
     #[test]
     fn the_window_is_told_only_when_what_it_shows_changes() {
-        let (session, hands, _) = ready("quiet");
-        session.tick();
-        session.tick();
+        let (recorder, hands, _) = ready("quiet");
+        recorder.tick();
+        recorder.tick();
         assert_eq!(hands.states().len(), 1);
-        session.start();
+        recorder.start();
         let told = hands.states().len();
-        session.tick();
-        session.tick();
+        recorder.tick();
+        recorder.tick();
         assert_eq!(hands.states().len(), told);
-        session.stop();
-        until("idle", || session.view().session == "idle");
+        recorder.stop();
+        until("idle", || recorder.view().session == "idle");
     }
 }

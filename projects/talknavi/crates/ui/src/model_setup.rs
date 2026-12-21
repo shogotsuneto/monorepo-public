@@ -2,22 +2,22 @@
 //! happens (specs/014-talknavi-transcript/spec.md, FR-019).
 
 use leptos::prelude::*;
-use talknavi_view::SessionView;
+use talknavi_view::AppView;
 use talknavi_view::state::AGREE_DOWNLOAD_COMMAND;
 
 use crate::call;
 
 #[component]
-pub fn FirstUse(
-    session: RwSignal<SessionView>,
-    take: impl Fn(SessionView) + Copy + Send + Sync + 'static,
+pub fn ModelSetup(
+    state: RwSignal<AppView>,
+    take: impl Fn(AppView) + Copy + Send + Sync + 'static,
     problem: RwSignal<Option<String>>,
 ) -> impl IntoView {
-    let first = move || session.with(|s| s.first_use.clone());
-    let step = move || session.with(|s| s.first_use.step.clone());
+    let first = move || state.with(|s| s.model.clone());
+    let step = move || state.with(|s| s.model.step.clone());
     let agree = move |_| {
         leptos::task::spawn_local(async move {
-            match call::<SessionView>(AGREE_DOWNLOAD_COMMAND).await {
+            match call::<AppView>(AGREE_DOWNLOAD_COMMAND).await {
                 Ok(view) => take(view),
                 Err(error) => problem.set(Some(error)),
             }
@@ -28,7 +28,7 @@ pub fn FirstUse(
         format!(
             "talknavi turns speech into text on this Mac, with a speech model it downloads once: \
              {} ({} MB) from {}. Nothing you say is sent anywhere, and no account is needed.",
-            f.model, f.megabytes, f.from
+            f.name, f.megabytes, f.from
         )
     };
     let already = move || {
@@ -67,7 +67,7 @@ pub fn FirstUse(
                         let f = first();
                         format!(
                             "Downloading {}: {} of {} MB",
-                            f.model, f.done_megabytes, f.megabytes
+                            f.name, f.done_megabytes, f.megabytes
                         )
                     }}
                 </p>

@@ -7,12 +7,12 @@
 
 #![cfg(target_arch = "wasm32")]
 
-mod first_use;
+mod model_setup;
 mod probe;
 
 use leptos::prelude::*;
 use talknavi_view::state::{REVEAL_COMMAND, START_COMMAND, STATE_EVENT, STOP_COMMAND};
-use talknavi_view::{LINE_EVENT, LineView, Lines, READY_COMMAND, SessionView, status_text};
+use talknavi_view::{AppView, LINE_EVENT, LineView, Lines, READY_COMMAND, status_text};
 use wasm_bindgen::prelude::*;
 
 // Tauri's script API, present in the page because the shell sets `withGlobalTauri`.
@@ -67,7 +67,7 @@ const NEAR: i32 = 12;
 
 #[component]
 fn App() -> impl IntoView {
-    let session = RwSignal::new(SessionView {
+    let state = RwSignal::new(AppView {
         session: "idle".into(),
         ..Default::default()
     });
@@ -75,14 +75,14 @@ fn App() -> impl IntoView {
     let problem = RwSignal::new(None::<String>);
     let list = NodeRef::<leptos::html::Ol>::new();
 
-    let take = move |view: SessionView| {
+    let take = move |view: AppView| {
         lines.update(|lines| lines.session(&view.session));
-        session.set(view);
+        state.set(view);
     };
     // A command's reply is the new state; a failure to reach the app is shown.
     let send = move |command: &'static str| {
         leptos::task::spawn_local(async move {
-            match call::<SessionView>(command).await {
+            match call::<AppView>(command).await {
                 Ok(view) => take(view),
                 Err(error) => problem.set(Some(error)),
             }
@@ -119,9 +119,9 @@ fn App() -> impl IntoView {
         }
     };
 
-    let idle = move || session.with(|s| s.session == "idle");
+    let idle = move || state.with(|s| s.session == "idle");
     let notes = move || {
-        session.with(|s| {
+        state.with(|s| {
             if s.session == "idle" {
                 // Before Start only what is already known is said: a refused microphone.
                 s.sources
@@ -138,16 +138,16 @@ fn App() -> impl IntoView {
     view! {
         <header>
             <Show
-                when=move || session.with(|s| s.session == "running")
+                when=move || state.with(|s| s.session == "running")
                 fallback=move || {
                     view! {
                         <button
                             class="start"
-                            disabled=move || !session.with(SessionView::can_start)
+                            disabled=move || !state.with(AppView::can_start)
                             on:click=move |_| send(START_COMMAND)
                         >
                             {move || {
-                                if session.with(|s| s.session == "finishing") {
+                                if state.with(|s| s.session == "finishing") {
                                     "Finishing…"
                                 } else {
                                     "Start"
@@ -163,7 +163,7 @@ fn App() -> impl IntoView {
             </Show>
             <ul class="meters">
                 <For
-                    each=move || session.with(|s| s.sources.clone())
+                    each=move || state.with(|s| s.sources.clone())
                     key=|source| format!("{source:?}")
                     let:source
                 >
@@ -178,10 +178,10 @@ fn App() -> impl IntoView {
         <Show when=move || problem.get().is_some()>
             <p class="problem">{move || problem.get()}</p>
         </Show>
-        <Show when=move || session.with(|s| s.failure.is_some())>
-            <p class="problem">{move || session.with(|s| s.failure.clone())}</p>
+        <Show when=move || state.with(|s| s.failure.is_some())>
+            <p class="problem">{move || state.with(|s| s.failure.clone())}</p>
         </Show>
-        <first_use::FirstUse session=session take=take problem=problem />
+        <model_setup::ModelSetup state=state take=take problem=problem />
         <For each=notes key=|note| note.clone() let:note>
             <p class="note">{note}</p>
         </For>
@@ -202,12 +202,12 @@ fn App() -> impl IntoView {
         </Show>
 
         <footer>
-            <Show when=move || session.with(|s| s.file.is_some())>
+            <Show when=move || state.with(|s| s.file.is_some())>
                 <p class="file">
                     <span>
                         {move || {
                             if idle() { "Saved: " } else { "Saving to: " }
-                        }} {move || session.with(|s| s.file.clone())}
+                        }} {move || state.with(|s| s.file.clone())}
                     </span>
                     <button on:click=move |_| {
                         leptos::task::spawn_local(async move {

@@ -6,7 +6,7 @@ pub mod state;
 
 use serde::{Deserialize, Serialize};
 
-pub use state::{FirstUseView, Lines, SessionView, status_text};
+pub use state::{AppView, Lines, ModelView, status_text};
 
 /// The event that carries a `LineView` to the window.
 pub const LINE_EVENT: &str = "line";

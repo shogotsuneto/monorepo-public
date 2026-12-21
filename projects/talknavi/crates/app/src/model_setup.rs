@@ -1,7 +1,8 @@
-//! What stands between the person and Start the first time: the model
+//! Whether the speech model is ready, and bringing it there: on the first use a download, after
+//! the person agrees; on every start of the app, loading it. The user story is "first use"
 //! (specs/014-talknavi-transcript/spec.md, User Story 3). Nothing is downloaded before the person
 //! agrees (FR-019); with the model on disk nothing is asked and no network call is made (FR-016).
-//! The permissions are macOS's to ask, at the first Start; the session says what is missing.
+//! The permissions are macOS's to ask, at the first Start; the recorder says what is missing.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,12 +10,12 @@ use std::sync::{Arc, Mutex};
 
 use talknavi_core::{Recognizer, brief};
 use talknavi_recognize::model::{self, Fetch, ModelPin, State};
-use talknavi_view::FirstUseView;
+use talknavi_view::ModelView;
 
-use crate::session::Session;
+use crate::recorder::Recorder;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step {
+pub enum ModelState {
     /// The model is not on this machine, or only partly (`have` bytes): the person is asked.
     NeedsModel {
         have: u64,
@@ -33,11 +34,11 @@ pub enum Step {
 }
 
 /// The step for a model's state on disk, before anything was asked or done.
-pub fn first_step(state: State) -> Step {
+pub fn first_state(state: State) -> ModelState {
     match state {
-        State::Missing => Step::NeedsModel { have: 0 },
-        State::Partial(have) => Step::NeedsModel { have },
-        State::Ready => Step::Loading,
+        State::Missing => ModelState::NeedsModel { have: 0 },
+        State::Partial(have) => ModelState::NeedsModel { have },
+        State::Ready => ModelState::Loading,
     }
 }
 
@@ -46,19 +47,21 @@ fn megabytes(bytes: u64) -> u64 {
 }
 
 /// The step as the window shows it.
-pub fn view(step: &Step, pin: &ModelPin) -> FirstUseView {
+pub fn view(step: &ModelState, pin: &ModelPin) -> ModelView {
     let total = pin.total_size();
     let (name, done, reason) = match step {
-        Step::NeedsModel { have } => ("needs_model", *have, None),
-        Step::Downloading { done } => ("downloading", *done, None),
-        Step::DownloadFailed { reason, have } => ("download_failed", *have, Some(reason.clone())),
-        Step::Loading => ("loading", total, None),
-        Step::LoadFailed(reason) => ("load_failed", total, Some(reason.clone())),
-        Step::Ready => ("ready", total, None),
+        ModelState::NeedsModel { have } => ("needs_model", *have, None),
+        ModelState::Downloading { done } => ("downloading", *done, None),
+        ModelState::DownloadFailed { reason, have } => {
+            ("download_failed", *have, Some(reason.clone()))
+        }
+        ModelState::Loading => ("loading", total, None),
+        ModelState::LoadFailed(reason) => ("load_failed", total, Some(reason.clone())),
+        ModelState::Ready => ("ready", total, None),
     };
-    FirstUseView {
+    ModelView {
         step: name.into(),
-        model: pin.name.into(),
+        name: pin.name.into(),
         from: "huggingface.co".into(),
         megabytes: megabytes(total),
         // Whole megabytes that are there: never "all" before the last byte.
@@ -73,8 +76,8 @@ pub fn view(step: &Step, pin: &ModelPin) -> FirstUseView {
 
 pub type Load = dyn Fn(&Path) -> anyhow::Result<Box<dyn Recognizer>> + Send + Sync;
 
-/// What first use needs from outside.
-pub struct Setup {
+/// What the model's setup needs from outside.
+pub struct ModelWorld {
     pub pin: &'static ModelPin,
     /// The folder for all models; `None` when there is no home folder.
     pub models: Option<PathBuf>,
@@ -82,9 +85,9 @@ pub struct Setup {
     pub load: Box<Load>,
 }
 
-/// First use as the app has it: the app's model, from huggingface.co, on the GPU when there is one.
-pub fn device_setup() -> Setup {
-    Setup {
+/// The model's setup as the app has it: the app's model, from huggingface.co, on the GPU when there is one.
+pub fn device_model_world() -> ModelWorld {
+    ModelWorld {
         pin: model::find(crate::DEFAULT_MODEL).expect("the app's model is pinned"),
         models: crate::paths::models(),
         fetch: Box::new(model::Http),
@@ -96,22 +99,22 @@ pub fn device_setup() -> Setup {
     }
 }
 
-/// Brings the session from "no model" to "Start works". Cheap to clone.
+/// Brings the recorder from "no model" to "Start works". Cheap to clone.
 #[derive(Clone)]
-pub struct FirstUse {
-    session: Session,
-    setup: Arc<Setup>,
-    step: Arc<Mutex<Step>>,
+pub struct ModelSetup {
+    recorder: Recorder,
+    world: Arc<ModelWorld>,
+    step: Arc<Mutex<ModelState>>,
     /// True while a download or a load runs.
     busy: Arc<AtomicBool>,
 }
 
-impl FirstUse {
-    pub fn new(session: Session, setup: Setup) -> Self {
+impl ModelSetup {
+    pub fn new(recorder: Recorder, world: ModelWorld) -> Self {
         Self {
-            session,
-            setup: Arc::new(setup),
-            step: Arc::new(Mutex::new(Step::Loading)),
+            recorder,
+            world: Arc::new(world),
+            step: Arc::new(Mutex::new(ModelState::Loading)),
             busy: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -137,16 +140,16 @@ impl FirstUse {
 
     /// `begin`, on the caller's thread.
     pub fn begin_now(&self) {
-        let Some(models) = &self.setup.models else {
-            return self.set(Step::LoadFailed(
+        let Some(models) = &self.world.models else {
+            return self.set(ModelState::LoadFailed(
                 "No home folder: nowhere to keep the model.".into(),
             ));
         };
-        let step = first_step(self.setup.pin.state(models));
-        let there = step == Step::Loading;
+        let step = first_state(self.world.pin.state(models));
+        let there = step == ModelState::Loading;
         self.set(step);
         if there {
-            self.once(|| self.load(&self.setup.pin.directory(models)));
+            self.once(|| self.load(&self.world.pin.directory(models)));
         }
     }
 
@@ -154,33 +157,33 @@ impl FirstUse {
     pub fn agree_now(&self) {
         let asked = matches!(
             *self.step.lock().unwrap_or_else(|e| e.into_inner()),
-            Step::NeedsModel { .. } | Step::DownloadFailed { .. }
+            ModelState::NeedsModel { .. } | ModelState::DownloadFailed { .. }
         );
-        let Some(models) = &self.setup.models else {
+        let Some(models) = &self.world.models else {
             return;
         };
         if !asked {
             return;
         }
         self.once(|| {
-            let pin = self.setup.pin;
+            let pin = self.world.pin;
             let mut shown = u64::MAX;
             let mut progress = |done: u64, _total: u64| {
                 // The window is told once per megabyte, not once per packet.
                 if done / 1_000_000 != shown {
                     shown = done / 1_000_000;
-                    self.set(Step::Downloading { done });
+                    self.set(ModelState::Downloading { done });
                 }
                 true
             };
-            match model::download(pin, models, &*self.setup.fetch, &mut progress) {
+            match model::download(pin, models, &*self.world.fetch, &mut progress) {
                 Ok(directory) => self.load(&directory),
                 Err(error) => {
                     let have = match pin.state(models) {
                         State::Partial(have) => have,
                         _ => 0,
                     };
-                    self.set(Step::DownloadFailed {
+                    self.set(ModelState::DownloadFailed {
                         reason: brief(&format!("{error:#}")),
                         have,
                     });
@@ -190,13 +193,13 @@ impl FirstUse {
     }
 
     fn load(&self, directory: &Path) {
-        self.set(Step::Loading);
-        match (self.setup.load)(directory) {
+        self.set(ModelState::Loading);
+        match (self.world.load)(directory) {
             Ok(recognizer) => {
-                self.session.set_recognizer(recognizer);
-                self.set(Step::Ready);
+                self.recorder.set_recognizer(recognizer);
+                self.set(ModelState::Ready);
             }
-            Err(error) => self.set(Step::LoadFailed(brief(&format!("{error:#}")))),
+            Err(error) => self.set(ModelState::LoadFailed(brief(&format!("{error:#}")))),
         }
     }
 
@@ -209,8 +212,8 @@ impl FirstUse {
         self.busy.store(false, Ordering::SeqCst);
     }
 
-    fn set(&self, step: Step) {
-        self.session.set_first_use(view(&step, self.setup.pin));
+    fn set(&self, step: ModelState) {
+        self.recorder.set_model(view(&step, self.world.pin));
         *self.step.lock().unwrap_or_else(|e| e.into_inner()) = step;
     }
 }
@@ -218,7 +221,7 @@ impl FirstUse {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::tests::{temp, world};
+    use crate::recorder::tests::{temp, world};
     use std::io;
     use std::sync::Mutex;
     use talknavi_recognize::model::FilePin;
@@ -281,8 +284,8 @@ mod tests {
     }
 
     struct Made {
-        first_use: FirstUse,
-        session: Session,
+        setup: ModelSetup,
+        recorder: Recorder,
         calls: Arc<Mutex<Vec<String>>>,
         fail_after: Arc<Mutex<Option<usize>>>,
         loaded: Arc<Mutex<Vec<PathBuf>>>,
@@ -292,14 +295,14 @@ mod tests {
     fn make(name: &str, load_fails: bool) -> Made {
         let dir = temp(name);
         let (world, _) = world(dir.join("transcripts"));
-        let session = Session::new(world);
+        let recorder = Recorder::new(world);
         let (calls, fail_after, loaded) = (
             Arc::new(Mutex::new(Vec::new())),
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(Vec::new())),
         );
         let seen = loaded.clone();
-        let setup = Setup {
+        let setup = ModelWorld {
             pin: &SMALL,
             models: Some(dir.join("models")),
             fetch: Box::new(Served {
@@ -318,8 +321,8 @@ mod tests {
             }),
         };
         Made {
-            first_use: FirstUse::new(session.clone(), setup),
-            session,
+            setup: ModelSetup::new(recorder.clone(), setup),
+            recorder,
             calls,
             fail_after,
             loaded,
@@ -328,24 +331,30 @@ mod tests {
     }
 
     fn step(made: &Made) -> String {
-        made.session.view().first_use.step
+        made.recorder.view().model.step
     }
 
     #[test]
     fn each_state_of_the_model_on_disk_has_its_first_step() {
-        assert_eq!(first_step(State::Missing), Step::NeedsModel { have: 0 });
-        assert_eq!(first_step(State::Partial(7)), Step::NeedsModel { have: 7 });
-        assert_eq!(first_step(State::Ready), Step::Loading);
+        assert_eq!(
+            first_state(State::Missing),
+            ModelState::NeedsModel { have: 0 }
+        );
+        assert_eq!(
+            first_state(State::Partial(7)),
+            ModelState::NeedsModel { have: 7 }
+        );
+        assert_eq!(first_state(State::Ready), ModelState::Loading);
     }
 
     #[test]
     fn the_window_is_told_what_is_downloaded_from_where_and_how_much() {
         let pin = model::find("large-v3-turbo").unwrap();
-        let asked = view(&Step::NeedsModel { have: 0 }, pin);
+        let asked = view(&ModelState::NeedsModel { have: 0 }, pin);
         assert_eq!(
             (
                 asked.step.as_str(),
-                asked.model.as_str(),
+                asked.name.as_str(),
                 asked.from.as_str()
             ),
             ("needs_model", "large-v3-turbo", "huggingface.co")
@@ -353,11 +362,11 @@ mod tests {
         assert_eq!((asked.megabytes, asked.done_megabytes), (1621, 0));
         // A download that was interrupted goes on from what is there.
         assert_eq!(
-            view(&Step::NeedsModel { have: 500_000_000 }, pin).done_megabytes,
+            view(&ModelState::NeedsModel { have: 500_000_000 }, pin).done_megabytes,
             500
         );
         let failed = view(
-            &Step::DownloadFailed {
+            &ModelState::DownloadFailed {
                 reason: "the network is gone".into(),
                 have: 1_000_000,
             },
@@ -372,29 +381,31 @@ mod tests {
             ("download_failed", Some("the network is gone"), 1)
         );
         assert_eq!(
-            view(&Step::Downloading { done: 2_500_000 }, pin).step,
+            view(&ModelState::Downloading { done: 2_500_000 }, pin).step,
             "downloading"
         );
-        assert_eq!(view(&Step::Loading, pin).step, "loading");
+        assert_eq!(view(&ModelState::Loading, pin).step, "loading");
         assert_eq!(
-            view(&Step::LoadFailed("x".into()), pin).reason.as_deref(),
+            view(&ModelState::LoadFailed("x".into()), pin)
+                .reason
+                .as_deref(),
             Some("x")
         );
-        let ready = view(&Step::Ready, pin);
+        let ready = view(&ModelState::Ready, pin);
         assert_eq!((ready.step.as_str(), ready.done_megabytes), ("ready", 1621));
     }
 
     #[test]
     fn without_the_model_nothing_is_downloaded_until_the_person_agrees() {
         let made = make("ask", false);
-        made.first_use.begin_now();
+        made.setup.begin_now();
         assert_eq!(step(&made), "needs_model");
         assert!(made.calls.lock().unwrap().is_empty());
         assert!(made.loaded.lock().unwrap().is_empty());
         // Start does nothing yet.
-        assert_eq!(made.session.start().session, "idle");
+        assert_eq!(made.recorder.start().session, "idle");
 
-        made.first_use.agree_now();
+        made.setup.agree_now();
         assert_eq!(made.calls.lock().unwrap().len(), 3);
         assert_eq!(
             *made.loaded.lock().unwrap(),
@@ -402,21 +413,21 @@ mod tests {
         );
         assert_eq!(step(&made), "ready");
         // Start is available at once.
-        assert_eq!(made.session.start().session, "running");
-        made.session.stop();
+        assert_eq!(made.recorder.start().session, "running");
+        made.recorder.stop();
     }
 
     #[test]
     fn with_the_model_on_disk_nothing_is_asked_and_no_network_call_is_made() {
         let made = make("there", false);
-        made.first_use.begin_now();
-        made.first_use.agree_now();
+        made.setup.begin_now();
+        made.setup.agree_now();
         let calls = made.calls.lock().unwrap().len();
 
         // The next start of the app.
-        let again = FirstUse::new(
-            made.session.clone(),
-            Setup {
+        let again = ModelSetup::new(
+            made.recorder.clone(),
+            ModelWorld {
                 pin: &SMALL,
                 models: Some(made.models.clone()),
                 fetch: Box::new(Served {
@@ -441,17 +452,17 @@ mod tests {
     #[test]
     fn a_failed_download_is_said_and_agreeing_again_continues_it() {
         let made = make("broken", false);
-        made.first_use.begin_now();
+        made.setup.begin_now();
         *made.fail_after.lock().unwrap() = Some(1);
-        made.first_use.agree_now();
-        let view = made.session.view().first_use;
+        made.setup.agree_now();
+        let view = made.recorder.view().model;
         assert_eq!(view.step, "download_failed");
         assert!(view.reason.unwrap().contains("the network is gone"));
         assert!(made.loaded.lock().unwrap().is_empty());
-        assert_eq!(made.session.start().session, "idle");
+        assert_eq!(made.recorder.start().session, "idle");
 
         *made.fail_after.lock().unwrap() = None;
-        made.first_use.agree_now();
+        made.setup.agree_now();
         assert_eq!(step(&made), "ready");
         // The file that had arrived was not fetched again.
         assert_eq!(made.calls.lock().unwrap().len(), 3);
@@ -460,9 +471,9 @@ mod tests {
     #[test]
     fn a_model_that_cannot_be_loaded_is_said_in_one_line() {
         let made = make("unloadable", true);
-        made.first_use.begin_now();
-        made.first_use.agree_now();
-        let view = made.session.view().first_use;
+        made.setup.begin_now();
+        made.setup.agree_now();
+        let view = made.recorder.view().model;
         assert_eq!(view.step, "load_failed");
         assert_eq!(view.reason.as_deref(), Some("the weights are broken"));
     }
@@ -470,7 +481,7 @@ mod tests {
     #[test]
     fn without_a_home_folder_there_is_nowhere_to_keep_the_model() {
         let mut made = make("homeless", false);
-        let setup = Setup {
+        let setup = ModelWorld {
             pin: &SMALL,
             models: None,
             fetch: Box::new(Served {
@@ -479,9 +490,9 @@ mod tests {
             }),
             load: Box::new(|_| anyhow::bail!("not reached")),
         };
-        made.first_use = FirstUse::new(made.session.clone(), setup);
-        made.first_use.begin_now();
-        let view = made.session.view().first_use;
+        made.setup = ModelSetup::new(made.recorder.clone(), setup);
+        made.setup.begin_now();
+        let view = made.recorder.view().model;
         assert_eq!(view.step, "load_failed");
         assert_eq!(
             view.reason.as_deref(),

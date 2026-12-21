@@ -1,28 +1,28 @@
-//! What the window is told about the session, and the window's own state: which lines it holds and
-//! whether it follows the newest (specs/014-talknavi-transcript/data-model.md: `SessionView`,
+//! What the window is told about the app, and the window's own state: which lines it holds and
+//! whether it follows the newest (specs/014-talknavi-transcript/data-model.md: `AppView`,
 //! `following`). Plain data and plain functions, so that they are tested off the browser.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{LineView, SourceView};
 
-/// The event that carries a `SessionView`, and the command that asks for one.
+/// The event that carries a `AppView`, and the command that asks for one.
 pub const STATE_EVENT: &str = "state";
 pub const STATE_COMMAND: &str = "state";
-/// Commands of the window; each replies with the new `SessionView`.
+/// Commands of the window; each replies with the new `AppView`.
 pub const START_COMMAND: &str = "start";
 pub const STOP_COMMAND: &str = "stop";
 pub const AGREE_DOWNLOAD_COMMAND: &str = "agree_download";
 /// Shows the transcript file in the file manager.
 pub const REVEAL_COMMAND: &str = "reveal";
 
-/// The session as the window shows it.
+/// The app as the window shows it: the session, if any, and the model.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SessionView {
+pub struct AppView {
     /// `idle`, `running` or `finishing` (Stop was pressed; the last lines are still being written).
     pub session: String,
     pub sources: Vec<SourceView>,
-    pub first_use: FirstUseView,
+    pub model: ModelView,
     /// The transcript file of the current or the last session, once it has a line.
     pub file: Option<String>,
     /// At most one failure, in plain words.
@@ -31,10 +31,10 @@ pub struct SessionView {
 
 /// What stands between the person and Start.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct FirstUseView {
+pub struct ModelView {
     /// `needs_model`, `downloading`, `download_failed`, `loading`, `load_failed` or `ready`.
     pub step: String,
-    pub model: String,
+    pub name: String,
     /// Where the model comes from.
     pub from: String,
     pub megabytes: u64,
@@ -42,9 +42,9 @@ pub struct FirstUseView {
     pub reason: Option<String>,
 }
 
-impl SessionView {
+impl AppView {
     pub fn can_start(&self) -> bool {
-        self.session == "idle" && self.first_use.step == "ready"
+        self.session == "idle" && self.model.step == "ready"
     }
 
     pub fn can_stop(&self) -> bool {
@@ -209,13 +209,13 @@ mod tests {
 
     #[test]
     fn start_and_stop_are_offered_when_they_can_work() {
-        let mut view = SessionView {
+        let mut view = AppView {
             session: "idle".into(),
             ..Default::default()
         };
-        view.first_use.step = "needs_model".into();
+        view.model.step = "needs_model".into();
         assert!(!view.can_start() && !view.can_stop());
-        view.first_use.step = "ready".into();
+        view.model.step = "ready".into();
         assert!(view.can_start() && !view.can_stop());
         view.session = "running".into();
         assert!(!view.can_start() && view.can_stop());
@@ -253,12 +253,12 @@ mod tests {
 
     #[test]
     fn a_session_travels_as_json_with_these_names() {
-        let view = SessionView {
+        let view = AppView {
             session: "running".into(),
             sources: vec![],
-            first_use: FirstUseView {
+            model: ModelView {
                 step: "ready".into(),
-                model: "large-v3-turbo".into(),
+                name: "large-v3-turbo".into(),
                 from: "huggingface.co".into(),
                 megabytes: 1621,
                 done_megabytes: 1621,
@@ -270,8 +270,8 @@ mod tests {
         let json = serde_json::to_string(&view).unwrap();
         assert_eq!(
             json,
-            r#"{"session":"running","sources":[],"first_use":{"step":"ready","model":"large-v3-turbo","from":"huggingface.co","megabytes":1621,"done_megabytes":1621,"reason":null},"file":"/tmp/a.txt","failure":null}"#
+            r#"{"session":"running","sources":[],"model":{"step":"ready","name":"large-v3-turbo","from":"huggingface.co","megabytes":1621,"done_megabytes":1621,"reason":null},"file":"/tmp/a.txt","failure":null}"#
         );
-        assert_eq!(serde_json::from_str::<SessionView>(&json).unwrap(), view);
+        assert_eq!(serde_json::from_str::<AppView>(&json).unwrap(), view);
     }
 }
