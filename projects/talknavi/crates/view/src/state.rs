@@ -4,11 +4,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{LineView, SourceView};
+use crate::{LineView, SourceName, SourceStatus, SourceView, names};
 
-/// The event that carries a `AppView`, and the command that asks for one.
+/// The event that carries an `AppView`.
 pub const STATE_EVENT: &str = "state";
-pub const STATE_COMMAND: &str = "state";
 /// Commands of the window; each replies with the new `AppView`.
 pub const START_COMMAND: &str = "start";
 pub const STOP_COMMAND: &str = "stop";
@@ -16,24 +15,62 @@ pub const AGREE_DOWNLOAD_COMMAND: &str = "agree_download";
 /// Shows the transcript file in the file manager.
 pub const REVEAL_COMMAND: &str = "reveal";
 
+/// Where the recorder stands: no session, a session running, or one being finished.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    #[default]
+    Idle,
+    Running,
+    /// Stop was pressed; the last lines are still being recognised and written.
+    Finishing,
+}
+names!(Phase {
+    Idle = "idle",
+    Running = "running",
+    Finishing = "finishing",
+});
+
+/// Where the speech model stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelStatus {
+    /// Not on this machine, or only partly: the person is asked before it is downloaded.
+    NeedsModel,
+    Downloading,
+    DownloadFailed,
+    #[default]
+    Loading,
+    LoadFailed,
+    Ready,
+}
+names!(ModelStatus {
+    NeedsModel = "needs_model",
+    Downloading = "downloading",
+    DownloadFailed = "download_failed",
+    Loading = "loading",
+    LoadFailed = "load_failed",
+    Ready = "ready",
+});
+
 /// The app as the window shows it: the session, if any, and the model.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AppView {
-    /// `idle`, `running` or `finishing` (Stop was pressed; the last lines are still being written).
-    pub session: String,
+    pub phase: Phase,
     pub sources: Vec<SourceView>,
     pub model: ModelView,
+    /// True while the probe holds the devices: no session can start.
+    pub probing: bool,
     /// The transcript file of the current or the last session, once it has a line.
     pub file: Option<String>,
     /// At most one failure, in plain words.
     pub failure: Option<String>,
 }
 
-/// What stands between the person and Start.
+/// The speech model, as the window shows it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModelView {
-    /// `needs_model`, `downloading`, `download_failed`, `loading`, `load_failed` or `ready`.
-    pub step: String,
+    pub state: ModelStatus,
     pub name: String,
     /// Where the model comes from.
     pub from: String,
@@ -44,44 +81,49 @@ pub struct ModelView {
 
 impl AppView {
     pub fn can_start(&self) -> bool {
-        self.session == "idle" && self.model.step == "ready"
+        self.phase == Phase::Idle && self.model.state == ModelStatus::Ready && !self.probing
     }
 
     pub fn can_stop(&self) -> bool {
-        self.session == "running"
+        self.phase == Phase::Running
+    }
+
+    /// The probe is offered only when nothing holds the devices.
+    pub fn can_probe(&self) -> bool {
+        self.phase == Phase::Idle && !self.probing
     }
 }
 
 /// What the window says about a source during a session; nothing when there is nothing to say.
 pub fn status_text(source: &SourceView) -> Option<String> {
-    let microphone = source.source == "microphone";
-    let speaker = if microphone { "me" } else { "other" };
-    match source.state.as_str() {
-        "waiting" if microphone => Some("me: no sound from the microphone yet.".into()),
+    let microphone = source.source == SourceName::Microphone;
+    let speaker = source.source.speaker();
+    match source.state {
+        SourceStatus::Waiting if microphone => Some("me: no sound from the microphone yet.".into()),
         // macOS does not tell an app that this permission was refused: a refused source is
         // silent, like a computer that plays nothing (FR-020).
-        "waiting" => Some(
+        SourceStatus::Waiting => Some(
             "other: no sound received from the computer yet. If something is playing, allow \
              talknavi under System Settings > Privacy & Security > Screen & System Audio Recording \
              > System Audio Recording Only, then start again."
                 .into(),
         ),
-        "not_permitted" if microphone => Some(
+        SourceStatus::NotPermitted if microphone => Some(
             "me is not transcribed: talknavi is not allowed to use the microphone. Allow it under \
              System Settings > Privacy & Security > Microphone, then start again."
                 .into(),
         ),
-        "not_permitted" => Some(
+        SourceStatus::NotPermitted => Some(
             "other is not transcribed: talknavi is not allowed to record the computer's audio. \
              Allow it under System Settings > Privacy & Security > Screen & System Audio \
              Recording, then start again."
                 .into(),
         ),
-        "failed" => Some(format!(
+        SourceStatus::Failed => Some(format!(
             "{speaker} is not transcribed: {}",
             source.reason.as_deref().unwrap_or("the source stopped")
         )),
-        _ => None,
+        SourceStatus::Off | SourceStatus::Capturing => None,
     }
 }
 
@@ -91,7 +133,7 @@ pub struct Lines {
     pub lines: Vec<LineView>,
     /// True while the newest line is kept visible; false once the person scrolled back.
     pub following: bool,
-    session: String,
+    phase: Phase,
 }
 
 impl Default for Lines {
@@ -99,7 +141,7 @@ impl Default for Lines {
         Self {
             lines: Vec::new(),
             following: true,
-            session: "idle".into(),
+            phase: Phase::Idle,
         }
     }
 }
@@ -116,14 +158,14 @@ impl Lines {
         }
     }
 
-    /// The session's state changed: a new session starts with an empty window, and the lines of
+    /// The recorder's phase changed: a new session starts with an empty window, and the lines of
     /// the last one stay until then.
-    pub fn session(&mut self, state: &str) {
-        if state == "running" && self.session == "idle" {
+    pub fn phase(&mut self, phase: Phase) {
+        if phase == Phase::Running && self.phase == Phase::Idle {
             self.lines.clear();
             self.following = true;
         }
-        self.session = state.into();
+        self.phase = phase;
     }
 
     /// The person scrolled: following stops away from the newest line and resumes at it.
@@ -150,10 +192,10 @@ mod tests {
         }
     }
 
-    fn source(source: &str, state: &str, reason: Option<&str>) -> SourceView {
+    fn source(source: SourceName, state: SourceStatus, reason: Option<&str>) -> SourceView {
         SourceView {
-            source: source.into(),
-            state: state.into(),
+            source,
+            state,
             reason: reason.map(Into::into),
             level: 0.0,
             peak: 0.0,
@@ -191,47 +233,63 @@ mod tests {
     #[test]
     fn a_new_session_starts_empty_and_the_last_ones_lines_stay_until_then() {
         let mut lines = Lines::default();
-        lines.session("running");
+        lines.phase(Phase::Running);
         lines.add(line(1));
         lines.scrolled(false);
-        lines.session("finishing");
+        lines.phase(Phase::Finishing);
         lines.add(line(2));
-        lines.session("idle");
+        lines.phase(Phase::Idle);
         assert_eq!(lines.lines.len(), 2);
-        lines.session("running");
+        lines.phase(Phase::Running);
         assert!(lines.lines.is_empty());
         assert!(lines.following);
         // Hearing the same state again changes nothing.
         lines.add(line(1));
-        lines.session("running");
+        lines.phase(Phase::Running);
         assert_eq!(lines.lines.len(), 1);
     }
 
     #[test]
     fn start_and_stop_are_offered_when_they_can_work() {
-        let mut view = AppView {
-            session: "idle".into(),
-            ..Default::default()
-        };
-        view.model.step = "needs_model".into();
-        assert!(!view.can_start() && !view.can_stop());
-        view.model.step = "ready".into();
+        let mut view = AppView::default();
+        view.model.state = ModelStatus::NeedsModel;
+        assert!(!view.can_start() && !view.can_stop() && view.can_probe());
+        view.model.state = ModelStatus::Ready;
         assert!(view.can_start() && !view.can_stop());
-        view.session = "running".into();
-        assert!(!view.can_start() && view.can_stop());
-        view.session = "finishing".into();
-        assert!(!view.can_start() && !view.can_stop());
+        // The probe holds the devices.
+        view.probing = true;
+        assert!(!view.can_start() && !view.can_probe());
+        view.probing = false;
+        view.phase = Phase::Running;
+        assert!(!view.can_start() && view.can_stop() && !view.can_probe());
+        view.phase = Phase::Finishing;
+        assert!(!view.can_start() && !view.can_stop() && !view.can_probe());
     }
 
     #[test]
     fn each_source_state_has_its_words() {
-        assert_eq!(status_text(&source("microphone", "off", None)), None);
-        assert_eq!(status_text(&source("microphone", "capturing", None)), None);
         assert_eq!(
-            status_text(&source("microphone", "waiting", None)).unwrap(),
+            status_text(&source(SourceName::Microphone, SourceStatus::Off, None)),
+            None
+        );
+        assert_eq!(
+            status_text(&source(
+                SourceName::Microphone,
+                SourceStatus::Capturing,
+                None
+            )),
+            None
+        );
+        assert_eq!(
+            status_text(&source(SourceName::Microphone, SourceStatus::Waiting, None)).unwrap(),
             "me: no sound from the microphone yet."
         );
-        let refused = status_text(&source("microphone", "not_permitted", None)).unwrap();
+        let refused = status_text(&source(
+            SourceName::Microphone,
+            SourceStatus::NotPermitted,
+            None,
+        ))
+        .unwrap();
         assert!(
             refused.starts_with(
                 "me is not transcribed: talknavi is not allowed to use the microphone."
@@ -239,38 +297,68 @@ mod tests {
             "{refused}"
         );
         // A refused permission for the computer's audio looks like this too (FR-020).
-        let silent = status_text(&source("computer", "waiting", None)).unwrap();
+        let silent =
+            status_text(&source(SourceName::Computer, SourceStatus::Waiting, None)).unwrap();
         assert!(
             silent.starts_with("other: no sound received from the computer yet.")
                 && silent.contains("Screen & System Audio Recording"),
             "{silent}"
         );
         assert_eq!(
-            status_text(&source("computer", "failed", Some("unplugged"))).unwrap(),
+            status_text(&source(
+                SourceName::Computer,
+                SourceStatus::Failed,
+                Some("unplugged")
+            ))
+            .unwrap(),
             "other is not transcribed: unplugged"
         );
     }
 
     #[test]
-    fn a_session_travels_as_json_with_these_names() {
+    fn each_name_is_the_json_name() {
+        for phase in [Phase::Idle, Phase::Running, Phase::Finishing] {
+            assert_eq!(
+                serde_json::to_string(&phase).unwrap(),
+                format!("\"{}\"", phase.name())
+            );
+        }
+        for state in [
+            ModelStatus::NeedsModel,
+            ModelStatus::Downloading,
+            ModelStatus::DownloadFailed,
+            ModelStatus::Loading,
+            ModelStatus::LoadFailed,
+            ModelStatus::Ready,
+        ] {
+            assert_eq!(
+                serde_json::to_string(&state).unwrap(),
+                format!("\"{}\"", state.name())
+            );
+        }
+    }
+
+    #[test]
+    fn the_app_travels_as_json_with_these_names() {
         let view = AppView {
-            session: "running".into(),
+            phase: Phase::Running,
             sources: vec![],
             model: ModelView {
-                step: "ready".into(),
+                state: ModelStatus::Ready,
                 name: "large-v3-turbo".into(),
                 from: "huggingface.co".into(),
                 megabytes: 1621,
                 done_megabytes: 1621,
                 reason: None,
             },
+            probing: false,
             file: Some("/tmp/a.txt".into()),
             failure: None,
         };
         let json = serde_json::to_string(&view).unwrap();
         assert_eq!(
             json,
-            r#"{"session":"running","sources":[],"model":{"step":"ready","name":"large-v3-turbo","from":"huggingface.co","megabytes":1621,"done_megabytes":1621,"reason":null},"file":"/tmp/a.txt","failure":null}"#
+            r#"{"phase":"running","sources":[],"model":{"state":"ready","name":"large-v3-turbo","from":"huggingface.co","megabytes":1621,"done_megabytes":1621,"reason":null},"probing":false,"file":"/tmp/a.txt","failure":null}"#
         );
         assert_eq!(serde_json::from_str::<AppView>(&json).unwrap(), view);
     }

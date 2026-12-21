@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use talknavi_capture::{Capture, CaptureError, Chunk, Permission};
 use talknavi_core::{Source, SourceState};
-use talknavi_view::{ProbeView, SourceView};
+use talknavi_view::{ProbeView, SourceName, SourceStatus, SourceView};
 
 /// A sample louder than this is sound. A refused permission and a computer that plays nothing both
 /// deliver exact silence; a microphone in a quiet room does not.
@@ -53,21 +53,21 @@ pub fn run_on_devices(report: &mut dyn FnMut(ProbeView)) {
     run(&probe, report);
 }
 
-pub fn source_name(source: Source) -> &'static str {
+pub fn source_name(source: Source) -> SourceName {
     match source {
-        Source::Microphone => "microphone",
-        Source::ComputerAudio => "computer",
+        Source::Microphone => SourceName::Microphone,
+        Source::ComputerAudio => SourceName::Computer,
     }
 }
 
 /// The state's name for the window, and its reason when it has one.
-pub fn state_name(state: &SourceState) -> (&'static str, Option<String>) {
+pub fn state_name(state: &SourceState) -> (SourceStatus, Option<String>) {
     match state {
-        SourceState::Off => ("off", None),
-        SourceState::Capturing => ("capturing", None),
-        SourceState::Waiting => ("waiting", None),
-        SourceState::NotPermitted => ("not_permitted", None),
-        SourceState::Failed(reason) => ("failed", Some(reason.clone())),
+        SourceState::Off => (SourceStatus::Off, None),
+        SourceState::Capturing => (SourceStatus::Capturing, None),
+        SourceState::Waiting => (SourceStatus::Waiting, None),
+        SourceState::NotPermitted => (SourceStatus::NotPermitted, None),
+        SourceState::Failed(reason) => (SourceStatus::Failed, Some(reason.clone())),
     }
 }
 
@@ -142,8 +142,8 @@ pub fn run(probe: &Probe, report: &mut dyn FnMut(ProbeView)) {
                 );
                 let (state, reason) = state_name(&state);
                 SourceView {
-                    source: source_name(probed.source).into(),
-                    state: state.into(),
+                    source: source_name(probed.source),
+                    state,
                     reason,
                     level,
                     peak: probed.peak,
@@ -238,16 +238,22 @@ mod tests {
 
     #[test]
     fn states_have_names_for_the_window() {
-        assert_eq!(state_name(&SourceState::Off), ("off", None));
-        assert_eq!(state_name(&SourceState::Capturing), ("capturing", None));
-        assert_eq!(state_name(&SourceState::Waiting), ("waiting", None));
+        assert_eq!(state_name(&SourceState::Off), (SourceStatus::Off, None));
+        assert_eq!(
+            state_name(&SourceState::Capturing),
+            (SourceStatus::Capturing, None)
+        );
+        assert_eq!(
+            state_name(&SourceState::Waiting),
+            (SourceStatus::Waiting, None)
+        );
         assert_eq!(
             state_name(&SourceState::NotPermitted),
-            ("not_permitted", None)
+            (SourceStatus::NotPermitted, None)
         );
         assert_eq!(
             state_name(&SourceState::Failed("unplugged".into())),
-            ("failed", Some("unplugged".into()))
+            (SourceStatus::Failed, Some("unplugged".into()))
         );
     }
 
@@ -301,15 +307,15 @@ mod tests {
             last.sources,
             vec![
                 SourceView {
-                    source: "microphone".into(),
-                    state: "capturing".into(),
+                    source: SourceName::Microphone,
+                    state: SourceStatus::Capturing,
                     reason: None,
                     level: 0.0,
                     peak: 0.5,
                 },
                 SourceView {
-                    source: "computer".into(),
-                    state: "waiting".into(),
+                    source: SourceName::Computer,
+                    state: SourceStatus::Waiting,
                     reason: None,
                     level: 0.0,
                     peak: 0.0,
@@ -338,8 +344,8 @@ mod tests {
         let mut last = None;
         run(&short(&open), &mut |view| last = Some(view));
         let sources = last.unwrap().sources;
-        assert_eq!(sources[0].state, "capturing");
-        assert_eq!(sources[1].state, "failed");
+        assert_eq!(sources[0].state, SourceStatus::Capturing);
+        assert_eq!(sources[1].state, SourceStatus::Failed);
         assert_eq!(
             sources[1].reason.as_deref(),
             Some("audio capture is not available on this system")

@@ -1,9 +1,8 @@
-//! What stands between the person and Start the first time: the model's download, said before it
-//! happens (specs/014-talknavi-transcript/spec.md, FR-019).
+//! The speech model: on the first use its download, said before it happens; then its loading (specs/014-talknavi-transcript/spec.md, FR-019).
 
 use leptos::prelude::*;
-use talknavi_view::AppView;
 use talknavi_view::state::AGREE_DOWNLOAD_COMMAND;
+use talknavi_view::{AppView, ModelStatus};
 
 use crate::call;
 
@@ -14,7 +13,7 @@ pub fn ModelSetup(
     problem: RwSignal<Option<String>>,
 ) -> impl IntoView {
     let first = move || state.with(|s| s.model.clone());
-    let step = move || state.with(|s| s.model.step.clone());
+    let status = move || state.with(|s| s.model.state);
     let agree = move |_| {
         leptos::task::spawn_local(async move {
             match call::<AppView>(AGREE_DOWNLOAD_COMMAND).await {
@@ -42,10 +41,12 @@ pub fn ModelSetup(
     };
 
     view! {
-        <Show when=move || matches!(step().as_str(), "needs_model" | "download_failed")>
+        <Show when=move || {
+            matches!(status(), ModelStatus::NeedsModel | ModelStatus::DownloadFailed)
+        }>
             <section class="first-use">
                 <p>{what}</p>
-                <Show when=move || step() == "download_failed">
+                <Show when=move || status() == ModelStatus::DownloadFailed>
                     <p class="problem">
                         "The download did not finish: "
                         {move || first().reason}
@@ -55,12 +56,12 @@ pub fn ModelSetup(
                 <p>{already}</p>
                 <button on:click=agree>
                     {move || {
-                        if step() == "download_failed" { "Try again" } else { "Download" }
+                        if status() == ModelStatus::DownloadFailed { "Try again" } else { "Download" }
                     }}
                 </button>
             </section>
         </Show>
-        <Show when=move || step() == "downloading">
+        <Show when=move || status() == ModelStatus::Downloading>
             <section class="first-use">
                 <p>
                     {move || {
@@ -77,10 +78,10 @@ pub fn ModelSetup(
                 ></progress>
             </section>
         </Show>
-        <Show when=move || step() == "loading">
+        <Show when=move || status() == ModelStatus::Loading>
             <p class="note">"Loading the speech model…"</p>
         </Show>
-        <Show when=move || step() == "load_failed">
+        <Show when=move || status() == ModelStatus::LoadFailed>
             <p class="problem">
                 "The speech model could not be loaded: " {move || first().reason}
             </p>

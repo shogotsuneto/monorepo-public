@@ -1,5 +1,10 @@
 :root {
   color-scheme: light dark;
+  /* Text colours, one for each scheme; each has a contrast of at least 4.5 on the system's
+     background (white, and about #1e1e1e). */
+  --refused: light-dark(#b3261e, #f2b8b5);
+  --me: light-dark(#1a73e8, #8ab4f8);
+  --other: light-dark(#a35200, #ffb870);
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
 }
 
@@ -57,7 +62,7 @@ header button {
 
 .meter.not_permitted,
 .meter.failed {
-  color: #b3261e;
+  color: var(--refused);
 }
 
 .note,
@@ -145,11 +150,11 @@ footer {
 }
 
 .line.me .speaker {
-  color: #1a73e8;
+  color: var(--me);
 }
 
 .line.other .speaker {
-  color: #c26401;
+  color: var(--other);
 }
 
 .text {
@@ -185,5 +190,5 @@ footer {
 
 .source.not_permitted .state,
 .source.failed .state {
-  color: #b3261e;
+  color: var(--refused);
 }

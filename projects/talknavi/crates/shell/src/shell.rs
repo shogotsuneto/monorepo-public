@@ -2,7 +2,6 @@
 //! window (specs/014-talknavi-transcript/contracts/parts.md). It decides nothing.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use talknavi_app::model_setup::{self, ModelSetup};
@@ -14,8 +13,6 @@ use tauri::{Emitter, Manager};
 struct App {
     recorder: Recorder,
     model: ModelSetup,
-    /// True while a probe runs: a second one would open the same devices again.
-    probing: AtomicBool,
 }
 
 /// The window calls this once it listens (`talknavi_view::READY_COMMAND`).
@@ -28,18 +25,11 @@ fn ready(app: tauri::AppHandle) -> AppView {
     app.state::<App>().recorder.view()
 }
 
-#[tauri::command]
-fn state(app: tauri::State<App>) -> AppView {
-    app.recorder.view()
-}
-
-#[tauri::command]
-fn start(app: tauri::State<App>) -> AppView {
-    // The probe holds the devices while it runs.
-    if app.probing.load(Ordering::SeqCst) {
-        return app.recorder.view();
-    }
-    app.recorder.start()
+/// Off the main thread: opening a device can take a second (it is tried three times), and the
+/// window would stand still meanwhile.
+#[tauri::command(async)]
+fn start(app: tauri::AppHandle) -> AppView {
+    app.state::<App>().recorder.start()
 }
 
 #[tauri::command]
@@ -71,8 +61,7 @@ fn reveal(app: tauri::State<App>) -> Result<(), String> {
 /// (`talknavi_view::PROBE_COMMAND`). Not during a session: the session holds the devices.
 #[tauri::command]
 fn probe(app: tauri::AppHandle) {
-    let state = app.state::<App>();
-    if state.recorder.view().session != "idle" || state.probing.swap(true, Ordering::SeqCst) {
+    if !app.state::<App>().recorder.begin_probe() {
         return;
     }
     // A thread of its own: the probe sleeps between its reports.
@@ -80,7 +69,7 @@ fn probe(app: tauri::AppHandle) {
         talknavi_app::probe::run_on_devices(&mut |view| {
             let _ = app.emit(PROBE_EVENT, view);
         });
-        app.state::<App>().probing.store(false, Ordering::SeqCst);
+        app.state::<App>().recorder.end_probe();
     });
 }
 
@@ -110,16 +99,11 @@ pub fn run() {
                     ticking.tick();
                 }
             });
-            app.manage(App {
-                recorder,
-                model,
-                probing: AtomicBool::new(false),
-            });
+            app.manage(App { recorder, model });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             ready,
-            state,
             start,
             stop,
             agree_download,

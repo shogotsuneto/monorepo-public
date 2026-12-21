@@ -12,7 +12,9 @@ mod probe;
 
 use leptos::prelude::*;
 use talknavi_view::state::{REVEAL_COMMAND, START_COMMAND, STATE_EVENT, STOP_COMMAND};
-use talknavi_view::{AppView, LINE_EVENT, LineView, Lines, READY_COMMAND, status_text};
+use talknavi_view::{
+    AppView, LINE_EVENT, LineView, Lines, Phase, READY_COMMAND, SourceStatus, status_text,
+};
 use wasm_bindgen::prelude::*;
 
 // Tauri's script API, present in the page because the shell sets `withGlobalTauri`.
@@ -67,16 +69,13 @@ const NEAR: i32 = 12;
 
 #[component]
 fn App() -> impl IntoView {
-    let state = RwSignal::new(AppView {
-        session: "idle".into(),
-        ..Default::default()
-    });
+    let state = RwSignal::new(AppView::default());
     let lines = RwSignal::new(Lines::default());
     let problem = RwSignal::new(None::<String>);
     let list = NodeRef::<leptos::html::Ol>::new();
 
     let take = move |view: AppView| {
-        lines.update(|lines| lines.session(&view.session));
+        lines.update(|lines| lines.phase(view.phase));
         state.set(view);
     };
     // A command's reply is the new state; a failure to reach the app is shown.
@@ -103,9 +102,11 @@ fn App() -> impl IntoView {
         send(READY_COMMAND);
     });
 
-    // The newest line stays visible while the window follows.
+    // The newest line stays visible while the window follows. `lines` is one signal: this runs
+    // again on any change to it (a line added, following switched on), not only when `following`
+    // changes. That is what brings each new line into view.
     Effect::new(move |_| {
-        let following = lines.with(|lines| (lines.lines.len(), lines.following).1);
+        let following = lines.with(|lines| lines.following);
         if following && let Some(list) = list.get() {
             request_animation_frame(move || list.set_scroll_top(list.scroll_height()));
         }
@@ -119,14 +120,14 @@ fn App() -> impl IntoView {
         }
     };
 
-    let idle = move || state.with(|s| s.session == "idle");
+    let idle = move || state.with(|s| s.phase == Phase::Idle);
     let notes = move || {
         state.with(|s| {
-            if s.session == "idle" {
+            if s.phase == Phase::Idle {
                 // Before Start only what is already known is said: a refused microphone.
                 s.sources
                     .iter()
-                    .filter(|source| source.state == "not_permitted")
+                    .filter(|source| source.state == SourceStatus::NotPermitted)
                     .filter_map(status_text)
                     .collect::<Vec<_>>()
             } else {
@@ -138,7 +139,7 @@ fn App() -> impl IntoView {
     view! {
         <header>
             <Show
-                when=move || state.with(|s| s.session == "running")
+                when=move || state.with(AppView::can_stop)
                 fallback=move || {
                     view! {
                         <button
@@ -147,7 +148,7 @@ fn App() -> impl IntoView {
                             on:click=move |_| send(START_COMMAND)
                         >
                             {move || {
-                                if state.with(|s| s.session == "finishing") {
+                                if state.with(|s| s.phase == Phase::Finishing) {
                                     "Finishing…"
                                 } else {
                                     "Start"
@@ -167,8 +168,8 @@ fn App() -> impl IntoView {
                     key=|source| format!("{source:?}")
                     let:source
                 >
-                    <li class=format!("meter {}", source.state)>
-                        <span>{if source.source == "microphone" { "me" } else { "other" }}</span>
+                    <li class=format!("meter {}", source.state.name())>
+                        <span>{source.source.speaker()}</span>
                         <meter min="0" max="1" value=probe::shown(source.level)></meter>
                     </li>
                 </For>
@@ -221,7 +222,7 @@ fn App() -> impl IntoView {
             <Show when=idle>
                 <details class="tools">
                     <summary>"Check the sound"</summary>
-                    <probe::Probe />
+                    <probe::Probe state=state />
                 </details>
             </Show>
         </footer>

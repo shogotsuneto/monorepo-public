@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use talknavi_core::{Recognizer, brief};
 use talknavi_recognize::model::{self, Fetch, ModelPin, State};
-use talknavi_view::ModelView;
+use talknavi_view::{ModelStatus, ModelView};
 
 use crate::recorder::Recorder;
 
@@ -33,7 +33,7 @@ pub enum ModelState {
     Ready,
 }
 
-/// The step for a model's state on disk, before anything was asked or done.
+/// The model's state from what is on disk, before anything was asked or done.
 pub fn first_state(state: State) -> ModelState {
     match state {
         State::Missing => ModelState::NeedsModel { have: 0 },
@@ -46,21 +46,21 @@ fn megabytes(bytes: u64) -> u64 {
     bytes.div_ceil(1_000_000)
 }
 
-/// The step as the window shows it.
-pub fn view(step: &ModelState, pin: &ModelPin) -> ModelView {
+/// The model's state as the window shows it.
+pub fn view(state: &ModelState, pin: &ModelPin) -> ModelView {
     let total = pin.total_size();
-    let (name, done, reason) = match step {
-        ModelState::NeedsModel { have } => ("needs_model", *have, None),
-        ModelState::Downloading { done } => ("downloading", *done, None),
+    let (status, done, reason) = match state {
+        ModelState::NeedsModel { have } => (ModelStatus::NeedsModel, *have, None),
+        ModelState::Downloading { done } => (ModelStatus::Downloading, *done, None),
         ModelState::DownloadFailed { reason, have } => {
-            ("download_failed", *have, Some(reason.clone()))
+            (ModelStatus::DownloadFailed, *have, Some(reason.clone()))
         }
-        ModelState::Loading => ("loading", total, None),
-        ModelState::LoadFailed(reason) => ("load_failed", total, Some(reason.clone())),
-        ModelState::Ready => ("ready", total, None),
+        ModelState::Loading => (ModelStatus::Loading, total, None),
+        ModelState::LoadFailed(reason) => (ModelStatus::LoadFailed, total, Some(reason.clone())),
+        ModelState::Ready => (ModelStatus::Ready, total, None),
     };
     ModelView {
-        step: name.into(),
+        state: status,
         name: pin.name.into(),
         from: "huggingface.co".into(),
         megabytes: megabytes(total),
@@ -104,7 +104,7 @@ pub fn device_model_world() -> ModelWorld {
 pub struct ModelSetup {
     recorder: Recorder,
     world: Arc<ModelWorld>,
-    step: Arc<Mutex<ModelState>>,
+    state: Arc<Mutex<ModelState>>,
     /// True while a download or a load runs.
     busy: Arc<AtomicBool>,
 }
@@ -114,7 +114,7 @@ impl ModelSetup {
         Self {
             recorder,
             world: Arc::new(world),
-            step: Arc::new(Mutex::new(ModelState::Loading)),
+            state: Arc::new(Mutex::new(ModelState::Loading)),
             busy: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -145,9 +145,9 @@ impl ModelSetup {
                 "No home folder: nowhere to keep the model.".into(),
             ));
         };
-        let step = first_state(self.world.pin.state(models));
-        let there = step == ModelState::Loading;
-        self.set(step);
+        let state = first_state(self.world.pin.state(models));
+        let there = state == ModelState::Loading;
+        self.set(state);
         if there {
             self.once(|| self.load(&self.world.pin.directory(models)));
         }
@@ -156,7 +156,7 @@ impl ModelSetup {
     /// `agree`, on the caller's thread.
     pub fn agree_now(&self) {
         let asked = matches!(
-            *self.step.lock().unwrap_or_else(|e| e.into_inner()),
+            *self.state.lock().unwrap_or_else(|e| e.into_inner()),
             ModelState::NeedsModel { .. } | ModelState::DownloadFailed { .. }
         );
         let Some(models) = &self.world.models else {
@@ -212,9 +212,9 @@ impl ModelSetup {
         self.busy.store(false, Ordering::SeqCst);
     }
 
-    fn set(&self, step: ModelState) {
-        self.recorder.set_model(view(&step, self.world.pin));
-        *self.step.lock().unwrap_or_else(|e| e.into_inner()) = step;
+    fn set(&self, state: ModelState) {
+        self.recorder.set_model(view(&state, self.world.pin));
+        *self.state.lock().unwrap_or_else(|e| e.into_inner()) = state;
     }
 }
 
@@ -225,6 +225,7 @@ mod tests {
     use std::io;
     use std::sync::Mutex;
     use talknavi_recognize::model::FilePin;
+    use talknavi_view::Phase;
 
     /// A model of 23 bytes, with the checksums of its contents.
     static SMALL: ModelPin = ModelPin {
@@ -330,12 +331,12 @@ mod tests {
         }
     }
 
-    fn step(made: &Made) -> String {
-        made.recorder.view().model.step
+    fn status(made: &Made) -> ModelStatus {
+        made.recorder.view().model.state
     }
 
     #[test]
-    fn each_state_of_the_model_on_disk_has_its_first_step() {
+    fn each_state_of_the_model_on_disk_has_its_first_state() {
         assert_eq!(
             first_state(State::Missing),
             ModelState::NeedsModel { have: 0 }
@@ -352,12 +353,8 @@ mod tests {
         let pin = model::find("large-v3-turbo").unwrap();
         let asked = view(&ModelState::NeedsModel { have: 0 }, pin);
         assert_eq!(
-            (
-                asked.step.as_str(),
-                asked.name.as_str(),
-                asked.from.as_str()
-            ),
-            ("needs_model", "large-v3-turbo", "huggingface.co")
+            (asked.state, asked.name.as_str(), asked.from.as_str()),
+            (ModelStatus::NeedsModel, "large-v3-turbo", "huggingface.co")
         );
         assert_eq!((asked.megabytes, asked.done_megabytes), (1621, 0));
         // A download that was interrupted goes on from what is there.
@@ -374,17 +371,17 @@ mod tests {
         );
         assert_eq!(
             (
-                failed.step.as_str(),
+                failed.state,
                 failed.reason.as_deref(),
                 failed.done_megabytes
             ),
-            ("download_failed", Some("the network is gone"), 1)
+            (ModelStatus::DownloadFailed, Some("the network is gone"), 1)
         );
         assert_eq!(
-            view(&ModelState::Downloading { done: 2_500_000 }, pin).step,
-            "downloading"
+            view(&ModelState::Downloading { done: 2_500_000 }, pin).state,
+            ModelStatus::Downloading
         );
-        assert_eq!(view(&ModelState::Loading, pin).step, "loading");
+        assert_eq!(view(&ModelState::Loading, pin).state, ModelStatus::Loading);
         assert_eq!(
             view(&ModelState::LoadFailed("x".into()), pin)
                 .reason
@@ -392,18 +389,21 @@ mod tests {
             Some("x")
         );
         let ready = view(&ModelState::Ready, pin);
-        assert_eq!((ready.step.as_str(), ready.done_megabytes), ("ready", 1621));
+        assert_eq!(
+            (ready.state, ready.done_megabytes),
+            (ModelStatus::Ready, 1621)
+        );
     }
 
     #[test]
     fn without_the_model_nothing_is_downloaded_until_the_person_agrees() {
         let made = make("ask", false);
         made.setup.begin_now();
-        assert_eq!(step(&made), "needs_model");
+        assert_eq!(status(&made), ModelStatus::NeedsModel);
         assert!(made.calls.lock().unwrap().is_empty());
         assert!(made.loaded.lock().unwrap().is_empty());
         // Start does nothing yet.
-        assert_eq!(made.recorder.start().session, "idle");
+        assert_eq!(made.recorder.start().phase, Phase::Idle);
 
         made.setup.agree_now();
         assert_eq!(made.calls.lock().unwrap().len(), 3);
@@ -411,9 +411,9 @@ mod tests {
             *made.loaded.lock().unwrap(),
             [SMALL.directory(&made.models)]
         );
-        assert_eq!(step(&made), "ready");
+        assert_eq!(status(&made), ModelStatus::Ready);
         // Start is available at once.
-        assert_eq!(made.recorder.start().session, "running");
+        assert_eq!(made.recorder.start().phase, Phase::Running);
         made.recorder.stop();
     }
 
@@ -443,7 +443,7 @@ mod tests {
             },
         );
         again.begin_now();
-        assert_eq!(step(&made), "ready");
+        assert_eq!(status(&made), ModelStatus::Ready);
         // Agreeing when there is nothing to agree to does nothing either.
         again.agree_now();
         assert_eq!(made.calls.lock().unwrap().len(), calls);
@@ -456,14 +456,14 @@ mod tests {
         *made.fail_after.lock().unwrap() = Some(1);
         made.setup.agree_now();
         let view = made.recorder.view().model;
-        assert_eq!(view.step, "download_failed");
+        assert_eq!(view.state, ModelStatus::DownloadFailed);
         assert!(view.reason.unwrap().contains("the network is gone"));
         assert!(made.loaded.lock().unwrap().is_empty());
-        assert_eq!(made.recorder.start().session, "idle");
+        assert_eq!(made.recorder.start().phase, Phase::Idle);
 
         *made.fail_after.lock().unwrap() = None;
         made.setup.agree_now();
-        assert_eq!(step(&made), "ready");
+        assert_eq!(status(&made), ModelStatus::Ready);
         // The file that had arrived was not fetched again.
         assert_eq!(made.calls.lock().unwrap().len(), 3);
     }
@@ -474,7 +474,7 @@ mod tests {
         made.setup.begin_now();
         made.setup.agree_now();
         let view = made.recorder.view().model;
-        assert_eq!(view.step, "load_failed");
+        assert_eq!(view.state, ModelStatus::LoadFailed);
         assert_eq!(view.reason.as_deref(), Some("the weights are broken"));
     }
 
@@ -493,7 +493,7 @@ mod tests {
         made.setup = ModelSetup::new(made.recorder.clone(), setup);
         made.setup.begin_now();
         let view = made.recorder.view().model;
-        assert_eq!(view.step, "load_failed");
+        assert_eq!(view.state, ModelStatus::LoadFailed);
         assert_eq!(
             view.reason.as_deref(),
             Some("No home folder: nowhere to keep the model.")

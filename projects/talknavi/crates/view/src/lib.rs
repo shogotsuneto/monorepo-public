@@ -6,7 +6,7 @@ pub mod state;
 
 use serde::{Deserialize, Serialize};
 
-pub use state::{AppView, Lines, ModelView, status_text};
+pub use state::{AppView, Lines, ModelStatus, ModelView, Phase, status_text};
 
 /// The event that carries a `LineView` to the window.
 pub const LINE_EVENT: &str = "line";
@@ -18,13 +18,70 @@ pub const READY_COMMAND: &str = "ready";
 pub const PROBE_COMMAND: &str = "probe";
 pub const PROBE_EVENT: &str = "probe";
 
+/// Writes an enum's JSON name: the CSS classes of the window use the same names.
+macro_rules! names {
+    ($kind:ident { $($variant:ident = $name:literal),* $(,)? }) => {
+        impl $kind {
+            pub fn name(self) -> &'static str {
+                match self {
+                    $($kind::$variant => $name,)*
+                }
+            }
+        }
+    };
+}
+pub(crate) use names;
+
+/// Which source. The states below travel as their snake-case names, and are compared as enums on
+/// both sides, so that a misspelt state does not compile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceName {
+    Microphone,
+    Computer,
+}
+names!(SourceName {
+    Microphone = "microphone",
+    Computer = "computer",
+});
+
+impl SourceName {
+    /// The label of its lines.
+    pub fn speaker(self) -> &'static str {
+        match self {
+            SourceName::Microphone => "me",
+            SourceName::Computer => "other",
+        }
+    }
+}
+
+/// What a source is doing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceStatus {
+    /// Not opened: no session or probe runs.
+    #[default]
+    Off,
+    /// Open, and sound has come.
+    Capturing,
+    /// Open, and no sound has come yet.
+    Waiting,
+    NotPermitted,
+    Failed,
+}
+names!(SourceStatus {
+    Off = "off",
+    Capturing = "capturing",
+    Waiting = "waiting",
+    NotPermitted = "not_permitted",
+    Failed = "failed",
+});
+
 /// One source as the window shows it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SourceView {
-    /// `microphone` or `computer`.
-    pub source: String,
-    /// `off`, `capturing`, `waiting`, `not_permitted` or `failed`.
-    pub state: String,
+    pub source: SourceName,
+    pub state: SourceStatus,
     /// Why, in plain words, when the state alone does not say.
     pub reason: Option<String>,
     /// The loudest sample just received, and the loudest so far (full scale is 1).
@@ -60,8 +117,8 @@ mod tests {
     fn a_probe_travels_as_json_with_these_names() {
         let probe = ProbeView {
             sources: vec![SourceView {
-                source: "microphone".into(),
-                state: "not_permitted".into(),
+                source: SourceName::Microphone,
+                state: SourceStatus::NotPermitted,
                 reason: None,
                 level: 0.0,
                 peak: 0.5,
@@ -74,6 +131,28 @@ mod tests {
             r#"{"sources":[{"source":"microphone","state":"not_permitted","reason":null,"level":0.0,"peak":0.5}],"left":7}"#
         );
         assert_eq!(serde_json::from_str::<ProbeView>(&json).unwrap(), probe);
+    }
+
+    #[test]
+    fn each_name_is_the_json_name() {
+        for status in [
+            SourceStatus::Off,
+            SourceStatus::Capturing,
+            SourceStatus::Waiting,
+            SourceStatus::NotPermitted,
+            SourceStatus::Failed,
+        ] {
+            assert_eq!(
+                serde_json::to_string(&status).unwrap(),
+                format!("\"{}\"", status.name())
+            );
+        }
+        for source in [SourceName::Microphone, SourceName::Computer] {
+            assert_eq!(
+                serde_json::to_string(&source).unwrap(),
+                format!("\"{}\"", source.name())
+            );
+        }
     }
 
     #[test]
