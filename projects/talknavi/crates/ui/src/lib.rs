@@ -11,7 +11,9 @@ mod model_setup;
 mod probe;
 
 use leptos::prelude::*;
-use talknavi_view::state::{REVEAL_COMMAND, START_COMMAND, STATE_EVENT, STOP_COMMAND};
+use talknavi_view::state::{
+    RETRY_FILE_COMMAND, REVEAL_COMMAND, START_COMMAND, STATE_EVENT, STOP_COMMAND,
+};
 use talknavi_view::{
     AppView, LINE_EVENT, LineView, Lines, Phase, READY_COMMAND, SourceStatus, status_text,
 };
@@ -181,6 +183,14 @@ fn App() -> impl IntoView {
         </Show>
         <Show when=move || state.with(|s| s.failure.is_some())>
             <p class="problem">{move || state.with(|s| s.failure.clone())}</p>
+        </Show>
+        <Show when=move || state.with(|s| s.file_failure.is_some())>
+            <p class="problem">
+                {move || state.with(|s| s.file_failure.clone())}
+                <Show when=move || state.with(|s| s.unsaved > 0)>
+                    " " <button on:click=move |_| send(RETRY_FILE_COMMAND)>"Try again"</button>
+                </Show>
+            </p>
         </Show>
         <model_setup::ModelSetup state=state take=take problem=problem />
         <For each=notes key=|note| note.clone() let:note>

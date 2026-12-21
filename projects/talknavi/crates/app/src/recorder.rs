@@ -71,7 +71,29 @@ type SharedRecognizer = Arc<Mutex<Box<dyn Recognizer>>>;
 #[derive(Default)]
 struct FileState {
     path: Option<PathBuf>,
+    /// Why the last write failed; `None` once one works.
     failure: Option<String>,
+}
+
+/// What the window says while the file cannot be written.
+fn cannot_write(reason: &str) -> String {
+    format!(
+        "The transcript file cannot be written ({reason}). The lines stay in the window and are \
+         written when it works again."
+    )
+}
+
+/// What the window says when a session ended with lines that are not in its file.
+fn not_in_file(lines: usize, reason: &str) -> String {
+    let lines = if lines == 1 {
+        "1 line is".to_string()
+    } else {
+        format!("{lines} lines are")
+    };
+    format!(
+        "{lines} not in the transcript file ({reason}). They are still in the window: try again, \
+         or copy them from there. The next Start clears the window."
+    )
 }
 
 struct Session {
@@ -83,7 +105,10 @@ struct Session {
     /// The loudest sample since the last look, and since Start.
     levels: [f32; 2],
     peaks: [f32; 2],
-    subscribers: Vec<JoinHandle<()>>,
+    /// The two subscribers of the line stream: the window's, and the file's, which hands its
+    /// writer back when the stream ends.
+    window: Option<JoinHandle<()>>,
+    writing: Option<JoinHandle<TranscriptWriter>>,
     file: Arc<Mutex<FileState>>,
 }
 
@@ -102,6 +127,9 @@ struct Inner {
     probing: bool,
     file: Option<PathBuf>,
     failure: Option<String>,
+    file_failure: Option<String>,
+    /// The last session's writer, while lines of it are not in its file.
+    unsaved: Option<TranscriptWriter>,
     /// What the window was last told.
     told: Option<AppView>,
 }
@@ -139,6 +167,8 @@ impl Recorder {
                 probing: false,
                 file: None,
                 failure: None,
+                file_failure: None,
+                unsaved: None,
                 told: None,
             })),
         }
@@ -182,6 +212,16 @@ impl Recorder {
         inner.tell();
     }
 
+    /// Tries again to write the lines of the last session that are not in its file.
+    pub fn retry_file(&self) -> AppView {
+        let mut inner = self.lock();
+        if let Some(mut writer) = inner.unsaved.take() {
+            let result = writer.retry();
+            inner.keep(writer, result);
+        }
+        inner.tell()
+    }
+
     /// Start. Refused, with nothing opened, while a session runs or is being finished, while the
     /// probe runs and while there is no model; refused with the reason when no source can be opened (FR-020).
     pub fn start(&self) -> AppView {
@@ -215,12 +255,21 @@ impl Recorder {
             pipeline.finish();
         }
         // The pipeline held the stream: the subscribers have received everything and end.
-        for subscriber in running.subscribers.drain(..) {
-            let _ = subscriber.join();
-        }
+        let _ = running.window.take().map(JoinHandle::join);
+        let writer = running.writing.take().map(JoinHandle::join);
         let mut inner = self.lock();
-        let Inner { failure, file, .. } = &mut *inner;
-        take_in(&mut running, failure, file);
+        let Inner {
+            failure,
+            file_failure,
+            file,
+            ..
+        } = &mut *inner;
+        take_in(&mut running, failure, file_failure, file);
+        // Lines that are still waiting get one more try.
+        if let Some(Ok(mut writer)) = writer {
+            let result = writer.retry();
+            inner.keep(writer, result);
+        }
         inner.phase = Phase::Idle;
         inner.tell();
     }
@@ -232,11 +281,12 @@ impl Recorder {
         let Inner {
             phase,
             failure,
+            file_failure,
             file,
             ..
         } = &mut *inner;
         if let Phase::Running(running) = phase {
-            take_in(running, failure, file);
+            take_in(running, failure, file_failure, file);
         }
         inner.tell();
     }
@@ -252,6 +302,10 @@ impl Inner {
         };
         self.failure = None;
         self.file = None;
+        // The last session's lines that never reached its file are gone from here on; the window
+        // said so.
+        self.file_failure = None;
+        self.unsaved = None;
 
         let stream = LineStream::new();
         let (events_in, events) = channel();
@@ -316,13 +370,9 @@ impl Inner {
                     let result = writer.write(&line);
                     let mut state = writer_state.lock().unwrap_or_else(|e| e.into_inner());
                     state.path = writer.path().map(Into::into);
-                    state.failure = result.err().map(|error| {
-                        format!(
-                            "The transcript file cannot be written ({error}). The lines stay in \\
-                             the window and are written when it works again."
-                        )
-                    });
+                    state.failure = result.err().map(|error| error.to_string());
                 }
+                writer
             })
             .expect("a thread starts");
 
@@ -332,7 +382,8 @@ impl Inner {
             events,
             levels: [0.0; 2],
             peaks: [0.0; 2],
-            subscribers: vec![window, writing],
+            window: Some(window),
+            writing: Some(writing),
             file,
         }));
     }
@@ -385,6 +436,26 @@ impl Inner {
             probing: self.probing,
             file: self.file.as_ref().map(|path| path.display().to_string()),
             failure: self.failure.clone(),
+            file_failure: self.file_failure.clone(),
+            unsaved: self.unsaved.as_ref().map_or(0, TranscriptWriter::waiting),
+        }
+    }
+
+    /// Takes the writer of a session that has ended, after its last try: kept while lines of it
+    /// are not in the file.
+    fn keep(&mut self, writer: TranscriptWriter, result: std::io::Result<()>) {
+        if let Some(path) = writer.path() {
+            self.file = Some(path.into());
+        }
+        match (writer.waiting(), result) {
+            (0, _) => self.file_failure = None,
+            (lines, result) => {
+                let reason = result
+                    .err()
+                    .map_or("writing failed".into(), |e| e.to_string());
+                self.file_failure = Some(not_in_file(lines, &reason));
+                self.unsaved = Some(writer);
+            }
         }
     }
 
@@ -400,7 +471,12 @@ impl Inner {
 }
 
 /// Takes in what the running session's threads have reported.
-fn take_in(running: &mut Session, failure: &mut Option<String>, path: &mut Option<PathBuf>) {
+fn take_in(
+    running: &mut Session,
+    failure: &mut Option<String>,
+    file_failure: &mut Option<String>,
+    path: &mut Option<PathBuf>,
+) {
     running.levels = [0.0; 2];
     for event in running.events.try_iter() {
         match event {
@@ -420,9 +496,8 @@ fn take_in(running: &mut Session, failure: &mut Option<String>, path: &mut Optio
     if file.path.is_some() {
         *path = file.path.clone();
     }
-    if file.failure.is_some() {
-        *failure = file.failure.clone();
-    }
+    // The file's failure is apart from the session's: it goes when writing works again.
+    *file_failure = file.failure.as_deref().map(cannot_write);
 }
 
 #[cfg(test)]
@@ -864,7 +939,7 @@ pub(crate) mod tests {
         // A file where the folder should be.
         let blocked = dir.join("not-a-folder");
         std::fs::write(&blocked, "x").unwrap();
-        let (world, hands) = world(blocked);
+        let (world, hands) = world(blocked.clone());
         let recorder = Recorder::new(world);
         recorder.set_recognizer(scripted());
         recorder.start();
@@ -875,16 +950,71 @@ pub(crate) mod tests {
         until("the line shows", || hands.lines().len() == 1);
         until("the failure is said", || {
             recorder.tick();
-            recorder.view().failure.is_some()
+            recorder.view().file_failure.is_some()
         });
-        let failure = recorder.view().failure.unwrap();
+        let failure = recorder.view().file_failure.unwrap();
         assert!(
-            failure.starts_with("The transcript file cannot be written"),
+            failure.starts_with("The transcript file cannot be written (")
+                && failure.ends_with(
+                    "). The lines stay in the window and are written when it works again."
+                ),
             "{failure}"
         );
         assert_eq!(recorder.view().phase, Shown::Running);
+
+        // Writing works again: the next line brings the missed one along, and the message goes.
+        std::fs::remove_file(&blocked).unwrap();
+        hands.say(Source::Microphone, [tone(2.0), silence(1.0)].concat());
+        until("the second line shows", || hands.lines().len() == 2);
+        until("the message goes", || {
+            recorder.tick();
+            recorder.view().file_failure.is_none()
+        });
         recorder.stop();
         until("idle", || recorder.view().phase == Shown::Idle);
+        let file = recorder.view().file.expect("a file");
+        let text = std::fs::read_to_string(file).unwrap();
+        // Both lines, the missed one first.
+        let first = text.find("me: about 1 s\n");
+        let second = text.find("me: about 2 s\n");
+        assert!(first.is_some() && first < second, "{text}");
+        assert_eq!(recorder.view().unsaved, 0);
+    }
+
+    #[test]
+    fn lines_not_in_the_file_at_stop_are_said_and_can_be_written_later() {
+        let dir = temp("unwritable-at-stop");
+        let blocked = dir.join("not-a-folder");
+        std::fs::write(&blocked, "x").unwrap();
+        let (world, hands) = world(blocked.clone());
+        let recorder = Recorder::new(world);
+        recorder.set_recognizer(scripted());
+        recorder.start();
+        hands.say(
+            Source::Microphone,
+            [silence(0.5), tone(1.0), silence(1.0)].concat(),
+        );
+        until("the line shows", || hands.lines().len() == 1);
+        recorder.stop();
+        until("idle", || recorder.view().phase == Shown::Idle);
+        let view = recorder.view();
+        assert_eq!(view.unsaved, 1);
+        let said = view
+            .file_failure
+            .expect("the lines not in the file are said");
+        assert!(
+            said.starts_with("1 line is not in the transcript file"),
+            "{said}"
+        );
+
+        // Still failing: nothing changes.
+        assert_eq!(recorder.retry_file().unsaved, 1);
+        // Working again.
+        std::fs::remove_file(&blocked).unwrap();
+        let view = recorder.retry_file();
+        assert_eq!((view.unsaved, view.file_failure), (0, None));
+        let text = std::fs::read_to_string(view.file.expect("a file")).unwrap();
+        assert!(text.ends_with("me: about 1 s\n"), "{text}");
     }
 
     #[test]

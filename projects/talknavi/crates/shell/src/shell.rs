@@ -43,6 +43,11 @@ fn agree_download(app: tauri::State<App>) -> AppView {
     app.recorder.view()
 }
 
+#[tauri::command]
+fn retry_file(app: tauri::State<App>) -> AppView {
+    app.recorder.retry_file()
+}
+
 /// Shows the transcript file in the Finder.
 #[tauri::command]
 fn reveal(app: tauri::State<App>) -> Result<(), String> {
@@ -108,6 +113,7 @@ pub fn run() {
             stop,
             agree_download,
             reveal,
+            retry_file,
             probe
         ])
         .run(tauri::generate_context!())

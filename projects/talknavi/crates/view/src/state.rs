@@ -14,6 +14,8 @@ pub const STOP_COMMAND: &str = "stop";
 pub const AGREE_DOWNLOAD_COMMAND: &str = "agree_download";
 /// Shows the transcript file in the file manager.
 pub const REVEAL_COMMAND: &str = "reveal";
+/// Tries again to write the lines of the last session that are not in its file.
+pub const RETRY_FILE_COMMAND: &str = "retry_file";
 
 /// Where the recorder stands: no session, a session running, or one being finished.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,8 +65,12 @@ pub struct AppView {
     pub probing: bool,
     /// The transcript file of the current or the last session, once it has a line.
     pub file: Option<String>,
-    /// At most one failure, in plain words.
+    /// At most one failure of the session (opening, recognition), in plain words.
     pub failure: Option<String>,
+    /// Why the transcript file cannot be written, in plain words, while it cannot.
+    pub file_failure: Option<String>,
+    /// Lines of the last session that are not in its file: writing still failed at its end.
+    pub unsaved: usize,
 }
 
 /// The speech model, as the window shows it.
@@ -354,11 +360,13 @@ mod tests {
             probing: false,
             file: Some("/tmp/a.txt".into()),
             failure: None,
+            file_failure: None,
+            unsaved: 0,
         };
         let json = serde_json::to_string(&view).unwrap();
         assert_eq!(
             json,
-            r#"{"phase":"running","sources":[],"model":{"state":"ready","name":"large-v3-turbo","from":"huggingface.co","megabytes":1621,"done_megabytes":1621,"reason":null},"probing":false,"file":"/tmp/a.txt","failure":null}"#
+            r#"{"phase":"running","sources":[],"model":{"state":"ready","name":"large-v3-turbo","from":"huggingface.co","megabytes":1621,"done_megabytes":1621,"reason":null},"probing":false,"file":"/tmp/a.txt","failure":null,"file_failure":null,"unsaved":0}"#
         );
         assert_eq!(serde_json::from_str::<AppView>(&json).unwrap(), view);
     }
