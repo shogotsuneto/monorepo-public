@@ -117,13 +117,14 @@ jobs:
           path: ~/.cache/bazel-repo/content_addressable
           key: bazel-repo-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock', 'cargo-bazel-lock.json') }}
 
+      # What the publishing workflow saved on main, read only: it builds the same (heptapedal-publish.yml).
       - name: Restore build results
         if: steps.exists.outputs.chart != 'true'
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/bazel-disk
-          key: bazel-disk-${{ runner.os }}-${{ github.sha }}
-          restore-keys: bazel-disk-${{ runner.os }}-
+          key: heptapedal-release-disk-${{ runner.os }}-${{ github.sha }}
+          restore-keys: heptapedal-release-disk-${{ runner.os }}-
 
       # The published build has link-time optimization, which pull requests' CI does not build:
       # check this build before anything is pushed (research.md, R3).
