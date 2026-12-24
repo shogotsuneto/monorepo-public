@@ -33,24 +33,24 @@ check are each written first and seen to fail.
 
 ## Phase 3: User Story 1 — built and checked with the rest of the repository (P1)
 
-- [ ] T007 [US1] Write `tools/repo/tailwind_version_test.sh` and its target in
+- [X] T007 [US1] Write `tools/repo/tailwind_version_test.sh` and its target in
   `tools/repo/BUILD.bazel`: reads `tailwindcss` from `pnpm-workspace.yaml`'s catalog and every
   Tailwind pin in `MODULE.bazel`, fails on any difference; see it fail with a mismatched catalog
   entry, then pass with 4.3.5 (research R6, FR-010)
-- [ ] T008 [US1] Write `projects/heptapedal/web/tsconfig.json`, `next.config.ts`,
+- [X] T008 [US1] Write `projects/heptapedal/web/tsconfig.json`, `next.config.ts`,
   `postcss.config.mjs`, `app/globals.css` (`@import "tailwindcss"`), `app/layout.tsx` (title
   "Heptapedal") and a placeholder `app/page.tsx` without the heading yet (research R3)
-- [ ] T009 [US1] Write `projects/heptapedal/web/BUILD.bazel`: `npm_link_all_packages`, `:build`
+- [X] T009 [US1] Write `projects/heptapedal/web/BUILD.bazel`: `npm_link_all_packages`, `:build`
   (`js_run_binary` of `next build`, `NEXT_TELEMETRY_DISABLED=1`, directory output `.next`) and a
   `build_test` so `bazel test //...` builds it; `:typecheck` (`tsc --noEmit` over the package as a
   test, with `next-env.d.ts` written by Bazel and listed in `.gitignore`); private visibility (contracts/targets.md, research R3, R4, R9)
-- [ ] T010 [US1] See `:typecheck` and `:build` fail on a deliberate type error in `app/page.tsx`,
+- [X] T010 [US1] See `:typecheck` and `:build` fail on a deliberate type error in `app/page.tsx`,
   then pass; note it for the pull request (SC-002)
-- [ ] T011 [US1] Write `tools/lint/BUILD.bazel` and `tools/lint/linters.bzl` (ESLint aspect from
+- [X] T011 [US1] Write `tools/lint/BUILD.bazel` and `tools/lint/linters.bzl` (ESLint aspect from
   `aspect_rules_lint`), `projects/heptapedal/web/eslint.config.mjs` (Next's flat config with
   typescript-eslint), and add the aspect, its output group and fail-on-violation to `build:lint` in
   `.bazelrc` (research R5)
-- [ ] T012 [US1] See `bazel build --config=lint //...` fail on an unused variable in the frontend,
+- [X] T012 [US1] See `bazel build --config=lint //...` fail on an unused variable in the frontend,
   then pass; confirm clippy and rustfmt still run (SC-002, FR-004)
 
 ## Phase 4: User Story 2 — browser end-to-end tests from day one (P1)

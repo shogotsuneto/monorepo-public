@@ -1,0 +1,4 @@
+load("@npm//:eslint/package_json.bzl", eslint_bin = "bin")
+
+# ESLint, for the lint aspect in linters.bzl (specs/017-heptapedal-nextjs-scaffold/research.md, R5).
+eslint_bin.eslint_binary(name = "eslint")
