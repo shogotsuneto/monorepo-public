@@ -74,7 +74,7 @@ Needs T002 done (firewall and container libraries).
   the failure message show expected and actual text; revert (SC-002)
 - [ ] T017 [US2] Run quickstart scenarios 3 and 4 (three parallel runs; warm-cache time under 60 s)
   and note the results for the pull request (Story 2 scenario 3, SC-003)
-- [ ] T018 [US2] Write the CI cache-key change (add `pnpm-lock.yaml` to the `hashFiles` of the
+- [X] T018 [US2] Write the CI cache-key change (add `pnpm-lock.yaml` to the `hashFiles` of the
   download cache in `.github/workflows/ci.yml`, research R7) as a diff for the maintainer to push;
   keep it out of the agent's commits
 
@@ -89,10 +89,10 @@ Needs T002 done (firewall and container libraries).
 
 ## Phase 6: Polish
 
-- [ ] T021 [P] Write `projects/heptapedal/web/README.md` (what it is for, the commands from
+- [X] T021 [P] Write `projects/heptapedal/web/README.md` (what it is for, the commands from
   contracts/targets.md, that the Leptos UI stays the served UI until the migration) and a short
   section in `projects/heptapedal/README.md` (FR-012)
-- [ ] T022 [P] Check the root `README.md` and `AGENTS.md` "Build and test" for places that list the
+- [X] T022 [P] Check the root `README.md` and `AGENTS.md` "Build and test" for places that list the
   repository's languages, lockfiles or update steps, and add the npm ones
 - [ ] T023 Run `bazel test //...` and `bazel build --config=lint //...` in the container; check the
   lockfile for one version per package (quickstart scenario 5, SC-001, SC-005); confirm the Leptos
