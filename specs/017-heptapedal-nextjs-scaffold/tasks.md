@@ -79,9 +79,9 @@ Needs T002 done (firewall and container libraries).
 
 ## Phase 5: User Story 3 — local development with one command (P2)
 
-- [ ] T019 [US3] Pin `bazel-watcher` (ibazel) in `.mise.toml`, with a comment on its role (research
+- [X] T019 [US3] Pin `bazel-watcher` (ibazel) in `.mise.toml`, with a comment on its role (research
   R8)
-- [ ] T020 [US3] Add `:dev` (`js_run_devserver` of `next dev`, printing the address) to
+- [X] T020 [US3] Add `:dev` (`js_run_devserver` of `next dev`, printing the address) to
   `projects/heptapedal/web/BUILD.bazel`; check `bazel run` starts it and serves the page, and that
   under `ibazel run` an edit to `app/page.tsx` shows after a reload, and that with its port taken it serves on another
   port and prints that address (quickstart scenario 6, FR-009, spec Edge Cases)

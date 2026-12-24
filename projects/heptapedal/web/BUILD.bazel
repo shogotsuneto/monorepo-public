@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_run_devserver")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//projects/heptapedal/web:next/package_json.bzl", next_bin = "bin")
 load("@npm//projects/heptapedal/web:typescript/package_json.bzl", typescript_bin = "bin")
@@ -104,4 +104,23 @@ js_library(
         ":eslint_config",
         ":node_modules",
     ],
+)
+
+# Local development: `next dev` on the package's sources. `bazel run` starts it; under
+# `ibazel run //projects/heptapedal/web:dev` an edit is carried into the running server and Next
+# reloads it (research R8). webpack, as for the build (research R3).
+next_bin.next_binary(name = "next")
+
+js_run_devserver(
+    name = "dev",
+    args = [
+        "dev",
+        "--webpack",
+    ],
+    chdir = package_name(),
+    data = APP_SRCS + [
+        ":node_modules",
+    ],
+    env = {"NEXT_TELEMETRY_DISABLED": "1"},
+    tool = ":next",
 )
