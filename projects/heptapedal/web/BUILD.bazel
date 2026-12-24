@@ -150,9 +150,9 @@ alias(
     name = "chrome_headless_shell",
     actual = select(
         {
-            ":linux_arm64": "@chrome_headless_shell_linux_arm64//:chrome-headless-shell",
-            ":linux_x64": "@chrome_headless_shell_linux_x64//:chrome-headless-shell",
-            ":macos_arm64": "@chrome_headless_shell_macos_arm64//:chrome-headless-shell",
+            ":linux_arm64": "@chrome_headless_shell_linux_arm64//:executable",
+            ":linux_x64": "@chrome_headless_shell_linux_x64//:executable",
+            ":macos_arm64": "@chrome_headless_shell_macos_arm64//:executable",
         },
         no_match_error = _NO_BROWSER,
     ),

@@ -212,9 +212,16 @@ CHROME_HEADLESS_SHELL = "161.0.8219.4"
 [
     http_archive(
         name = "chrome_headless_shell_" + machine,
-        build_file_content = """exports_files(["chrome-headless-shell"])
+        # js_library: a js_test takes files of another repository only through one (rules_js).
+        build_file_content = """load("@aspect_rules_js//js:defs.bzl", "js_library")
 
-filegroup(
+js_library(
+    name = "executable",
+    srcs = ["chrome-headless-shell"],
+    visibility = ["//visibility:public"],
+)
+
+js_library(
     name = "files",
     srcs = glob(["**"]),
     visibility = ["//visibility:public"],
@@ -227,7 +234,7 @@ filegroup(
     )
     for machine, folder, suffix, sha256 in [
         ("linux_arm64", "linux-arm64", "linux-arm64", ""),
-        ("linux_x64", "linux64", "linux64", ""),
+        ("linux_x64", "linux64", "linux64", "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430"),
         ("macos_arm64", "mac-arm64", "mac-arm64", ""),
     ]
 ]
