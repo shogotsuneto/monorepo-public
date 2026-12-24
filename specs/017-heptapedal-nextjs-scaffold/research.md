@@ -159,9 +159,7 @@ lists the same.
 
 - **R1**: Node 24.22.1, the newest version `rules_nodejs` 6.7.7 knows (it lists no 26.x yet); pnpm
   10.34.9, rules_js's default, writes and reads the lockfile. `aspect_rules_ts` is not used: the type
-  check runs `tsc` from the npm package (R4). `aspect_rules_lint` pulls in `rules_go` 0.42 and
-  `gazelle` 0.34 (through `rules_buf`), which do not load on Bazel 9; `MODULE.bazel` raises them to
-  0.66.0 and 0.55.0 (the newest stable releases) without using them.
+  check runs `tsc` from the npm package (R4). `aspect_rules_lint` is not used either (R5).
 - **R2**: the root `BUILD.bazel` holds the workspace's package store (`npm_link_all_packages`), which
   rules_js keeps at the lockfile's package. `node_modules` directories are ignored by a glob in
   `REPO.bazel` (`ignore_directories`), not in `.bazelignore`, whose `projects/` lines are reserved for
@@ -186,7 +184,13 @@ lists the same.
   in the package's `.gitignore`; it imports the route types `next build` writes, so `:typecheck` runs
   with the build's output. A type error in the app fails `next build` first, and with it both
   targets.
-- **R5**: ESLint 9.39.5: `eslint-plugin-react` (through `eslint-config-next`) does not accept ESLint
+- **R5**: **aspect_rules_lint is not used.** It pulls in `rules_buf`, `gazelle` and `rules_go`: at
+  their resolved versions (0.42, 0.34) they do not load on Bazel 9, and once raised, `rules_go` records
+  the Go SDK's download list (from `go.dev`, which the agent container cannot reach) in
+  `MODULE.bazel.lock`, so CI's `--lockfile_mode=error` failed on the container's lockfile. The ESLint
+  aspect is instead a small one in `tools/lint/linters.bzl` (about forty lines: ESLint over each
+  `js_library`'s own files, its dependencies as inputs, any finding failing the action), and no Go
+  module is in the build. ESLint 9.39.5: `eslint-plugin-react` (through `eslint-config-next`) does not accept ESLint
   10. ESLint is a dependency of the root workspace package, shared by every project's lint
   (`//tools/lint:eslint`); each project's `eslint.config.mjs` is found from the linted file
   (`--flag v10_config_lookup_from_file`). `--max-warnings=0`: a warning fails the lint build too

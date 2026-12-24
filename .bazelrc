@@ -17,8 +17,7 @@ build:lint --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
 build:lint --output_groups=+rustfmt_checks
 # ESLint, failing the build on a violation (specs/017-heptapedal-nextjs-scaffold/research.md, R5).
 build:lint --aspects=//tools/lint:linters.bzl%eslint
-build:lint --output_groups=+rules_lint_human
-build:lint --@aspect_rules_lint//lint:fail_on_violation
+build:lint --output_groups=+eslint_checks
 
 # The build that is published: link-time optimization for the server programs, as the release
 # profile in Cargo.toml asks of cargo. Used by heptapedal's publishing workflows only; it costs about

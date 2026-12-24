@@ -90,7 +90,6 @@ typescript_bin.tsc_test(
 js_library(
     name = "eslint_config",
     srcs = ["eslint.config.mjs"],
-    visibility = ["//tools/lint:__pkg__"],
     deps = [":node_modules/eslint-config-next"],
 )
 

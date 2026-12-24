@@ -18,9 +18,10 @@ check are each written first and seen to fail.
 ## Phase 2: Foundational — JavaScript under Bazel
 
 - [X] T003 Add the rulesets and the Node toolchain to `MODULE.bazel` (`aspect_rules_js`,
-  `aspect_rules_lint`; newest versions that resolve together, research R1; `aspect_rules_ts` and
-  `rules_playwright` turned out not to be needed, see research "Found during implementation"); confirm the pnpm version rules_js reads and the newest Node LTS its toolchain knows,
-  and record both in research R1 if they differ from the plan
+  newest versions that resolve together, research R1; `aspect_rules_ts`, `aspect_rules_lint` and
+  `rules_playwright` turned out not to be needed, see research "Found during implementation");
+  confirm the pnpm version rules_js reads and the newest Node LTS its toolchain knows, and record both
+  in research R1 if they differ from the plan
 - [X] T004 Create the root workspace: `package.json` (private), `pnpm-workspace.yaml` (package
   `projects/heptapedal/web`, `catalog:` with every npm version), `.bazelignore` for `node_modules`
   directories; wire `npm_translate_lock` in `MODULE.bazel` (research R2)
@@ -46,10 +47,10 @@ check are each written first and seen to fail.
   test, with `next-env.d.ts` written by Bazel and listed in `.gitignore`); private visibility (contracts/targets.md, research R3, R4, R9)
 - [X] T010 [US1] See `:typecheck` and `:build` fail on a deliberate type error in `app/page.tsx`,
   then pass; note it for the pull request (SC-002)
-- [X] T011 [US1] Write `tools/lint/BUILD.bazel` and `tools/lint/linters.bzl` (ESLint aspect from
-  `aspect_rules_lint`), `projects/heptapedal/web/eslint.config.mjs` (Next's flat config with
-  typescript-eslint), and add the aspect, its output group and fail-on-violation to `build:lint` in
-  `.bazelrc` (research R5)
+- [X] T011 [US1] Write `tools/lint/BUILD.bazel` and `tools/lint/linters.bzl` (an ESLint aspect of
+  the repository's own; aspect_rules_lint was tried first, research "Found during implementation",
+  R5), `projects/heptapedal/web/eslint.config.mjs` (Next's flat config with typescript-eslint), and
+  add the aspect and its output group to `build:lint` in `.bazelrc` (research R5)
 - [X] T012 [US1] See `bazel build --config=lint //...` fail on an unused variable in the frontend,
   then pass; confirm clippy and rustfmt still run (SC-002, FR-004)
 

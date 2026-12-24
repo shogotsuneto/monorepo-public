@@ -20,7 +20,7 @@ Choices and alternatives are in [research.md](research.md).
 toolchain knows, R1)
 
 **Primary Dependencies**: Next.js 16.x, React 19.x, Tailwind 4.3.5 (`@tailwindcss/postcss`);
-Bazel: `aspect_rules_js` 3.6.x, `aspect_rules_lint` 2.9.x; the headless shell pinned per machine
+Bazel: `aspect_rules_js` 3.6.x, an ESLint aspect of the repository's own; the headless shell pinned per machine
 in `MODULE.bazel` (research, "Found during implementation")
 
 **Storage**: N/A (no data)
@@ -79,7 +79,7 @@ package.json                 # private workspace root, no dependencies
 pnpm-workspace.yaml          # packages + catalog (every npm version)
 pnpm-lock.yaml
 .bazelignore                 # node_modules directories
-MODULE.bazel                 # + rules_js, rules_lint, Node, npm, the headless shell per machine
+MODULE.bazel                 # + rules_js, Node, npm, the headless shell per machine
 .bazelrc                     # + ESLint aspect in build:lint
 .mise.toml                   # + bazel-watcher (ibazel)
 .devcontainer/Dockerfile     # + Chromium's system libraries
