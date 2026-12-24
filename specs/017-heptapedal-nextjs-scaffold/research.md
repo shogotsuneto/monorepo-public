@@ -207,7 +207,10 @@ lists the same.
   downloads nothing. Its version is written once, in `MODULE.bazel`; before any test runs,
   `e2e/browser.ts` compares the binary's `--version` with the one the locked `playwright-core`'s
   `browsers.json` names, and on a mismatch says what to change. Renovate's Playwright pull requests
-  carry that note. The firewall needs one domain, `cdn.playwright.dev`, not the plan's two.
+  carry that note. The firewall needs one domain, `cdn.playwright.dev`, not the plan's two. The
+  Linux x86-64 checksum is the one Bazel reported for CI's first download (pinned on first use); the
+  other two are taken from their downloads in the agent container once the firewall allows the
+  domain.
 - **R8**: confirmed with ibazel 0.28.0 (its npm package, run from a scratch directory, since the
   container image is not rebuilt yet): an edit reaches the running server in one sync. With port 3000
   taken, `next dev` serves on the next free port and prints it.

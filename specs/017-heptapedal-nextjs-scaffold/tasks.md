@@ -62,12 +62,12 @@ Needs T002 done (firewall and container libraries).
   (`http_archive`, Linux x86-64, Linux arm64, macOS arm64, sha256 each) and check its version
   against the locked `playwright-core` before the tests (`e2e/browser.ts`); rules_playwright does not
   fit Playwright 1.66 (research, "Found during implementation", R7; FR-008)
-- [ ] T014 [US2] Write `projects/heptapedal/web/playwright.config.ts`, `e2e/server.ts` (starts
+- [X] T014 [US2] Write `projects/heptapedal/web/playwright.config.ts`, `e2e/server.ts` (starts
   `next start` from the `:build` output on port 0, reads the port back, hands the address to the
   tests, stops the server afterwards) and `e2e/home.spec.ts` (contracts/targets.md "The page":
   status 200, title, one level-1 heading "Heptapedal", one named `navigation` landmark, no request
   off the origin)
-- [ ] T015 [US2] Add `:e2e` (`js_test` running Playwright with the browser and `:build` as data,
+- [X] T015 [US2] Add `:e2e` (`js_test` running Playwright with the browser and `:build` as data,
   `PLAYWRIGHT_BROWSERS_PATH` from the toolchain) to `projects/heptapedal/web/BUILD.bazel`; run it and
   see it fail on the placeholder page (no heading)
 - [ ] T016 [US2] Write the heading and the empty `<nav aria-label=…>` in
