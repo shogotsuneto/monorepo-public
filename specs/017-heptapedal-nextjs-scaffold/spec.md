@@ -57,7 +57,7 @@ said to go on to the spec.
 | Build, type-check and test the frontend, run its browser tests | CI, in `bazel test //...` | Automatic |
 | Lint the frontend | CI, in the lint build | Automatic |
 | Run the frontend locally for development | Agent in the container, or a person | One command |
-| Push changes to `.github/workflows/`, if CI needs one | The maintainer | Pushes a diff given by the agent (the agent's token cannot) |
+| Push the CI workflow change (the npm lockfile in the download cache key) | The maintainer | Pushes a diff given by the agent (the agent's token cannot push `.github/workflows/`) |
 | Allow Playwright's browser downloads in the container firewall | The maintainer | Adds `cdn.playwright.dev` and `playwright.download.prss.microsoft.com` to `.devcontainer/init-firewall.sh` (found blocked while planning) |
 | Add the browser's system libraries to the container image | Agent writes the `.devcontainer/Dockerfile` change; the maintainer recreates the container | Once (the container has none of them; found while planning) |
 | Check once on the host that the build, the tests and local development work | The maintainer, on the host (macOS) | Pastes one block given by the agent |
@@ -153,7 +153,8 @@ edit the page's text, reload, see the change.
 ### Edge Cases
 
 - The browser the tests need is not present on the machine: it comes with the build (as toolchains
-  do), not from a step a person runs separately.
+  do), not from a step a person runs separately. Its system libraries missing (a machine image
+  without them): the browser test fails with the loader's message naming the library.
 - A download needed by the build is blocked by the container's firewall: the agent stops and names
   the domain for the maintainer to allow; it does not work around the firewall.
 - The host is macOS (arm64) while CI and the container are Linux: the build, tests and development
@@ -178,8 +179,10 @@ edit the page's text, reload, see the change.
   repository's lint build (`--config=lint`). A failure in either MUST fail the command.
 - **FR-005**: Every npm dependency's version MUST be written once, in the repository's root pnpm
   catalog and lockfile; the frontend references them and pins none of its own (constitution II).
-- **FR-006**: Node and every other tool the frontend's build and tests need MUST come with the Bazel
-  build; nothing needs installing by hand beyond what the repository already requires.
+- **FR-006**: Node, the browser and every other tool the frontend's build and tests need MUST come
+  with the Bazel build; nothing needs installing by hand beyond what the repository already
+  requires. The browser's system libraries are the exception: they come with the machine image (CI's
+  runners have them; the agent container's `.devcontainer/Dockerfile` adds them; macOS needs none).
 - **FR-007**: A browser end-to-end test MUST run as a Bazel test target included in `bazel test //...`:
   it starts the built frontend on a free port, opens `/` in a headless browser, and checks the heading
   and the navigation area.
