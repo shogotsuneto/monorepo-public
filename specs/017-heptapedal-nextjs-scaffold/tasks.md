@@ -8,7 +8,7 @@ check are each written first and seen to fail.
 
 ## Phase 1: Setup
 
-- [ ] T001 Open the draft pull request and ask for the go-ahead
+- [X] T001 Open the draft pull request and ask for the go-ahead
 - [ ] T002 Ask the maintainer for the container steps (research R7): add `cdn.playwright.dev` and
   `playwright.download.prss.microsoft.com` to `.devcontainer/init-firewall.sh`; then write the
   Chromium system libraries (the Debian packages Playwright lists for Chromium on Debian trixie) into
@@ -17,18 +17,18 @@ check are each written first and seen to fail.
 
 ## Phase 2: Foundational — JavaScript under Bazel
 
-- [ ] T003 Add the rulesets and the Node toolchain to `MODULE.bazel` (`aspect_rules_js`,
+- [X] T003 Add the rulesets and the Node toolchain to `MODULE.bazel` (`aspect_rules_js`,
   `aspect_rules_ts`, `aspect_rules_lint`, `rules_playwright`; newest versions that resolve together,
   research R1); confirm the pnpm version rules_js reads and the newest Node LTS its toolchain knows,
   and record both in research R1 if they differ from the plan
-- [ ] T004 Create the root workspace: `package.json` (private), `pnpm-workspace.yaml` (package
+- [X] T004 Create the root workspace: `package.json` (private), `pnpm-workspace.yaml` (package
   `projects/heptapedal/web`, `catalog:` with every npm version), `.bazelignore` for `node_modules`
   directories; wire `npm_translate_lock` in `MODULE.bazel` (research R2)
-- [ ] T005 Create `projects/heptapedal/web/package.json` (`@heptapedal/web`, private, only
+- [X] T005 Create `projects/heptapedal/web/package.json` (`@heptapedal/web`, private, only
   `"catalog:"` references: next, react, react-dom, typescript, @types/*, tailwindcss,
   @tailwindcss/postcss, @playwright/test, eslint, eslint-config-next, typescript-eslint); generate
   `pnpm-lock.yaml` with the Bazel-provided pnpm; choose the TypeScript line Next accepts (research R4)
-- [ ] T006 Add the lockfile step to `tools/repo/repin.sh` (refresh `pnpm-lock.yaml` with the
+- [X] T006 Add the lockfile step to `tools/repo/repin.sh` (refresh `pnpm-lock.yaml` with the
   Bazel-provided pnpm, then `MODULE.bazel.lock`) and its closing message (research R2)
 
 ## Phase 3: User Story 1 — built and checked with the rest of the repository (P1)

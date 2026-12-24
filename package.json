@@ -1,0 +1,5 @@
+{
+  "name": "monorepo-public",
+  "private": true,
+  "description": "The repository's npm workspace root. Holds no dependencies: every version is in pnpm-workspace.yaml's catalog (constitution II)."
+}

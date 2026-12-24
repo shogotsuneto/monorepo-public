@@ -8,6 +8,16 @@ bazel_dep(name = "rules_rust", version = "0.75.0")
 bazel_dep(name = "rules_oci", version = "2.3.5")
 bazel_dep(name = "rules_pkg", version = "1.4.0")
 bazel_dep(name = "rules_shell", version = "0.6.1")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "rules_nodejs", version = "6.7.7")
+bazel_dep(name = "aspect_rules_js", version = "3.6.1")
+bazel_dep(name = "aspect_rules_lint", version = "2.9.1")
+bazel_dep(name = "rules_playwright", version = "0.5.3")
+
+# Not used directly: aspect_rules_lint pulls them in (through rules_buf) at versions that do not load
+# on Bazel 9; these raise them (specs/017-heptapedal-nextjs-scaffold/research.md, R5).
+bazel_dep(name = "rules_go", version = "0.66.0")
+bazel_dep(name = "gazelle", version = "0.55.0")
 
 # --- Rust toolchain: one version for every project (keep .mise.toml in step;
 # //tools/repo:policy_test checks it) ---
@@ -172,3 +182,27 @@ oci.pull(
     ],
 )
 use_repo(oci, "distroless_cc", "distroless_cc_linux_amd64", "distroless_cc_linux_arm64_v8")
+
+# --- JavaScript (specs/017-heptapedal-nextjs-scaffold/research.md, R1 and R2) ---
+# Node: one version for every project.
+node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+node.toolchain(node_version = "24.22.1")
+use_repo(node, "nodejs_toolchains")
+
+# pnpm, the one that writes pnpm-lock.yaml (tools/repo/repin.sh) and the one rules_js reads it with.
+pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+use_repo(pnpm, "pnpm")
+
+# npm packages, from the root workspace's lockfile. After changing a version in pnpm-workspace.yaml:
+# tools/repo/repin.sh, and commit pnpm-lock.yaml and MODULE.bazel.lock.
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    data = [
+        "//:package.json",
+        "//:pnpm-workspace.yaml",
+        "//projects/heptapedal/web:package.json",
+    ],
+    pnpm_lock = "//:pnpm-lock.yaml",
+)
+use_repo(npm, "npm")

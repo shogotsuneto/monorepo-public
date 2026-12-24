@@ -1,0 +1,8 @@
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+package(default_visibility = ["//projects/heptapedal:__subpackages__"])
+
+exports_files(["package.json"], visibility = ["//visibility:public"])
+
+# node_modules/ for this package: every dependency in package.json, from the root lockfile.
+npm_link_all_packages(name = "node_modules")
