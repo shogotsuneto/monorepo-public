@@ -151,3 +151,58 @@ What was found about the environment, which several decisions depend on:
 - **Rationale**: the spec fixes the path; keeping the image and the publish workflows untouched means
   the new targets cannot change what is released.
 - **Alternatives considered**: a top-level `web/` (the code belongs to one project, constitution III).
+
+## Found during implementation (2026-12-24)
+
+What the implementation settled or changed, by section. The pull request's "Changed from the plan"
+lists the same.
+
+- **R1**: Node 24.22.1, the newest version `rules_nodejs` 6.7.7 knows (it lists no 26.x yet); pnpm
+  10.34.9, rules_js's default, writes and reads the lockfile. `aspect_rules_ts` is not used: the type
+  check runs `tsc` from the npm package (R4). `aspect_rules_lint` pulls in `rules_go` 0.42 and
+  `gazelle` 0.34 (through `rules_buf`), which do not load on Bazel 9; `MODULE.bazel` raises them to
+  0.66.0 and 0.55.0 (the newest stable releases) without using them.
+- **R2**: the root `BUILD.bazel` holds the workspace's package store (`npm_link_all_packages`), which
+  rules_js keeps at the lockfile's package. `node_modules` directories are ignored by a glob in
+  `REPO.bazel` (`ignore_directories`), not in `.bazelignore`, whose `projects/` lines are reserved for
+  projects not yet integrated. `pnpm-workspace.yaml` also states `allowBuilds: {}` (none of the 443
+  locked packages has an install script; rules_js asks for the list) and a `packageExtensions` entry:
+  `eslint-config-next` loads `next` without declaring it. **One version**: every npm version is
+  written once, in the catalog, and the lockfile is deduplicated; 13 packages still appear at two or
+  three versions, all of them transitive, 11 at incompatible majors (for example `minimatch` 3 and
+  11) and 2 pinned exactly by their parent (`postcss` 8.5.23 by Next, `@eslint-community/eslint-utils`
+  4.9.1). Forcing them with overrides would run those packages on versions they were not released
+  with. This is the rule the Rust side already follows (`Cargo.lock` holds 39 crates at more than one
+  version; `//tools/repo:cargo_versions_test` checks that versions are written at the root only), and
+  SC-005 is reworded to it.
+- **R3**: `next build --webpack`, not Turbopack (Next 16's default). Turbopack compiles nothing outside
+  its root and refuses symlinks that leave it; Bazel's sandbox and rules_js's `node_modules` are made
+  of such symlinks. `next.config.ts` sets the root to the repository's root anyway (for
+  `outputFileTracingRoot` and a later move back to Turbopack), and turns off the `AGENTS.md` Next 16
+  writes for coding agents. `tsconfig.json` lists `.next/types` as Next requires, since Next cannot
+  rewrite the read-only copy Bazel gives it.
+- **R4**: TypeScript 6.0.3: `typescript-eslint` 8.77 and `eslint-config-next` 16.5 accept only
+  `< 6.1`, so TypeScript 7 is out for now. `next-env.d.ts` is written by Bazel (`write_file`) and is
+  in the package's `.gitignore`; it imports the route types `next build` writes, so `:typecheck` runs
+  with the build's output. A type error in the app fails `next build` first, and with it both
+  targets.
+- **R5**: ESLint 9.39.5: `eslint-plugin-react` (through `eslint-config-next`) does not accept ESLint
+  10. ESLint is a dependency of the root workspace package, shared by every project's lint
+  (`//tools/lint:eslint`); each project's `eslint.config.mjs` is found from the linted file
+  (`--flag v10_config_lookup_from_file`). `--max-warnings=0`: a warning fails the lint build too
+  (Next's rules report an unused variable as a warning). `@next/next/no-html-link-for-pages` is off: it
+  checks `pages/`, which an App Router app does not have.
+- **R7**: **rules_playwright is not used.** Its newest release (0.5.3) downloads the headless shell
+  from Playwright's former CDN (`playwright.azureedge.net` and two mirrors) in the former layout
+  (`builds/chromium/<revision>/…`), while Playwright 1.66 uses Chrome for Testing builds
+  (`builds/cft/<version>/…`, `chrome-headless-shell-<platform>/chrome-headless-shell`) from
+  `cdn.playwright.dev`, with `playwright.download.prss.microsoft.com` as its mirror. Instead,
+  `MODULE.bazel` pins the headless shell for each machine with `http_archive` (the way it already pins
+  Tailwind's command), from those two hosts. Playwright is pointed at it (`executablePath`), so it
+  downloads nothing. Its version is written once, in `MODULE.bazel`; before any test runs,
+  `e2e/browser.ts` compares the binary's `--version` with the one the locked `playwright-core`'s
+  `browsers.json` names, and on a mismatch says what to change. Renovate's Playwright pull requests
+  carry that note. The firewall domains stay the two named in the plan.
+- **R8**: confirmed with ibazel 0.28.0 (its npm package, run from a scratch directory, since the
+  container image is not rebuilt yet): an edit reaches the running server in one sync. With port 3000
+  taken, `next dev` serves on the next free port and prints it.

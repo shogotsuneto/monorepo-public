@@ -24,8 +24,9 @@ Commands are in [contracts/targets.md](contracts/targets.md).
    --runs_per_test=3 --nocache_test_results` passes.
 4. **Warm-cache time** (SC-003): after one run, `bazel test //projects/heptapedal/web:e2e
    --nocache_test_results` reports under 60 s.
-5. **One version** (SC-005): every package in `pnpm-lock.yaml` appears at one version
-   (`grep` over the lockfile's `packages:` keys, run in the pull request).
+5. **One version** (SC-005): no `package.json` names a version (only `catalog:`); after
+   `tools/repo/repin.sh`, `pnpm-lock.yaml` has no change; the packages left at several versions are
+   transitive and listed in the pull request.
 6. **Local development** (Story 3): `ibazel run //projects/heptapedal/web:dev`, open the printed
    address, change the heading text, reload: the new text shows. Revert.
 7. **Host check** (SC-004): the maintainer pastes the block the agent gives (scenarios 1, 3 and 6

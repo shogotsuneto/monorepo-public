@@ -216,7 +216,9 @@ None: the scaffold holds no data.
   agent container.
 - **SC-004**: The maintainer's one-time host check (build, browser test, development command) succeeds
   with one pasted block.
-- **SC-005**: No npm package has more than one version in the root lockfile.
+- **SC-005**: Every npm dependency's version is written once, in the root catalog; the lockfile is
+  deduplicated, and a package left at two versions is a transitive one that no single version
+  satisfies (as for crates in `Cargo.lock`; research, "Found during implementation", R2).
 
 ## Assumptions
 

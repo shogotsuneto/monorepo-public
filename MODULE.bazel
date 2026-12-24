@@ -12,7 +12,6 @@ bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_nodejs", version = "6.7.7")
 bazel_dep(name = "aspect_rules_js", version = "3.6.1")
 bazel_dep(name = "aspect_rules_lint", version = "2.9.1")
-bazel_dep(name = "rules_playwright", version = "0.5.3")
 
 # Not used directly: aspect_rules_lint pulls them in (through rules_buf) at versions that do not load
 # on Bazel 9; these raise them (specs/017-heptapedal-nextjs-scaffold/research.md, R5).
@@ -206,3 +205,40 @@ npm.npm_translate_lock(
     pnpm_lock = "//:pnpm-lock.yaml",
 )
 use_repo(npm, "npm")
+
+
+# Chrome for Testing's headless shell, the browser of heptapedal's browser tests, one per machine
+# (macOS on Apple silicon, Linux on arm64 and x86-64), pinned by SHA-256. Its version is the one the
+# Playwright in pnpm-lock.yaml expects (playwright-core's browsers.json, "chromium-headless-shell"):
+# the test compares the two before it runs and says what to change. Renovate does not see these pins.
+# To update, after a Playwright update: take browserVersion from that browsers.json, set it below,
+# and take each sha256 from its download (specs/017-heptapedal-nextjs-scaffold/research.md, R7).
+CHROME_HEADLESS_SHELL = "161.0.8219.4"
+
+[
+    http_archive(
+        name = "chrome_headless_shell_" + machine,
+        build_file_content = """exports_files(["chrome-headless-shell"])
+
+filegroup(
+    name = "files",
+    srcs = glob(["**"]),
+    visibility = ["//visibility:public"],
+)
+""",
+        sha256 = sha256,
+        strip_prefix = "chrome-headless-shell-" + suffix,
+        urls = [
+            mirror + "/builds/cft/" + CHROME_HEADLESS_SHELL + "/" + folder + "/chrome-headless-shell-" + suffix + ".zip"
+            for mirror in [
+                "https://cdn.playwright.dev/dbazure/download/playwright",
+                "https://playwright.download.prss.microsoft.com/dbazure/download/playwright",
+            ]
+        ],
+    )
+    for machine, folder, suffix, sha256 in [
+        ("linux_arm64", "linux-arm64", "linux-arm64", ""),
+        ("linux_x64", "linux64", "linux64", ""),
+        ("macos_arm64", "mac-arm64", "mac-arm64", ""),
+    ]
+]

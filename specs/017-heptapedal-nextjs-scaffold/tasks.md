@@ -18,8 +18,8 @@ check are each written first and seen to fail.
 ## Phase 2: Foundational — JavaScript under Bazel
 
 - [X] T003 Add the rulesets and the Node toolchain to `MODULE.bazel` (`aspect_rules_js`,
-  `aspect_rules_ts`, `aspect_rules_lint`, `rules_playwright`; newest versions that resolve together,
-  research R1); confirm the pnpm version rules_js reads and the newest Node LTS its toolchain knows,
+  `aspect_rules_lint`; newest versions that resolve together, research R1; `aspect_rules_ts` and
+  `rules_playwright` turned out not to be needed, see research "Found during implementation"); confirm the pnpm version rules_js reads and the newest Node LTS its toolchain knows,
   and record both in research R1 if they differ from the plan
 - [X] T004 Create the root workspace: `package.json` (private), `pnpm-workspace.yaml` (package
   `projects/heptapedal/web`, `catalog:` with every npm version), `.bazelignore` for `node_modules`
@@ -57,9 +57,10 @@ check are each written first and seen to fail.
 
 Needs T002 done (firewall and container libraries).
 
-- [ ] T013 [US2] Fetch the Chromium headless shell through `rules_playwright` in `MODULE.bazel`,
-  matched to `@playwright/test`'s version in the lockfile, for Linux x86-64, Linux arm64 and macOS
-  arm64 (research R7, FR-008)
+- [ ] T013 [US2] Pin Chrome for Testing's headless shell per machine in `MODULE.bazel`
+  (`http_archive`, Linux x86-64, Linux arm64, macOS arm64, sha256 each) and check its version
+  against the locked `playwright-core` before the tests (`e2e/browser.ts`); rules_playwright does not
+  fit Playwright 1.66 (research, "Found during implementation", R7; FR-008)
 - [ ] T014 [US2] Write `projects/heptapedal/web/playwright.config.ts`, `e2e/server.ts` (starts
   `next start` from the `:build` output on port 0, reads the port back, hands the address to the
   tests, stops the server afterwards) and `e2e/home.spec.ts` (contracts/targets.md "The page":

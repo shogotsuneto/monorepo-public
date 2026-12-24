@@ -9,7 +9,7 @@
 Add a Next.js (App Router, TypeScript) frontend at `projects/heptapedal/web/` with one placeholder
 page, built and checked entirely by Bazel. This is the repository's first JavaScript: a root pnpm
 workspace and catalog, rules_js with a hermetic Node, a type-check test, ESLint in `--config=lint`,
-and a Playwright end-to-end test whose Chromium comes from `rules_playwright`. Tailwind is pinned to
+and a Playwright end-to-end test driving a headless Chromium pinned in `MODULE.bazel`. Tailwind is pinned to
 the Leptos side's version, with a test that fails if the two drift. Local development is a
 `js_run_devserver` target run under `ibazel`. The Leptos UI, the image and publishing are untouched.
 Choices and alternatives are in [research.md](research.md).
@@ -20,8 +20,8 @@ Choices and alternatives are in [research.md](research.md).
 toolchain knows, R1)
 
 **Primary Dependencies**: Next.js 16.x, React 19.x, Tailwind 4.3.5 (`@tailwindcss/postcss`);
-Bazel: `aspect_rules_js` 3.6.x, `aspect_rules_ts`, `aspect_rules_lint` 2.9.x, `rules_playwright`
-0.5.x
+Bazel: `aspect_rules_js` 3.6.x, `aspect_rules_lint` 2.9.x; the headless shell pinned per machine
+in `MODULE.bazel` (research, "Found during implementation")
 
 **Storage**: N/A (no data)
 
@@ -79,7 +79,7 @@ package.json                 # private workspace root, no dependencies
 pnpm-workspace.yaml          # packages + catalog (every npm version)
 pnpm-lock.yaml
 .bazelignore                 # node_modules directories
-MODULE.bazel                 # + rules_js, rules_ts, rules_lint, rules_playwright, Node, npm, browsers
+MODULE.bazel                 # + rules_js, rules_lint, Node, npm, the headless shell per machine
 .bazelrc                     # + ESLint aspect in build:lint
 .mise.toml                   # + bazel-watcher (ibazel)
 .devcontainer/Dockerfile     # + Chromium's system libraries

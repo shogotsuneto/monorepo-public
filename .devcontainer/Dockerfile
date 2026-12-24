@@ -16,6 +16,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       iptables ipset iproute2 bind9-dnsutils aggregate \
     && rm -rf /var/lib/apt/lists/*
 
+# The system libraries of the headless Chromium that heptapedal's browser tests run (Bazel brings the
+# browser itself, not these): Playwright's list for Debian 13, with fontconfig and one font family
+# so that pages render text (specs/017-heptapedal-nextjs-scaffold/research.md, R7)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 \
+      libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 \
+      libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
+      libfontconfig1 fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
+
 ARG USERNAME=dev
 # The firewall belongs to root. The agent (dev) may only re-run it through sudo, not change it.
 RUN useradd -m -s /bin/zsh "$USERNAME" \
