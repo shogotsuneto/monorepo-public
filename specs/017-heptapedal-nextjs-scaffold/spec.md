@@ -58,17 +58,22 @@ said to go on to the spec.
 | Lint the frontend | CI, in the lint build | Automatic |
 | Run the frontend locally for development | Agent in the container, or a person | One command |
 | Push changes to `.github/workflows/`, if CI needs one | The maintainer | Pushes a diff given by the agent (the agent's token cannot) |
-| Allow new download domains in the container firewall, if needed | The maintainer | Adds the domains the agent names to `.devcontainer/init-firewall.sh` |
+| Allow Playwright's browser downloads in the container firewall | The maintainer | Adds `cdn.playwright.dev` and `playwright.download.prss.microsoft.com` to `.devcontainer/init-firewall.sh` (found blocked while planning) |
+| Add the browser's system libraries to the container image | Agent writes the `.devcontainer/Dockerfile` change; the maintainer recreates the container | Once (the container has none of them; found while planning) |
 | Check once on the host that the build, the tests and local development work | The maintainer, on the host (macOS) | Pastes one block given by the agent |
 
 **Worked example**: `bazel test //projects/heptapedal/web/...` builds the frontend, type-checks it,
 starts it on a free port, opens `/` in a headless browser and finds the heading "Heptapedal" and a
 navigation area; the tests pass. Changing the heading text in the page without changing the test
-makes the browser test fail. `bazel run //projects/heptapedal/web:dev` starts a development server
-and prints its address; the page opens in a browser, and an edit to the page shows on reload.
+makes the browser test fail. `ibazel run //projects/heptapedal/web:dev` starts a development server
+and prints its address; the page opens in a browser, and an edit to the page shows on reload
+(`bazel run` alone starts the same server without carrying edits over).
 
-**Manual work left to a person**: reviews, the one-time host check, and, only if they turn out to be
-needed, a workflow push and firewall domains (both are things the agent cannot do from the container).
+**Manual work left to a person**: reviews, the one-time host check, two firewall domains, one
+container recreation, and pushing a one-line workflow change (the download cache key). Each is
+something the agent cannot do from the container; the firewall, the container and the workflow
+steps were found while planning (research R7) and are raised with the maintainer before the
+go-ahead.
 
 **Secrets and private strings**: none. The scaffold reads no credentials and has no data; the tests
 use no account.
@@ -133,15 +138,15 @@ A developer starts the frontend locally to work on a page and sees changes in th
 **Why this priority**: needed to work on the features to come, but the checks (Stories 1 and 2)
 matter first.
 
-**Independent Test**: run `bazel run //projects/heptapedal/web:dev`, open the printed address,
+**Independent Test**: run `ibazel run //projects/heptapedal/web:dev`, open the printed address,
 edit the page's text, reload, see the change.
 
 **Acceptance Scenarios**:
 
-1. **Given** a checkout, **When** the development command runs, **Then** it starts a development
-   server, prints the address, and the placeholder page loads there.
-2. **Given** the development server is running, **When** the page's source is edited, **Then** the
-   change shows in the browser without restarting the command.
+1. **Given** a checkout, **When** `bazel run //projects/heptapedal/web:dev` runs, **Then** it starts
+   a development server, prints the address, and the placeholder page loads there.
+2. **Given** the development server runs under `ibazel`, **When** the page's source is edited,
+   **Then** the change shows in the browser after a reload, without restarting the command.
 
 ---
 
@@ -180,8 +185,9 @@ edit the page's text, reload, see the change.
   and the navigation area.
 - **FR-008**: The browser used by the end-to-end tests MUST be provided by the build, at a version
   written at the root.
-- **FR-009**: `bazel run //projects/heptapedal/web:dev` MUST start a development server that reloads
-  on source changes and prints its address.
+- **FR-009**: `bazel run //projects/heptapedal/web:dev` MUST start a development server and print
+  its address; run as `ibazel run //projects/heptapedal/web:dev`, it MUST carry source changes into
+  the running server without a restart. The watcher (`ibazel`) is pinned in `.mise.toml`.
 - **FR-010**: Styling MUST use Tailwind at the same version the Leptos side uses, with one place that
   decides that version or a check that fails when the two differ.
 - **FR-011**: The build, the tests and the development command MUST work on Linux (CI and the agent
@@ -222,7 +228,5 @@ None: the scaffold holds no data.
   sessions) is left to the first feature that needs data.
 - How and where the frontend is deployed (a Node server, a static export, alongside or instead of the
   Leptos UI) is left to a later spec.
-- CI may need a change in `.github/workflows/` (for example, system libraries a headless browser
-  needs). If so, the maintainer pushes that part.
-- The container's firewall may need new domains (npm registry, browser downloads); the agent names
-  them and the maintainer adds them.
+- CI's runners already have the browser's system libraries; the only workflow change is adding the
+  npm lockfile to the download cache key, which the maintainer pushes.
