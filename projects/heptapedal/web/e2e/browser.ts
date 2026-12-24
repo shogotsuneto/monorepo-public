@@ -21,8 +21,10 @@ function expectedVersion(): string {
   const playwright = path.dirname(
     createRequire(require.resolve("@playwright/test/package.json")).resolve("playwright/package.json"),
   );
-  const browsersJson = createRequire(path.join(playwright, "package.json")).resolve(
-    "playwright-core/browsers.json",
+  // browsers.json is not in playwright-core's "exports"; it sits next to its package.json.
+  const browsersJson = path.join(
+    path.dirname(createRequire(path.join(playwright, "package.json")).resolve("playwright-core/package.json")),
+    "browsers.json",
   );
   const browsers = JSON.parse(readFileSync(browsersJson, "utf8")) as {
     browsers: { name: string; browserVersion?: string }[];
