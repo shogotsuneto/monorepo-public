@@ -228,13 +228,8 @@ filegroup(
 """,
         sha256 = sha256,
         strip_prefix = "chrome-headless-shell-" + suffix,
-        urls = [
-            mirror + "/builds/cft/" + CHROME_HEADLESS_SHELL + "/" + folder + "/chrome-headless-shell-" + suffix + ".zip"
-            for mirror in [
-                "https://cdn.playwright.dev/dbazure/download/playwright",
-                "https://playwright.download.prss.microsoft.com/dbazure/download/playwright",
-            ]
-        ],
+        # Where Playwright itself downloads Chrome for Testing builds (playwright-core, cftUrl).
+        url = "https://cdn.playwright.dev/builds/cft/" + CHROME_HEADLESS_SHELL + "/" + folder + "/chrome-headless-shell-" + suffix + ".zip",
     )
     for machine, folder, suffix, sha256 in [
         ("linux_arm64", "linux-arm64", "linux-arm64", ""),

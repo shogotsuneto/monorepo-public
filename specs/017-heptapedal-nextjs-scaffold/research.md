@@ -196,13 +196,14 @@ lists the same.
   from Playwright's former CDN (`playwright.azureedge.net` and two mirrors) in the former layout
   (`builds/chromium/<revision>/…`), while Playwright 1.66 uses Chrome for Testing builds
   (`builds/cft/<version>/…`, `chrome-headless-shell-<platform>/chrome-headless-shell`) from
-  `cdn.playwright.dev`, with `playwright.download.prss.microsoft.com` as its mirror. Instead,
-  `MODULE.bazel` pins the headless shell for each machine with `http_archive` (the way it already pins
-  Tailwind's command), from those two hosts. Playwright is pointed at it (`executablePath`), so it
+  `cdn.playwright.dev` (`https://cdn.playwright.dev/builds/cft/…`; the `dbazure` paths and
+  `playwright.download.prss.microsoft.com` serve Playwright's own builds only, and answer 400 for
+  these). Instead, `MODULE.bazel` pins the headless shell for each machine with `http_archive` (the
+  way it already pins Tailwind's command), from that host. Playwright is pointed at it (`executablePath`), so it
   downloads nothing. Its version is written once, in `MODULE.bazel`; before any test runs,
   `e2e/browser.ts` compares the binary's `--version` with the one the locked `playwright-core`'s
   `browsers.json` names, and on a mismatch says what to change. Renovate's Playwright pull requests
-  carry that note. The firewall domains stay the two named in the plan.
+  carry that note. The firewall needs one domain, `cdn.playwright.dev`, not the plan's two.
 - **R8**: confirmed with ibazel 0.28.0 (its npm package, run from a scratch directory, since the
   container image is not rebuilt yet): an edit reaches the running server in one sync. With port 3000
   taken, `next dev` serves on the next free port and prints it.
