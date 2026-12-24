@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/bazel-repo/content_addressable
-          key: bazel-repo-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock', 'cargo-bazel-lock.json') }}
+          key: bazel-repo-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock', 'cargo-bazel-lock.json', 'pnpm-lock.yaml') }}
 
       # Build results: the latest from main.
       - name: Restore build results
