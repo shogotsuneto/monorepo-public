@@ -16,6 +16,14 @@ rust_library(
     deps = all_crate_deps(normal = True) + ["//projects/talknavi/crates/core"],
 )
 
+# The real `tiny` model on a public recording (specs/014-talknavi-transcript/research.md, R8).
+_TEST_FILES = {
+    "JFK_WAV": "@jfk_wav//file",
+    "TINY_CONFIG": "@whisper_tiny_config//file",
+    "TINY_TOKENIZER": "@whisper_tiny_tokenizer//file",
+    "TINY_WEIGHTS": "@whisper_tiny_weights//file",
+}
+
 rust_test(
     name = "recognize_test",
     size = "small",
@@ -24,17 +32,19 @@ rust_test(
         proc_macro_dev = True,
     ),
     crate = ":recognize",
+    # The tokens that are not speech are checked against tiny's list.
+    data = [
+        _TEST_FILES["TINY_CONFIG"],
+        _TEST_FILES["TINY_TOKENIZER"],
+    ],
+    env = {
+        name: "$(rlocationpath %s)" % _TEST_FILES[name]
+        for name in ["TINY_CONFIG", "TINY_TOKENIZER"]
+    },
     proc_macro_deps = all_crate_deps(proc_macro_dev = True),
     deps = all_crate_deps(normal_dev = True),
 )
 
-# The real `tiny` model on a public recording (specs/014-talknavi-transcript/research.md, R8).
-_TEST_FILES = {
-    "JFK_WAV": "@jfk_wav//file",
-    "TINY_CONFIG": "@whisper_tiny_config//file",
-    "TINY_TOKENIZER": "@whisper_tiny_tokenizer//file",
-    "TINY_WEIGHTS": "@whisper_tiny_weights//file",
-}
 
 rust_test(
     name = "jfk_test",

@@ -69,17 +69,14 @@ impl Whisper {
             .with_context(|| format!("reading {}", config.display()))?;
         let mut json: serde_json::Value =
             serde_json::from_str(&text).context("the model's config.json")?;
-        // large-v3-turbo writes `"suppress_tokens": null`, which candle's type does not accept.
+        // A config.json may write `"suppress_tokens": null`, which candle's type does not accept (a
+        // missing key it takes as empty).
         if json
             .get("suppress_tokens")
             .is_some_and(serde_json::Value::is_null)
         {
             json["suppress_tokens"] = serde_json::json!([]);
         }
-        let suppressed_first: Vec<u32> = json
-            .get("begin_suppress_tokens")
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
         let config: Config = serde_json::from_value(json).context("the model's config.json")?;
 
         let tokenizer = Tokenizer::from_file(tokenizer)
@@ -100,10 +97,14 @@ impl Whisper {
             bail!("the model is not multilingual");
         }
 
-        // Never chosen: what the model's configuration lists (sounds that are not speech), and every
-        // special token after the end-of-text token (languages, tasks, timestamps).
+        // Never chosen: tokens that are not speech, found in the tokenizer, and what the model's
+        // configuration lists; every special token after the end-of-text token (languages, tasks,
+        // timestamps).
         let mut suppressed = vec![false; config.vocab_size];
-        for token in &config.suppress_tokens {
+        for token in non_speech(&tokenizer)?
+            .iter()
+            .chain(&config.suppress_tokens)
+        {
             if let Some(slot) = suppressed.get_mut(*token as usize) {
                 *slot = true;
             }
@@ -113,6 +114,7 @@ impl Whisper {
             .skip(eot as usize + 1)
             .for_each(|slot| *slot = true);
         suppressed[eot as usize] = false;
+        let suppressed_first = first_suppressed(&tokenizer, eot)?;
 
         // Safety: the file is mapped read-only and was checked against its SHA-256 before it got its
         // name (model.rs); it is not written while the app runs.
@@ -187,6 +189,77 @@ fn probe(device: &Device) -> candle_core::Result<()> {
     let ones = Tensor::ones((2, 2), candle_core::DType::F32, device)?;
     ones.matmul(&ones)?.to_vec2::<f32>()?;
     Ok(())
+}
+
+/// Token ids of a text, without special tokens.
+fn encode(tokenizer: &Tokenizer, text: &str) -> anyhow::Result<Vec<u32>> {
+    Ok(tokenizer
+        .encode(text, false)
+        .map_err(|e| anyhow!("the model's tokenizer: {e}"))?
+        .get_ids()
+        .to_vec())
+}
+
+/// Tokens that are not speech (symbols, brackets, music notes), found in the tokenizer as OpenAI's
+/// implementation finds them (`non_speech_tokens` in whisper/tokenizer.py). Not every model's
+/// config.json lists them: large-v3-turbo's has them only in generation_config.json, which is not
+/// downloaded (specs/014-talknavi-transcript/research.md, R3).
+fn non_speech(tokenizer: &Tokenizer) -> anyhow::Result<Vec<u32>> {
+    let notes = "♩♪♫♬♭♮♯";
+    let symbols = "\"#()*+/:;<=>@[\\]^_`{|}~「」『』"
+        .chars()
+        .map(String::from)
+        .chain(
+            "<< >> <<< >>> -- --- -( -[ (' (\" (( )) ((( ))) [[ ]] {{ }} ♪♪ ♪♪♪"
+                .split(' ')
+                .map(String::from),
+        )
+        .chain(notes.chars().map(String::from));
+    let mut found = std::collections::BTreeSet::new();
+    for text in [" -", " '"] {
+        found.extend(encode(tokenizer, text)?.first());
+    }
+    for symbol in symbols {
+        for text in [symbol.clone(), format!(" {symbol}")] {
+            let tokens = encode(tokenizer, &text)?;
+            if tokens.len() == 1 || notes.contains(symbol.as_str()) {
+                found.extend(tokens.first());
+            }
+        }
+    }
+    Ok(found.into_iter().collect())
+}
+
+/// Tokens not chosen as the first of the text: a blank, and end-of-text (an empty text). Both are
+/// looked up here, because the config.json of large-v3-turbo names the wrong end-of-text token.
+fn first_suppressed(tokenizer: &Tokenizer, eot: u32) -> anyhow::Result<Vec<u32>> {
+    let blank = encode(tokenizer, " ")?
+        .first()
+        .copied()
+        .context("the tokenizer has no blank")?;
+    Ok(vec![blank, eot])
+}
+
+/// A phrase repeated this many times in a row ends the text…
+const LOOP_REPEATS: usize = 3;
+/// …once the repetitions span this many tokens, so that a short word said three times is not one.
+const LOOP_TOKENS: usize = 16;
+/// The longest phrase looked for, in tokens.
+const LOOP_PHRASE: usize = 16;
+
+/// Whisper can fall into repeating a phrase until its window is full, over noise or at the end of
+/// speech; this stops it at the third time (specs/014-talknavi-transcript/research.md, R3). When
+/// the tokens end in such a loop, the length that keeps the phrase once.
+fn looping(tokens: &[u32]) -> Option<usize> {
+    (1..=LOOP_PHRASE).find_map(|n| {
+        let phrase = tokens.get(tokens.len().checked_sub(n)?..)?;
+        let repeats = tokens
+            .rchunks_exact(n)
+            .take_while(|chunk| *chunk == phrase)
+            .count();
+        (repeats >= LOOP_REPEATS && repeats * n >= LOOP_TOKENS)
+            .then(|| tokens.len() - (repeats - 1) * n)
+    })
 }
 
 /// ln(sum(exp(x))), computed without overflow.
@@ -277,6 +350,10 @@ impl Whisper {
                 break;
             }
             tokens.push(token as u32);
+            if let Some(keep) = looping(&tokens[prompt..]) {
+                tokens.truncate(prompt + keep);
+                break;
+            }
         }
         self.model.reset_kv_cache();
 
@@ -299,6 +376,56 @@ impl Whisper {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    /// A file Bazel put beside the test.
+    fn file(variable: &str) -> PathBuf {
+        let runfiles = std::env::var("TEST_SRCDIR").expect("run with `bazel test`");
+        PathBuf::from(runfiles)
+            .join(std::env::var(variable).unwrap_or_else(|_| panic!("{variable} is not set")))
+    }
+
+    #[test]
+    fn the_tokens_that_are_not_speech_are_found_in_the_tokenizer() {
+        // tiny lists them in its config.json, with some special tokens, which are suppressed
+        // apart; the list found in the tokenizer holds the same text tokens.
+        let tokenizer = Tokenizer::from_file(file("TINY_TOKENIZER")).unwrap();
+        let eot = tokenizer.token_to_id(m::EOT_TOKEN).unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file("TINY_CONFIG")).unwrap()).unwrap();
+        let listed: Vec<u32> =
+            serde_json::from_value::<Vec<u32>>(config["suppress_tokens"].clone())
+                .unwrap()
+                .into_iter()
+                .filter(|token| *token < eot)
+                .collect();
+        assert_eq!(listed.len(), 82);
+        assert_eq!(non_speech(&tokenizer).unwrap(), listed);
+        assert_eq!(first_suppressed(&tokenizer, eot).unwrap(), [220, eot]);
+    }
+
+    #[test]
+    fn a_phrase_repeated_in_a_loop_is_kept_once() {
+        // "a b" then "x y" eight times: stopped, with "x y" once.
+        let mut tokens = vec![1, 2];
+        tokens.extend([7, 8].repeat(8));
+        assert_eq!(looping(&tokens), Some(4));
+        // One token sixteen times.
+        assert_eq!(looping(&[5; 16]), Some(1));
+        // A six-token phrase, the third time.
+        let phrase = [11, 12, 13, 14, 15, 16];
+        assert_eq!(looping(&phrase.repeat(3)), Some(6));
+    }
+
+    #[test]
+    fn a_phrase_said_twice_or_a_short_word_said_three_times_is_not_a_loop() {
+        let phrase = [11, 12, 13, 14, 15, 16];
+        assert_eq!(looping(&phrase.repeat(2)), None);
+        assert_eq!(looping(&[3, 4, 3, 4, 3, 4]), None);
+        assert_eq!(looping(&[5; 15]), None);
+        assert_eq!(looping(&[1, 2, 3, 4, 5]), None);
+        assert_eq!(looping(&[]), None);
+    }
 
     #[test]
     fn log_sum_exp_is_stable_for_large_scores() {
