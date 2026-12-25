@@ -300,6 +300,8 @@ mod tests {
         assert!(writer.write(&line(1, Speaker::Me, "one", 1)).is_err());
         assert!(writer.write(&line(2, Speaker::Me, "two", 2)).is_err());
         assert_eq!(files_in(&dir), 1);
+        // The file exists without its heading: the heading waits too, but is not a line.
+        assert_eq!(writer.waiting(), 2);
         room.store(usize::MAX / 2, Ordering::SeqCst);
         writer.write(&line(3, Speaker::Me, "three", 3)).unwrap();
         assert_eq!(files_in(&dir), 1);

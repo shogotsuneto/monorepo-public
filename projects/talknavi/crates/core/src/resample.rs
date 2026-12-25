@@ -147,6 +147,28 @@ mod tests {
     }
 
     #[test]
+    fn an_8k_mono_tone_is_filled_in_and_keeps_its_length_pitch_and_level() {
+        // A Bluetooth headset's microphone during a call: fewer samples than 16 kHz, so samples
+        // are filled in between them.
+        let out = resample(8_000, 1, &tone(8_000, 1, 440.0, 1.0), 160);
+        assert!(
+            (15_900..=16_000).contains(&out.len()),
+            "{} samples",
+            out.len()
+        );
+        assert!(
+            (438..=441).contains(&crossings(&out)),
+            "{} cycles",
+            crossings(&out)
+        );
+        assert!(
+            (0.45..=0.55).contains(&peak(&out[1000..])),
+            "peak {}",
+            peak(&out[1000..])
+        );
+    }
+
+    #[test]
     fn a_44100_mono_tone_keeps_its_pitch() {
         let out = resample(44_100, 1, &tone(44_100, 1, 1000.0, 1.0), 441);
         assert!(
