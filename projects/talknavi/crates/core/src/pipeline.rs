@@ -107,6 +107,10 @@ impl Pipeline {
 /// milliseconds; a device opened again or a Mac that slept leaves seconds or more.
 const GAP: Duration = Duration::seconds(1);
 
+/// How fast the audio's count of time follows the clock within `GAP`: 0.5 %, far above the drift of
+/// a device's clock (about 0.01 %) and far below the unevenness of a delivery (R9).
+const FOLLOW: f64 = 0.005;
+
 fn cut(
     source: Source,
     chunks: Receiver<Chunk>,
@@ -133,7 +137,13 @@ fn cut(
         let frames = chunk.samples.len() / usize::from(chunk.channels);
         let heard = clock() - Duration::seconds_f64(frames as f64 / f64::from(chunk.rate));
         let origin = match anchor {
-            Some(origin) if (heard - at(origin, given)).abs() <= GAP => origin,
+            Some(origin) if (heard - at(origin, given)).abs() <= GAP => {
+                // The device's sample clock and the Mac's drift apart slowly, by a fraction of a
+                // second an hour: the count follows the clock, by at most `FOLLOW` of the chunk's
+                // length, so that one late chunk hardly moves it.
+                let step = Duration::seconds_f64(FOLLOW * frames as f64 / f64::from(chunk.rate));
+                origin + (heard - at(origin, given)).clamp(-step, step)
+            }
             Some(before) => {
                 // A gap: time passed without audio. Speech open before it ends there, and the
                 // count of samples starts again from the clock.
@@ -471,6 +481,30 @@ mod tests {
         assert_eq!(lines.len(), 1);
         let offset = (lines[0].started - T0).as_seconds_f64();
         assert!((0.7..=1.05).contains(&offset), "{offset}");
+    }
+
+    /// A clock that runs `fast` (0.002 is 0.2 %) ahead of the audio's own count of time: the
+    /// device's sample clock and the Mac's drift apart. Counted per thread, as `arrivals`.
+    fn drifting(fast: f64) -> Clock {
+        let calls = std::sync::Mutex::new(std::collections::HashMap::new());
+        Arc::new(move || {
+            let mut calls = calls.lock().unwrap();
+            let count = calls.entry(std::thread::current().id()).or_insert(0);
+            *count += 1;
+            T0 + Duration::seconds_f64(0.1 * f64::from(*count) * (1.0 + fast))
+        })
+    }
+
+    #[test]
+    fn a_slow_drift_between_the_device_and_the_clock_does_not_split_speech() {
+        // At 0.2 % the drift passes a second (`GAP`) after 500 s: speech from 495 s to 505 s spans
+        // that point.
+        let audio = [silence(495.0), burst(10.0, 0.5), silence(2.0)].concat();
+        let lines = lines_of(drifting(0.002), &audio);
+        assert_eq!(lines.len(), 1, "the drift is not a gap");
+        // When it was said, by the clock: 495 s of audio took 495 × 1.002 s.
+        let offset = (lines[0].started - T0).as_seconds_f64();
+        assert!((495.6..=496.1).contains(&offset), "{offset}");
     }
 
     #[test]
