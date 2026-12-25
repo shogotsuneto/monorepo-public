@@ -150,10 +150,10 @@ fn App() -> impl IntoView {
                             on:click=move |_| send(START_COMMAND)
                         >
                             {move || {
-                                if state.with(|s| s.phase == Phase::Finishing) {
-                                    "Finishing…"
-                                } else {
-                                    "Start"
+                                match state.with(|s| s.phase) {
+                                    Phase::Starting => "Starting…",
+                                    Phase::Finishing => "Finishing…",
+                                    _ => "Start",
                                 }
                             }}
                         </button>
@@ -171,7 +171,7 @@ fn App() -> impl IntoView {
                     let:source
                 >
                     <li class=format!("meter {}", source.state.name())>
-                        <span>{source.source.speaker()}</span>
+                        <span>{source.speaker.clone()}</span>
                         <meter min="0" max="1" value=probe::shown(source.level)></meter>
                     </li>
                 </For>

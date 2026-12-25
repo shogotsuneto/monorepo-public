@@ -2,7 +2,8 @@
 //! (specs/014-talknavi-transcript/data-model.md: `Recorder`, `Session`). A session is one run, from
 //! Start to the last line after Stop.
 //!
-//! `Idle → Running → Finishing → Idle`. Capture exists only while a session runs. `Finishing` is
+//! `Idle → Starting → Running → Finishing → Idle`. `Starting` is while the devices open, without the
+//! recorder's lock (back to `Idle` when none opens). Capture exists only while a session runs. `Finishing` is
 //! between Stop and the last line: the devices are released, utterances still waiting are
 //! recognised and written. The window and the transcript file are two subscribers of the line stream
 //! (contracts/parts.md); nothing here knows the window.
@@ -23,7 +24,8 @@ use crate::probe::{self, Opened};
 /// A source, open or not.
 type Tried = Result<Box<dyn Opened>, CaptureError>;
 
-pub type Open = Box<dyn Fn(Source, Sender<Chunk>) -> Tried + Send>;
+/// Called without the recorder's lock: opening a device can take seconds.
+pub type Open = Arc<dyn Fn(Source, Sender<Chunk>) -> Tried + Send + Sync>;
 
 /// What the recorder needs from outside, so that tests can stand in for it.
 pub struct World {
@@ -56,7 +58,7 @@ pub fn device_world(
     notify: Arc<dyn Fn(Notice) + Send + Sync>,
 ) -> World {
     World {
-        open: Box::new(probe::open_device),
+        open: Arc::new(probe::open_device),
         microphone_permission: Box::new(talknavi_capture::microphone_permission),
         clock,
         transcripts,
@@ -114,8 +116,20 @@ struct Session {
 
 enum Phase {
     Idle,
+    /// The devices are being opened, without the lock.
+    Starting,
     Running(Box<Session>),
     Finishing,
+}
+
+/// A session before its devices are tried.
+struct Begun {
+    pipeline: Pipeline,
+    events: Receiver<Event>,
+    to_window: Receiver<TranscriptLine>,
+    to_file: Receiver<TranscriptLine>,
+    file: Arc<Mutex<FileState>>,
+    started: time::OffsetDateTime,
 }
 
 struct Inner {
@@ -153,6 +167,17 @@ fn line_view(line: &TranscriptLine) -> LineView {
         time: clock_time(line.started),
         speaker: line.speaker.label().into(),
         text: line.text.clone(),
+    }
+}
+
+/// The probe's hold on the devices. Dropping it ends the probe, on every way out of the probe's
+/// thread, a panic included: otherwise Start would stay refused until the app is restarted.
+#[must_use = "the probe ends when its hold is dropped"]
+pub struct ProbeHold(Recorder);
+
+impl Drop for ProbeHold {
+    fn drop(&mut self) {
+        self.0.end_probe();
     }
 }
 
@@ -195,18 +220,18 @@ impl Recorder {
     }
 
     /// The probe asks for the devices: granted only when no session runs and no other probe
-    /// does. Start is refused until `end_probe`.
-    pub fn begin_probe(&self) -> bool {
+    /// does. Start is refused while the returned hold lives.
+    pub fn begin_probe(&self) -> Option<ProbeHold> {
         let mut inner = self.lock();
         if !matches!(inner.phase, Phase::Idle) || inner.probing {
-            return false;
+            return None;
         }
         inner.probing = true;
         inner.tell();
-        true
+        Some(ProbeHold(self.clone()))
     }
 
-    pub fn end_probe(&self) {
+    fn end_probe(&self) {
         let mut inner = self.lock();
         inner.probing = false;
         inner.tell();
@@ -224,9 +249,25 @@ impl Recorder {
 
     /// Start. Refused, with nothing opened, while a session runs or is being finished, while the
     /// probe runs and while there is no model; refused with the reason when no source can be opened (FR-020).
+    ///
+    /// The devices open without the lock (it can take seconds, and longer while macOS asks for a
+    /// permission), so that the window's other commands answer meanwhile; the phase is `Starting`.
     pub fn start(&self) -> AppView {
+        let (mut begun, open) = {
+            let mut inner = self.lock();
+            let Some(begun) = inner.begin_start() else {
+                return inner.tell();
+            };
+            inner.phase = Phase::Starting;
+            inner.tell();
+            (begun, inner.world.open.clone())
+        };
+        let captures = Source::ALL
+            .into_iter()
+            .map(|source| (source, open(source, begun.pipeline.input(source))))
+            .collect();
         let mut inner = self.lock();
-        inner.start();
+        inner.end_start(begun, captures);
         inner.tell()
     }
 
@@ -293,13 +334,12 @@ impl Recorder {
 }
 
 impl Inner {
-    fn start(&mut self) {
+    /// What a session needs before its devices open; `None` when Start is refused.
+    fn begin_start(&mut self) -> Option<Begun> {
         if !matches!(self.phase, Phase::Idle) || self.probing {
-            return;
+            return None;
         }
-        let Some(recognizer) = self.recognizer.clone() else {
-            return;
-        };
+        let recognizer = self.recognizer.clone()?;
         self.failure = None;
         self.file = None;
         // The last session's lines that never reached its file are gone from here on; the window
@@ -315,7 +355,7 @@ impl Inner {
         // The two subscribers, before anything is published.
         let to_window = stream.subscribe();
         let to_file = stream.subscribe();
-        let mut pipeline = Pipeline::start(
+        let pipeline = Pipeline::start(
             Box::new(move |samples: &[f32]| {
                 recognizer
                     .lock()
@@ -326,11 +366,26 @@ impl Inner {
             self.world.clock.clone(),
             events_in,
         );
-        let captures: Vec<_> = Source::ALL
-            .into_iter()
-            .map(|source| (source, (self.world.open)(source, pipeline.input(source))))
-            .collect();
+        Some(Begun {
+            pipeline,
+            events,
+            to_window,
+            to_file,
+            file,
+            started,
+        })
+    }
 
+    /// The devices have been tried: the session runs, or Start failed and says why.
+    fn end_start(&mut self, begun: Begun, captures: Vec<(Source, Tried)>) {
+        let Begun {
+            pipeline,
+            events,
+            to_window,
+            to_file,
+            file,
+            started,
+        } = begun;
         if captures.iter().all(|(_, opened)| opened.is_err()) {
             let reasons: Vec<String> = captures
                 .iter()
@@ -349,6 +404,7 @@ impl Inner {
             ));
             drop(captures);
             pipeline.finish();
+            self.phase = Phase::Idle;
             return;
         }
 
@@ -415,6 +471,7 @@ impl Inner {
                 let (state, reason) = probe::state_name(&state);
                 SourceView {
                     source: probe::source_name(source),
+                    speaker: talknavi_core::Speaker::from(source).label().into(),
                     state,
                     reason,
                     level,
@@ -428,6 +485,7 @@ impl Inner {
         AppView {
             phase: match self.phase {
                 Phase::Idle => talknavi_view::Phase::Idle,
+                Phase::Starting => talknavi_view::Phase::Starting,
                 Phase::Running(_) => talknavi_view::Phase::Running,
                 Phase::Finishing => talknavi_view::Phase::Finishing,
             },
@@ -541,6 +599,8 @@ pub(crate) mod tests {
         lost: Arc<Mutex<HashMap<Source, String>>>,
         notices: Arc<Mutex<Vec<Notice>>>,
         pub(crate) permission: Arc<Mutex<Option<Permission>>>,
+        /// While true, opening a source waits, as when macOS asks for a permission.
+        hold: Arc<Mutex<bool>>,
     }
 
     impl Hands {
@@ -593,7 +653,10 @@ pub(crate) mod tests {
         let hands = Hands::default();
         let (h, n, p) = (hands.clone(), hands.clone(), hands.clone());
         let world = World {
-            open: Box::new(move |source, sink| {
+            open: Arc::new(move |source, sink| {
+                while *h.hold.lock().unwrap() {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
                 if let Some(error) = h.refuse.lock().unwrap().get(&source) {
                     return Err(error.clone());
                 }
@@ -710,8 +773,13 @@ pub(crate) mod tests {
         let mut told: Vec<Shown> = hands.states().into_iter().map(|v| v.phase).collect();
         told.dedup();
         assert!(
-            told == [Shown::Idle, Shown::Running, Shown::Finishing, Shown::Idle]
-                || told == [Shown::Idle, Shown::Running, Shown::Idle],
+            told == [
+                Shown::Idle,
+                Shown::Starting,
+                Shown::Running,
+                Shown::Finishing,
+                Shown::Idle
+            ] || told == [Shown::Idle, Shown::Starting, Shown::Running, Shown::Idle],
             "{told:?}"
         );
     }
@@ -1055,23 +1123,65 @@ pub(crate) mod tests {
     fn while_the_probe_holds_the_devices_start_is_refused_and_the_window_knows() {
         let (recorder, hands, _) = ready("probing");
         assert!(recorder.view().can_start());
-        assert!(recorder.begin_probe());
+        let hold = recorder.begin_probe().expect("no session, no other probe");
         let view = recorder.view();
         assert!(view.probing && !view.can_start());
         // A second probe is refused too.
-        assert!(!recorder.begin_probe());
+        assert!(recorder.begin_probe().is_none());
         assert_eq!(recorder.start().phase, Shown::Idle);
         assert!(hands.opened.lock().unwrap().is_empty());
         // The window was told without asking.
         assert_eq!(hands.states().last(), Some(&view));
 
-        recorder.end_probe();
+        drop(hold);
         assert!(recorder.view().can_start());
         assert_eq!(recorder.start().phase, Shown::Running);
         // No probe during a session: the session holds the devices.
-        assert!(!recorder.begin_probe());
+        assert!(recorder.begin_probe().is_none());
         recorder.stop();
         until("idle", || recorder.view().phase == Shown::Idle);
+    }
+
+    #[test]
+    fn while_the_devices_open_the_recorder_answers_and_says_it_is_starting() {
+        let (recorder, hands, _) = ready("starting");
+        *hands.hold.lock().unwrap() = true;
+        let starting = {
+            let recorder = recorder.clone();
+            std::thread::spawn(move || recorder.start())
+        };
+        until("the devices are being opened", || {
+            recorder.view().phase == Shown::Starting
+        });
+        // The other commands answer meanwhile, and refuse what cannot work yet.
+        assert!(!recorder.view().can_start() && !recorder.view().can_probe());
+        assert!(recorder.begin_probe().is_none());
+        assert_eq!(recorder.start().phase, Shown::Starting);
+        assert_eq!(recorder.stop().phase, Shown::Starting);
+        assert_eq!(recorder.retry_file().phase, Shown::Starting);
+        recorder.tick();
+
+        *hands.hold.lock().unwrap() = false;
+        assert_eq!(starting.join().unwrap().phase, Shown::Running);
+        assert_eq!(
+            *hands.opened.lock().unwrap(),
+            [Source::Microphone, Source::ComputerAudio]
+        );
+        recorder.stop();
+        until("idle", || recorder.view().phase == Shown::Idle);
+    }
+
+    #[test]
+    fn a_probe_that_breaks_still_gives_the_devices_back() {
+        let (recorder, _, _) = ready("probe-breaks");
+        let hold = recorder.begin_probe().expect("no session, no other probe");
+        let ended = std::thread::spawn(move || {
+            let _hold = hold;
+            panic!("the probe broke (this panic is expected)");
+        })
+        .join();
+        assert!(ended.is_err());
+        assert!(recorder.view().can_start());
     }
 
     #[test]

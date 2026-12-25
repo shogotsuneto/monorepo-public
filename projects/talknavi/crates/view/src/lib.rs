@@ -32,7 +32,8 @@ macro_rules! names {
 }
 pub(crate) use names;
 
-/// Which source. The states below travel as their snake-case names, and are compared as enums on
+/// Which source: the device, for what is about the device (which permission to name). The label of
+/// its lines is `SourceView::speaker`. The states below travel as their snake-case names, and are compared as enums on
 /// both sides, so that a misspelt state does not compile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -44,16 +45,6 @@ names!(SourceName {
     Microphone = "microphone",
     Computer = "computer",
 });
-
-impl SourceName {
-    /// The label of its lines.
-    pub fn speaker(self) -> &'static str {
-        match self {
-            SourceName::Microphone => "me",
-            SourceName::Computer => "other",
-        }
-    }
-}
 
 /// What a source is doing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +72,8 @@ names!(SourceStatus {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SourceView {
     pub source: SourceName,
+    /// The label of its lines, as the app gives it (`me` or `other`).
+    pub speaker: String,
     pub state: SourceStatus,
     /// Why, in plain words, when the state alone does not say.
     pub reason: Option<String>,
@@ -118,6 +111,7 @@ mod tests {
         let probe = ProbeView {
             sources: vec![SourceView {
                 source: SourceName::Microphone,
+                speaker: "me".into(),
                 state: SourceStatus::NotPermitted,
                 reason: None,
                 level: 0.0,
@@ -128,7 +122,7 @@ mod tests {
         let json = serde_json::to_string(&probe).unwrap();
         assert_eq!(
             json,
-            r#"{"sources":[{"source":"microphone","state":"not_permitted","reason":null,"level":0.0,"peak":0.5}],"left":7}"#
+            r#"{"sources":[{"source":"microphone","speaker":"me","state":"not_permitted","reason":null,"level":0.0,"peak":0.5}],"left":7}"#
         );
         assert_eq!(serde_json::from_str::<ProbeView>(&json).unwrap(), probe);
     }

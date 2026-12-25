@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use talknavi_capture::{Capture, CaptureError, Chunk, Permission};
-use talknavi_core::{Source, SourceState};
+use talknavi_core::{Source, SourceState, Speaker};
 use talknavi_view::{ProbeView, SourceName, SourceStatus, SourceView};
 
 /// A sample louder than this is sound. A refused permission and a computer that plays nothing both
@@ -143,6 +143,7 @@ pub fn run(probe: &Probe, report: &mut dyn FnMut(ProbeView)) {
                 let (state, reason) = state_name(&state);
                 SourceView {
                     source: source_name(probed.source),
+                    speaker: Speaker::from(probed.source).label().into(),
                     state,
                     reason,
                     level,
@@ -308,6 +309,7 @@ mod tests {
             vec![
                 SourceView {
                     source: SourceName::Microphone,
+                    speaker: "me".into(),
                     state: SourceStatus::Capturing,
                     reason: None,
                     level: 0.0,
@@ -315,6 +317,7 @@ mod tests {
                 },
                 SourceView {
                     source: SourceName::Computer,
+                    speaker: "other".into(),
                     state: SourceStatus::Waiting,
                     reason: None,
                     level: 0.0,

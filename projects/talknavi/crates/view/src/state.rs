@@ -17,18 +17,21 @@ pub const REVEAL_COMMAND: &str = "reveal";
 /// Tries again to write the lines of the last session that are not in its file.
 pub const RETRY_FILE_COMMAND: &str = "retry_file";
 
-/// Where the recorder stands: no session, a session running, or one being finished.
+/// Where the recorder stands: no session, one starting, one running, or one being finished.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     #[default]
     Idle,
+    /// Start was pressed; the devices are being opened.
+    Starting,
     Running,
     /// Stop was pressed; the last lines are still being recognised and written.
     Finishing,
 }
 names!(Phase {
     Idle = "idle",
+    Starting = "starting",
     Running = "running",
     Finishing = "finishing",
 });
@@ -105,28 +108,27 @@ impl AppView {
 /// What the window says about a source during a session; nothing when there is nothing to say.
 pub fn status_text(source: &SourceView) -> Option<String> {
     let microphone = source.source == SourceName::Microphone;
-    let speaker = source.source.speaker();
+    let speaker = &source.speaker;
     match source.state {
-        SourceStatus::Waiting if microphone => Some("me: no sound from the microphone yet.".into()),
+        SourceStatus::Waiting if microphone => {
+            Some(format!("{speaker}: no sound from the microphone yet."))
+        }
         // macOS does not tell an app that this permission was refused: a refused source is
         // silent, like a computer that plays nothing (FR-020).
-        SourceStatus::Waiting => Some(
-            "other: no sound received from the computer yet. If something is playing, allow \
+        SourceStatus::Waiting => Some(format!(
+            "{speaker}: no sound received from the computer yet. If something is playing, allow \
              talknavi under System Settings > Privacy & Security > Screen & System Audio Recording \
              > System Audio Recording Only, then start again."
-                .into(),
-        ),
-        SourceStatus::NotPermitted if microphone => Some(
-            "me is not transcribed: talknavi is not allowed to use the microphone. Allow it under \
-             System Settings > Privacy & Security > Microphone, then start again."
-                .into(),
-        ),
-        SourceStatus::NotPermitted => Some(
-            "other is not transcribed: talknavi is not allowed to record the computer's audio. \
+        )),
+        SourceStatus::NotPermitted if microphone => Some(format!(
+            "{speaker} is not transcribed: talknavi is not allowed to use the microphone. Allow it \
+             under System Settings > Privacy & Security > Microphone, then start again."
+        )),
+        SourceStatus::NotPermitted => Some(format!(
+            "{speaker} is not transcribed: talknavi is not allowed to record the computer's audio. \
              Allow it under System Settings > Privacy & Security > Screen & System Audio \
              Recording, then start again."
-                .into(),
-        ),
+        )),
         SourceStatus::Failed => Some(format!(
             "{speaker} is not transcribed: {}",
             source.reason.as_deref().unwrap_or("the source stopped")
@@ -169,7 +171,7 @@ impl Lines {
     /// The recorder's phase changed: a new session starts with an empty window, and the lines of
     /// the last one stay until then.
     pub fn phase(&mut self, phase: Phase) {
-        if phase == Phase::Running && self.phase == Phase::Idle {
+        if phase == Phase::Running && matches!(self.phase, Phase::Idle | Phase::Starting) {
             self.lines.clear();
             self.following = true;
         }
@@ -203,6 +205,11 @@ mod tests {
     fn source(source: SourceName, state: SourceStatus, reason: Option<&str>) -> SourceView {
         SourceView {
             source,
+            speaker: match source {
+                SourceName::Microphone => "me",
+                SourceName::Computer => "other",
+            }
+            .into(),
             state,
             reason: reason.map(Into::into),
             level: 0.0,
@@ -248,6 +255,9 @@ mod tests {
         lines.add(line(2));
         lines.phase(Phase::Idle);
         assert_eq!(lines.lines.len(), 2);
+        // While the devices open the last lines still show: the start may fail.
+        lines.phase(Phase::Starting);
+        assert_eq!(lines.lines.len(), 2);
         lines.phase(Phase::Running);
         assert!(lines.lines.is_empty());
         assert!(lines.following);
@@ -268,6 +278,9 @@ mod tests {
         view.probing = true;
         assert!(!view.can_start() && !view.can_probe());
         view.probing = false;
+        // The devices are being opened.
+        view.phase = Phase::Starting;
+        assert!(!view.can_start() && !view.can_stop() && !view.can_probe());
         view.phase = Phase::Running;
         assert!(!view.can_start() && view.can_stop() && !view.can_probe());
         view.phase = Phase::Finishing;
@@ -321,11 +334,24 @@ mod tests {
             .unwrap(),
             "other is not transcribed: unplugged"
         );
+        // The words use the label the app gives.
+        let mut labelled = source(SourceName::Computer, SourceStatus::NotPermitted, None);
+        labelled.speaker = "other (meeting)".into();
+        assert!(
+            status_text(&labelled)
+                .unwrap()
+                .starts_with("other (meeting) is not transcribed:")
+        );
     }
 
     #[test]
     fn each_name_is_the_json_name() {
-        for phase in [Phase::Idle, Phase::Running, Phase::Finishing] {
+        for phase in [
+            Phase::Idle,
+            Phase::Starting,
+            Phase::Running,
+            Phase::Finishing,
+        ] {
             assert_eq!(
                 serde_json::to_string(&phase).unwrap(),
                 format!("\"{}\"", phase.name())

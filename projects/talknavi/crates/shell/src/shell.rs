@@ -66,15 +66,16 @@ fn reveal(app: tauri::State<App>) -> Result<(), String> {
 /// (`talknavi_view::PROBE_COMMAND`). Not during a session: the session holds the devices.
 #[tauri::command]
 fn probe(app: tauri::AppHandle) {
-    if !app.state::<App>().recorder.begin_probe() {
+    let Some(hold) = app.state::<App>().recorder.begin_probe() else {
         return;
-    }
-    // A thread of its own: the probe sleeps between its reports.
+    };
+    // A thread of its own: the probe sleeps between its reports. The hold ends the probe when
+    // the thread ends, also by a panic.
     std::thread::spawn(move || {
+        let _hold = hold;
         talknavi_app::probe::run_on_devices(&mut |view| {
             let _ = app.emit(PROBE_EVENT, view);
         });
-        app.state::<App>().recorder.end_probe();
     });
 }
 
