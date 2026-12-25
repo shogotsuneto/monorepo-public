@@ -207,10 +207,14 @@ lists the same.
   downloads nothing. Its version is written once, in `MODULE.bazel`; before any test runs,
   `e2e/browser.ts` compares the binary's `--version` with the one the locked `playwright-core`'s
   `browsers.json` names, and on a mismatch says what to change. Renovate's Playwright pull requests
-  carry that note. The firewall needs one domain, `cdn.playwright.dev`, not the plan's two. The
-  Linux x86-64 checksum is the one Bazel reported for CI's first download (pinned on first use); the
-  other two are taken from their downloads in the agent container once the firewall allows the
-  domain.
+  carry that note. **Firewall**: `cdn.playwright.dev/builds/cft/…` answers with a redirect (307) to
+  Google's own Chrome for Testing downloads, `storage.googleapis.com/chrome-for-testing-public/…`, so
+  the pins download from there directly and the container's firewall allows that one host instead of
+  the plan's two. It serves all of Google Cloud Storage, not only these files, which widens what the
+  container can reach; the maintainer chose it (2026-12-25) over keeping the firewall as it was, which
+  would have left the browser tests to CI and the host. The Linux x86-64 checksum is the one Bazel
+  reported for CI's first download (pinned on first use); the other two come from their downloads in
+  the agent container.
 - **R8**: confirmed with ibazel 0.28.0 (its npm package, run from a scratch directory, since the
   container image is not rebuilt yet): an edit reaches the running server in one sync. With port 3000
   taken, `next dev` serves on the next free port and prints it.

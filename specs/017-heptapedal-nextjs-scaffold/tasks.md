@@ -9,8 +9,9 @@ check are each written first and seen to fail.
 ## Phase 1: Setup
 
 - [X] T001 Open the draft pull request and ask for the go-ahead
-- [ ] T002 Ask the maintainer for the container steps (research R7): add `cdn.playwright.dev` to `.devcontainer/init-firewall.sh` (the plan's second domain turned out
-  not to be needed: research, "Found during implementation", R7); then write the
+- [ ] T002 Ask the maintainer for the container steps (research R7): allow `storage.googleapis.com` in `.devcontainer/init-firewall.sh` (the plan's two domains turned
+  out not to be the ones needed: research, "Found during implementation", R7; the agent writes the
+  change at the maintainer's request); then write the
   Chromium system libraries (the Debian packages Playwright lists for Chromium on Debian trixie) into
   `.devcontainer/Dockerfile`, push, and ask for the container to be recreated. Work on T003–T009
   goes on meanwhile

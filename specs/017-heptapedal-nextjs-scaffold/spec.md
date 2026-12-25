@@ -58,7 +58,7 @@ said to go on to the spec.
 | Lint the frontend | CI, in the lint build | Automatic |
 | Run the frontend locally for development | Agent in the container, or a person | One command |
 | Push the CI workflow change (the npm lockfile in the download cache key) | The maintainer | Pushes a diff given by the agent (the agent's token cannot push `.github/workflows/`) |
-| Allow Playwright's browser downloads in the container firewall | The maintainer | Adds `cdn.playwright.dev` to `.devcontainer/init-firewall.sh` (found blocked while planning) |
+| Allow Playwright's browser downloads in the container firewall | The maintainer | Accepts `storage.googleapis.com` in `.devcontainer/init-firewall.sh`, which the agent writes (found blocked while planning; the host found in implementation, see research) |
 | Add the browser's system libraries to the container image | Agent writes the `.devcontainer/Dockerfile` change; the maintainer recreates the container | Once (the container has none of them; found while planning) |
 | Check once on the host that the build, the tests and local development work | The maintainer, on the host (macOS) | Pastes one block given by the agent |
 

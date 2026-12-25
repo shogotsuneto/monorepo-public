@@ -4,7 +4,7 @@ Commands are in [contracts/targets.md](contracts/targets.md).
 
 ## Prerequisites
 
-- In the agent container: the firewall allows `cdn.playwright.dev`, and the container was recreated after the Chromium
+- In the agent container: the firewall allows `storage.googleapis.com`, and the container was recreated after the Chromium
   libraries were added to `.devcontainer/Dockerfile` (research R7).
 - On the host: the repository's usual tools (`mise install`), nothing else.
 

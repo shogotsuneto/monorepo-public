@@ -229,8 +229,9 @@ js_library(
 """,
         sha256 = sha256,
         strip_prefix = "chrome-headless-shell-" + suffix,
-        # Where Playwright itself downloads Chrome for Testing builds (playwright-core, cftUrl).
-        url = "https://cdn.playwright.dev/builds/cft/" + CHROME_HEADLESS_SHELL + "/" + folder + "/chrome-headless-shell-" + suffix + ".zip",
+        # Google's Chrome for Testing downloads, where Playwright's own CDN (cdn.playwright.dev/builds/cft)
+        # redirects; the container's firewall allows this host only.
+        url = "https://storage.googleapis.com/chrome-for-testing-public/" + CHROME_HEADLESS_SHELL + "/" + folder + "/chrome-headless-shell-" + suffix + ".zip",
     )
     for machine, folder, suffix, sha256 in [
         ("linux_arm64", "linux-arm64", "linux-arm64", ""),
