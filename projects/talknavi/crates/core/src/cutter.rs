@@ -64,7 +64,8 @@ pub struct Cut {
     pub samples: Vec<f32>,
 }
 
-struct Open {
+/// An utterance that has started and not yet ended.
+struct OpenUtterance {
     start_sample: u64,
     samples: Vec<f32>,
     /// One entry per frame of `samples`: was it loud.
@@ -73,6 +74,20 @@ struct Open {
     quiet_run: usize,
 }
 
+/// Cuts audio into utterances, one 20 ms frame at a time. It is in one of three states:
+///
+/// 1. Calibrating (the first `calibration_frames`): the frames' mean level becomes the noise floor,
+///    capped at `loudest_room`; the frames are kept in `recent`, in case they were speech.
+/// 2. Idle (`open` is `None`): a quiet frame pulls the floor toward its level; `recent` keeps the
+///    last `margin_frames`, and older audio is dropped. `start_frames` loud frames in a row open
+///    an utterance that begins with `recent`.
+/// 3. Open (`open` is `Some`): every frame is added. The floor only rises, to the lowest level of
+///    the last `steady_frames` (a sound that never dips is the room, not speech). `end_frames`
+///    quiet frames in a row close it (`close`); at `max_frames` it is cut at the quietest of the
+///    last `cut_window_frames`, and the rest stays open.
+///
+/// A closed or cut part becomes a `Cut` only if it holds `min_voiced_frames` loud frames (`keep`).
+/// A frame is loud above `floor_ratio` times the floor and above `min_level`.
 pub struct Cutter {
     config: CutterConfig,
     /// Samples not yet making a whole frame.
@@ -83,7 +98,7 @@ pub struct Cutter {
     loud_run: usize,
     /// The most recent frames while no utterance is open.
     recent: VecDeque<Vec<f32>>,
-    open: Option<Open>,
+    open: Option<OpenUtterance>,
 }
 
 impl Cutter {
@@ -121,64 +136,80 @@ impl Cutter {
         self.close(open)
     }
 
+    /// One frame: measured, then handled by the state the cutter is in (see `Cutter`).
     fn frame(&mut self, frame: &[f32], done: &mut Vec<Cut>) {
         let level = (frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32).sqrt();
-        // The first frames tell how loud the room is. They are kept as the most recent audio: if
-        // they were speech, the utterance that starts right after begins with them.
         let frame_number = (self.position / FRAME as u64) as usize;
         if frame_number < self.config.calibration_frames {
-            self.noise_floor += level / self.config.calibration_frames as f32;
-            if frame_number + 1 == self.config.calibration_frames {
-                self.noise_floor = self.noise_floor.min(self.config.loudest_room);
-            }
-            self.recent.push_back(frame.to_vec());
+            self.calibrating_frame(frame, level, frame_number);
             return;
         }
         let loud = level > (self.noise_floor * self.config.floor_ratio).max(self.config.min_level);
+        if self.open.is_some() {
+            self.open_frame(frame, level, loud, done);
+        } else {
+            self.idle_frame(frame, level, loud, frame_number);
+        }
+    }
 
-        let Some(open) = &mut self.open else {
-            // The floor follows the level while nobody speaks. The frames that are about to start
-            // an utterance are not the room: they must not raise it…
-            if !loud {
-                self.noise_floor = 0.95 * self.noise_floor + 0.05 * level;
-            }
-            self.loud_run = if loud { self.loud_run + 1 } else { 0 };
-            self.recent.push_back(frame.to_vec());
-            // Right after the first frames nothing is dropped yet: speech that began with them
-            // starts an utterance within `start_frames`.
-            let kept = if frame_number < self.config.calibration_frames + self.config.start_frames {
-                usize::MAX
-            } else {
-                self.config.margin_frames.max(self.config.start_frames)
-            };
-            while self.recent.len() > kept {
-                self.recent.pop_front();
-            }
-            if self.loud_run >= self.config.start_frames {
-                let kept = self.recent.len();
-                let mut open = Open {
-                    start_sample: self.position + FRAME as u64 - (kept * FRAME) as u64,
-                    samples: Vec::new(),
-                    loud: Vec::new(),
-                    levels: Vec::new(),
-                    quiet_run: 0,
-                };
-                for (i, f) in self.recent.drain(..).enumerate() {
-                    open.samples.extend_from_slice(&f);
-                    // Only the frames that started the utterance are known to be loud.
-                    open.loud.push(i + self.config.start_frames >= kept);
-                    open.levels.push(if i + self.config.start_frames >= kept {
-                        level
-                    } else {
-                        0.0
-                    });
-                }
-                self.loud_run = 0;
-                self.open = Some(open);
-            }
-            return;
+    /// The first frames tell how loud the room is. They are kept as the most recent audio: if
+    /// they were speech, the utterance that starts right after begins with them.
+    fn calibrating_frame(&mut self, frame: &[f32], level: f32, frame_number: usize) {
+        self.noise_floor += level / self.config.calibration_frames as f32;
+        if frame_number + 1 == self.config.calibration_frames {
+            self.noise_floor = self.noise_floor.min(self.config.loudest_room);
+        }
+        self.recent.push_back(frame.to_vec());
+    }
+
+    /// Nobody speaks: the frame is kept as recent audio, and enough loud frames in a row open an
+    /// utterance that begins with it.
+    fn idle_frame(&mut self, frame: &[f32], level: f32, loud: bool, frame_number: usize) {
+        // The floor follows the level while nobody speaks. The frames that are about to start
+        // an utterance are not the room: they must not raise it…
+        if !loud {
+            self.noise_floor = 0.95 * self.noise_floor + 0.05 * level;
+        }
+        self.loud_run = if loud { self.loud_run + 1 } else { 0 };
+        self.recent.push_back(frame.to_vec());
+        // Right after the first frames nothing is dropped yet: speech that began with them
+        // starts an utterance within `start_frames`.
+        let kept = if frame_number < self.config.calibration_frames + self.config.start_frames {
+            usize::MAX
+        } else {
+            self.config.margin_frames.max(self.config.start_frames)
         };
+        while self.recent.len() > kept {
+            self.recent.pop_front();
+        }
+        if self.loud_run >= self.config.start_frames {
+            let kept = self.recent.len();
+            let mut open = OpenUtterance {
+                start_sample: self.position + FRAME as u64 - (kept * FRAME) as u64,
+                samples: Vec::new(),
+                loud: Vec::new(),
+                levels: Vec::new(),
+                quiet_run: 0,
+            };
+            for (i, f) in self.recent.drain(..).enumerate() {
+                open.samples.extend_from_slice(&f);
+                // Only the frames that started the utterance are known to be loud.
+                open.loud.push(i + self.config.start_frames >= kept);
+                open.levels.push(if i + self.config.start_frames >= kept {
+                    level
+                } else {
+                    0.0
+                });
+            }
+            self.loud_run = 0;
+            self.open = Some(open);
+        }
+    }
 
+    /// Somebody speaks: the frame is added; enough quiet closes the utterance, and one too long
+    /// for the model is cut.
+    fn open_frame(&mut self, frame: &[f32], level: f32, loud: bool, done: &mut Vec<Cut>) {
+        let open = self.open.as_mut().expect("an utterance is open");
         open.samples.extend_from_slice(frame);
         open.loud.push(loud);
         open.levels.push(level);
@@ -205,7 +236,7 @@ impl Cutter {
                 .unwrap_or(frames - 1)
                 .max(1);
             let mut open = self.open.take().expect("an utterance is open");
-            let rest = Open {
+            let rest = OpenUtterance {
                 start_sample: open.start_sample + (cut * FRAME) as u64,
                 samples: open.samples.split_off(cut * FRAME),
                 loud: open.loud.split_off(cut),
@@ -218,7 +249,7 @@ impl Cutter {
     }
 
     /// Ends an utterance after quiet: the quiet beyond the margin is left out.
-    fn close(&self, mut open: Open) -> Option<Cut> {
+    fn close(&self, mut open: OpenUtterance) -> Option<Cut> {
         let drop = open.quiet_run.saturating_sub(self.config.margin_frames);
         let frames = open.loud.len() - drop;
         open.samples.truncate(frames * FRAME);
@@ -226,7 +257,7 @@ impl Cutter {
         self.keep(open)
     }
 
-    fn keep(&self, open: Open) -> Option<Cut> {
+    fn keep(&self, open: OpenUtterance) -> Option<Cut> {
         let voiced = open.loud.iter().filter(|l| **l).count();
         (voiced >= self.config.min_voiced_frames).then_some(Cut {
             start_sample: open.start_sample,
