@@ -9,7 +9,7 @@ check are each written first and seen to fail.
 ## Phase 1: Setup
 
 - [X] T001 Open the draft pull request and ask for the go-ahead
-- [ ] T002 Ask the maintainer for the container steps (research R7): allow `storage.googleapis.com` in `.devcontainer/init-firewall.sh` (the plan's two domains turned
+- [X] T002 Ask the maintainer for the container steps (research R7): allow `storage.googleapis.com` in `.devcontainer/init-firewall.sh` (the plan's two domains turned
   out not to be the ones needed: research, "Found during implementation", R7; the agent writes the
   change at the maintainer's request); then write the
   Chromium system libraries (the Debian packages Playwright lists for Chromium on Debian trixie) into
@@ -59,7 +59,7 @@ check are each written first and seen to fail.
 
 Needs T002 done (firewall and container libraries).
 
-- [ ] T013 [US2] Pin Chrome for Testing's headless shell per machine in `MODULE.bazel`
+- [X] T013 [US2] Pin Chrome for Testing's headless shell per machine in `MODULE.bazel`
   (`http_archive`, Linux x86-64, Linux arm64, macOS arm64, sha256 each) and check its version
   against the locked `playwright-core` before the tests (`e2e/browser.ts`); rules_playwright does not
   fit Playwright 1.66 (research, "Found during implementation", R7; FR-008)
@@ -71,10 +71,10 @@ Needs T002 done (firewall and container libraries).
 - [X] T015 [US2] Add `:e2e` (`js_test` running Playwright with the browser and `:build` as data,
   `PLAYWRIGHT_BROWSERS_PATH` from the toolchain) to `projects/heptapedal/web/BUILD.bazel`; run it and
   see it fail on the placeholder page (no heading)
-- [ ] T016 [US2] Write the heading and the empty `<nav aria-label=…>` in
+- [X] T016 [US2] Write the heading and the empty `<nav aria-label=…>` in
   `projects/heptapedal/web/app/page.tsx` until `:e2e` passes; then change the heading text and see
   the failure message show expected and actual text; revert (SC-002)
-- [ ] T017 [US2] Run quickstart scenarios 3 and 4 (three parallel runs; warm-cache time under 60 s)
+- [X] T017 [US2] Run quickstart scenarios 3 and 4 (three parallel runs; warm-cache time under 60 s)
   and note the results for the pull request (Story 2 scenario 3, SC-003)
 - [X] T018 [US2] Write the CI cache-key change (add `pnpm-lock.yaml` to the `hashFiles` of the
   download cache in `.github/workflows/ci.yml`, research R7) as a diff for the maintainer to push;
@@ -96,7 +96,7 @@ Needs T002 done (firewall and container libraries).
   section in `projects/heptapedal/README.md` (FR-012)
 - [X] T022 [P] Check the root `README.md` and `AGENTS.md` "Build and test" for places that list the
   repository's languages, lockfiles or update steps, and add the npm ones
-- [ ] T023 Run `bazel test //...` and `bazel build --config=lint //...` in the container; check the
+- [X] T023 Run `bazel test //...` and `bazel build --config=lint //...` in the container; check the
   lockfile for one version per package (quickstart scenario 5, SC-001, SC-005); confirm the Leptos
   targets, `//projects/heptapedal:image_test` and the publish targets are unchanged and pass (FR-003,
   FR-013)

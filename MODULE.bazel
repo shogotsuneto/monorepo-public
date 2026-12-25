@@ -234,8 +234,8 @@ js_library(
         url = "https://storage.googleapis.com/chrome-for-testing-public/" + CHROME_HEADLESS_SHELL + "/" + folder + "/chrome-headless-shell-" + suffix + ".zip",
     )
     for machine, folder, suffix, sha256 in [
-        ("linux_arm64", "linux-arm64", "linux-arm64", ""),
+        ("linux_arm64", "linux-arm64", "linux-arm64", "92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9"),
         ("linux_x64", "linux64", "linux64", "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430"),
-        ("macos_arm64", "mac-arm64", "mac-arm64", ""),
+        ("macos_arm64", "mac-arm64", "mac-arm64", "e83e1a940a6cda44cdc72a07c85da0452997723018761cf560de28cb7d3535c7"),
     ]
 ]
