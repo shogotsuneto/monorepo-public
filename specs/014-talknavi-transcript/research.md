@@ -160,6 +160,26 @@ and checked first (plan, "Order of work").
   *and* the words are unsure, which lets these through. talknavi drops the text on the probability
   alone (above 0.6). What it may cost: speech over loud music could be dropped; to revisit if the
   hand checks show it.
+- **Tokens that are not speech, and the first token** (added after review of #23): the decoder
+  never chooses a token that is a symbol, a bracket or a music note, so that music or applause does
+  not come out as "♪" or "(applause)". `tiny`, `base` and `small` list these tokens in their
+  `config.json`; `large-v3-turbo`, at its pinned revision, lists them only in
+  `generation_config.json`, which is not downloaded, so none were suppressed, and its
+  `begin_suppress_tokens` names 50256 where end-of-text is 50257 (the first token could end the text
+  at once). Decision: find both in the tokenizer, as OpenAI's implementation does
+  (`non_speech_tokens`): the same 82 text tokens as tiny's list, and as turbo's
+  `generation_config.json` (checked against both files), and a blank and end-of-text for the first
+  token. Alternatives: download and pin `generation_config.json` as a fourth file of each model (a
+  change of the model's pins and of the files on the person's Mac); keep OpenAI's list as numbers in
+  the code (tied to one tokenizer).
+- **Repetition loops** (added after review of #23): Whisper can repeat a phrase until its window
+  is full, over noise or at the end of speech; decoding is greedy, so nothing stopped it before 224
+  tokens, and every line after it waited meanwhile. Decision: a phrase of up to 16 tokens repeated
+  three times in a row, spanning 16 tokens or more, ends the text, which keeps the phrase once. A
+  phrase said twice, or a short word said three times, is not stopped. Alternatives: OpenAI's
+  compression ratio with decoding again at a higher temperature (a compressor to add, and the
+  utterance decoded twice); a ratio check that drops the text (loses the words before the loop).
+  Not known: how often `large-v3-turbo` loops here; the hand checks would show it.
 - **In the container** (CPU, `tiny`, optimised): 2.4 times as fast as the speech on the public
   recording. Each utterance costs about a second whatever its length, because the model always
   works on 30 seconds. If short utterances are too slow on the Mac with the large model, giving the
@@ -346,6 +366,13 @@ and checked first (plan, "Order of work").
   milliseconds; a second keeps that from being taken for a gap. A clock set forward or back is a
   gap too, which keeps the times right. Alternatives: the device's own timestamps (cpal gives them,
   but they are the device's clock, not the time of day); counting only, as before.
+- **A device's clock drifts** (added after the second review of #23): a device's real rate differs
+  a little from its nominal one (50 to 100 parts per million), so the count and the clock drift
+  apart by a fraction of a second an hour, and after a few hours the drift was taken for a gap and
+  split a line in mid-speech. Within a second the count now follows the clock, by at most 0.5 % of
+  each chunk's length: far above any drift, and slow enough that one late chunk moves the times by
+  less than a millisecond. Alternative: setting the count from the clock whenever nobody speaks
+  (simpler, but each chunk's unevenness of tens of milliseconds would go into the times).
 
 ## R10. The transcript file
 
@@ -469,3 +496,21 @@ and checked first (plan, "Order of work").
   it runs, where Start used to do nothing without saying why.
 - **Start runs off the main thread**, so the window does not stand still while a missing device is
   tried three times.
+
+### Added 2026-12-25: after the second review of #23
+
+- **Start does not hold the recorder's lock while the devices open.** Opening them can take a
+  second (three tries for a missing device), and longer if macOS keeps a device from starting while
+  it asks for a permission (not known, R12; issue #27). Meanwhile the window's other commands, on the
+  main thread, waited for the lock and the window stood still. The phase is now `Starting` while the
+  devices open: Start and the probe are refused and the window says "Starting…". Alternative: make
+  every command run off the main thread (smaller, but the buttons would stay enabled meanwhile).
+- **The probe's hold is released on every way out of its thread**, a panic included: `begin_probe`
+  returns a hold that ends the probe when dropped. Before, a panic in the probe left Start refused
+  until the app was restarted.
+- **A source's label travels with it** (`SourceView.speaker`), filled from `Speaker` as the lines'
+  labels are, and the window's words about a source use it. `view` builds for the browser and does
+  not depend on `core`, so it had a copy of the mapping; a later spec giving "other" finer labels
+  changes one place now.
+- **The cutter's three states** (calibrating, idle, open) are written out on `Cutter`, and its frame
+  is handled by one function per state; the behaviour is the same.

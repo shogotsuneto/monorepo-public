@@ -64,7 +64,9 @@ line: capture has ended, waiting utterances are still recognised (US2, scenario 
 Lives as long as the app. Runs sessions, one at a time, and keeps what outlives them: the model, the
 model's state, and the last session's file and any lines not in it.
 
-Phases: `Idle → Running → Finishing → Idle` (`Idle`: no session). Start is refused unless `Idle`,
+Phases: `Idle → Starting → Running → Finishing → Idle` (`Idle`: no session; `Starting`: the
+devices are being opened, without the recorder's lock, so the window's other commands answer
+meanwhile; back to `Idle` when none opens). Start is refused unless `Idle`,
 while the probe holds the devices, and until the model is `Ready`. Lines a session could not write
 by its end are kept until the next Start, with "Try again" offered (review of #23).
 
@@ -93,7 +95,8 @@ in this slice: the window and the transcript file. See [contracts/parts.md](cont
 
 What the window is told ([contracts/parts.md](contracts/parts.md)). `LineView` is a
 `TranscriptLine` with its time already written as text. `AppView` carries the recorder's phase,
-each source's state, the model's state and download progress, whether the probe runs, the file's
+each source's state and the label of its lines (as the app gives it, so the window has no copy of
+`Speaker`), the model's state and download progress, whether the probe runs, the file's
 location, at most one failure of the session, and the file's failure with the number of lines not in
 it. The states travel as snake-case names of enums that both sides share. The window's own state is which lines it holds, and `following`: true while the
 newest line is kept visible, false once the person scrolls back, true again on "jump to newest"

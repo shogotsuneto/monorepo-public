@@ -51,7 +51,7 @@ The window has no logic of its own: it sends commands and shows what events tell
 | window → app | `retry_file` | none; tries again to write the last session's lines not in its file; the reply is the new `AppView` |
 | window → app | `probe` | none; runs the 10 s probe, unless a session runs |
 | app → window | `line` | `LineView`: time as text, speaker, text, sequence |
-| app → window | `state` | `AppView`: the recorder's phase, each source's state, the model's state and download progress, whether the probe runs, the file's location, a failure in plain words, the file's failure and lines not in it |
+| app → window | `state` | `AppView`: the recorder's phase (`idle`, `starting`, `running`, `finishing`), each source's state and label, the model's state and download progress, whether the probe runs, the file's location, a failure in plain words, the file's failure and lines not in it |
 | app → window | `probe` | `ProbeView`: each source's level and state, seconds left |
 
 A later panel is a new set of events on the same carrier. Payloads are `serde` types; a change that

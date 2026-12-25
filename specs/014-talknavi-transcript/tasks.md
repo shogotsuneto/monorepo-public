@@ -227,6 +227,12 @@ off the main thread, dark-mode colours, line times after a gap, the file on a fu
 failure and "Try again", the note when the GPU is not used (research R3, R9, R10 and the 2026-12-21
 section).
 
+Review of #23, second pass (2026-12-25), done the same way: the devices opened without the
+recorder's lock (`Starting`), the probe's hold released on every way out, the speaker label sent with
+each source, the slow drift of a device's clock, the cutter's states written out, tokens that are not
+speech found in the tokenizer, a guard against repetition loops, and tests for 8 kHz audio and for
+the count of lines not in the file (research R3, R9 and the 2026-12-25 section).
+
 ## Dependencies & Execution Order
 
 - Phase 1 → Phase 2 → Phases 3 to 5 → Phase 6. T002 gates everything after it.
