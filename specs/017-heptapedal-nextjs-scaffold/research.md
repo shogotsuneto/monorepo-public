@@ -189,7 +189,9 @@ lists the same.
   the Go SDK's download list (from `go.dev`, which the agent container cannot reach) in
   `MODULE.bazel.lock`, so CI's `--lockfile_mode=error` failed on the container's lockfile. The ESLint
   aspect is instead a small one in `tools/lint/linters.bzl` (about forty lines: ESLint over each
-  `js_library`'s own files, its dependencies as inputs, any finding failing the action), and no Go
+  `js_library`'s own files, its dependencies as inputs, any finding failing the action; libraries of
+  external repositories are skipped, after the macOS host check failed on the `.js` resources of the
+  macOS headless shell, which the Linux builds do not carry), and no Go
   module is in the build. ESLint 9.39.5: `eslint-plugin-react` (through `eslint-config-next`) does not accept ESLint
   10. ESLint is a dependency of the root workspace package, shared by every project's lint
   (`//tools/lint:eslint`); each project's `eslint.config.mjs` is found from the linted file

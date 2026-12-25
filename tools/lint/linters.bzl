@@ -1,6 +1,6 @@
 """ESLint as part of the lint build: `bazel build --config=lint //...` (.bazelrc).
 
-The aspect visits every js_library and runs ESLint over the library's own files, with the library's
+The aspect visits every js_library of this repository (not of external ones) and runs ESLint over the library's own files, with the library's
 dependencies (its npm packages and the project's eslint.config.mjs) as inputs. Each JavaScript
 project keeps its eslint.config.mjs next to its sources and lists it in a dependency of its
 libraries; ESLint finds it from the linted file's directory (ESLint 10's lookup, turned on by a flag
@@ -18,6 +18,11 @@ _LINTED = ["js", "mjs", "cjs", "ts", "mts", "cts", "tsx", "jsx"]
 
 def _eslint_aspect_impl(target, ctx):
     if ctx.rule.kind != "js_library" or JsInfo not in target:
+        return []
+
+    # Only this repository's code: an external repository's library (the headless shell's files,
+    # whose macOS build carries .js resources) is not ours to lint.
+    if target.label.workspace_name:
         return []
     info = target[JsInfo]
     srcs = [f for f in info.sources.to_list() if f.extension in _LINTED]
