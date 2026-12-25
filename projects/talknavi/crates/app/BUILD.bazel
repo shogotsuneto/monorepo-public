@@ -1,0 +1,50 @@
+load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+# crate_universe reads the manifest (root MODULE.bazel).
+exports_files(["Cargo.toml"])
+
+_LOCAL = [
+    "//projects/talknavi/crates/capture",
+    "//projects/talknavi/crates/core",
+    "//projects/talknavi/crates/recognize",
+    "//projects/talknavi/crates/view",
+]
+
+rust_library(
+    name = "app",
+    srcs = glob(
+        ["src/**/*.rs"],
+        exclude = ["src/bin/**"],
+    ),
+    aliases = aliases(),
+    crate_name = "talknavi_app",
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    version = "0.1.0",
+    visibility = ["//projects/talknavi:__subpackages__"],
+    deps = all_crate_deps(normal = True) + _LOCAL,
+)
+
+rust_test(
+    name = "app_test",
+    size = "small",
+    aliases = aliases(
+        normal_dev = True,
+        proc_macro_dev = True,
+    ),
+    crate = ":app",
+    proc_macro_deps = all_crate_deps(proc_macro_dev = True),
+    deps = all_crate_deps(normal_dev = True),
+)
+
+# `bazel run //projects/talknavi/crates/app:transcribe -- [--model NAME] FILE.wav`
+# (specs/014-talknavi-transcript/contracts/parts.md).
+rust_binary(
+    name = "transcribe",
+    srcs = ["src/bin/transcribe.rs"],
+    aliases = aliases(),
+    edition = "2024",
+    proc_macro_deps = all_crate_deps(proc_macro = True),
+    deps = all_crate_deps(normal = True) + _LOCAL + [":app"],
+)

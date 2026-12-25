@@ -66,6 +66,32 @@ expect "where to add it is named" 1 "MODULE.bazel"
 module leptos serde wasm-bindgen gloo
 expect "a spec no crate depends on" 1 "gloo: in crate_wasm.spec, not a dependency of the browser half"
 
+cat > "$dir/ui.toml" <<'TOML'
+[package]
+name = "talknavi-ui"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+view = { path = "../view" }
+js-sys = { workspace = true }
+leptos = { workspace = true }
+TOML
+# expect_more NAME WANT_EXIT WANT_OUTPUT: with a second browser-side crate
+expect_more() {
+  local out code
+  out=$(bash "$check" "$dir/MODULE.bazel" "$dir/app.toml" "$dir/frontend.toml" "$dir/ui.toml" 2>&1)
+  code=$?
+  if [[ $code -ne $2 || "$out" != *"$3"* ]]; then
+    echo "FAIL [$1]: exit $code, want $2 with '$3'; output:"$'\n'"$out" >&2
+    failures=$((failures + 1))
+  else
+    echo "ok   [$1]"
+  fi
+}
+module leptos serde wasm-bindgen js-sys
+expect_more "a second browser-side crate's dependencies count" 0 "OK"
+module leptos serde wasm-bindgen
+expect_more "a second browser-side crate's dependency without a spec" 1 "js-sys: a dependency of the browser half, not in crate_wasm.spec"
+
 module
 printf '' > "$dir/MODULE.bazel"
 expect "no specs found" 2 "no crate_wasm.spec found"

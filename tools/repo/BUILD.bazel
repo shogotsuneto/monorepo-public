@@ -249,10 +249,12 @@ sh_test(
         "$(rootpath //:MODULE.bazel)",
         "$(rootpath //projects/heptapedal/crates/app:Cargo.toml)",
         "$(rootpath //projects/heptapedal/crates/frontend:Cargo.toml)",
+        "$(rootpath //projects/talknavi/crates/ui:Cargo.toml)",
     ],
     data = [
         "//:MODULE.bazel",
         "//projects/heptapedal/crates/app:Cargo.toml",
         "//projects/heptapedal/crates/frontend:Cargo.toml",
+        "//projects/talknavi/crates/ui:Cargo.toml",
     ],
 )

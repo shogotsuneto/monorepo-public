@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # The tool: checks that the browser-only crate universe lists the browser half's dependencies.
 #
-#   check_wasm_specs.sh MODULE_BAZEL APP_CARGO_TOML FRONTEND_CARGO_TOML
+#   check_wasm_specs.sh MODULE_BAZEL APP_CARGO_TOML FRONTEND_CARGO_TOML [WASM_CARGO_TOML...]
 #
 # The names in MODULE.bazel's crate_wasm.spec calls must be the dependencies of the browser half:
 # the app crate's dependencies that are not optional (the optional ones are server-only), and the
 # frontend crate's wasm dependencies; path dependencies are crates of the repository. Versions are not
 # compared here: tools/repo/check_wasm_lockfile.sh does that
-# (specs/012-heptapedal-site-bazel/research.md, R1).
+# (specs/012-heptapedal-site-bazel/research.md, R1). Further manifests are other browser-side crates,
+# read like the frontend crate (talknavi's `ui`: specs/014-talknavi-transcript/research.md, R2).
 set -euo pipefail
 
 specs=$(tr '\n' ' ' < "$1" | grep -o 'crate_wasm\.spec([^)]*)' \
@@ -23,9 +24,13 @@ deps() {
     /^\[/ { inside = ($0 == want); next }
     inside && /^[A-Za-z0-9_-]+ *=/ && !/optional *= *true/ && !/path *=/ { sub(/ *=.*/, ""); print }' "$1"
 }
+app=$2
+shift 2
 wanted=$( {
-  deps "$2" '[dependencies]'
-  deps "$3" "[target.'cfg(target_arch = \"wasm32\")'.dependencies]"
+  deps "$app" '[dependencies]'
+  for manifest in "$@"; do
+    deps "$manifest" "[target.'cfg(target_arch = \"wasm32\")'.dependencies]"
+  done
 } | LC_ALL=C sort -u)
 
 problems=$(
