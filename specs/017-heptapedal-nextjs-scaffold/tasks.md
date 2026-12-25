@@ -100,16 +100,16 @@ Needs T002 done (firewall and container libraries).
   lockfile for one version per package (quickstart scenario 5, SC-001, SC-005); confirm the Leptos
   targets, `//projects/heptapedal:image_test` and the publish targets are unchanged and pass (FR-003,
   FR-013)
-- [ ] T024 Give the maintainer the host-check block (quickstart scenario 7: scenarios 1, 3 and 6 on
+- [X] T024 Give the maintainer the host-check block (quickstart scenario 7: scenarios 1, 3 and 6 on
   macOS, one paste-in block) and fix what it finds (SC-004)
-- [ ] T025 Check that CI passes on the pull request and report it (SC-001); confirm `tasks.md`
+- [X] T025 Check that CI passes on the pull request and report it (SC-001); confirm `tasks.md`
   matches what was done; mark the pull request ready with the
   description from `.github/pull_request_template.md` (decisions made without asking, changes from
   the plan, the SC-002 failure checks)
 
 Work that can only be done after the merge: the first CI run on `main` that saves the download cache
 with `pnpm-lock.yaml` in its key (the next pull request's restore should hit it) — an issue, linked
-under "Not verified".
+under "Not verified" (issue #34).
 
 ## Dependencies
 
