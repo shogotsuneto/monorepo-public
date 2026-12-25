@@ -8,6 +8,9 @@ bazel_dep(name = "rules_rust", version = "0.75.0")
 bazel_dep(name = "rules_oci", version = "2.3.5")
 bazel_dep(name = "rules_pkg", version = "1.4.0")
 bazel_dep(name = "rules_shell", version = "0.6.1")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "rules_nodejs", version = "6.7.7")
+bazel_dep(name = "aspect_rules_js", version = "3.6.1")
 
 # --- Rust toolchain: one version for every project (keep .mise.toml in step;
 # //tools/repo:policy_test checks it) ---
@@ -172,3 +175,67 @@ oci.pull(
     ],
 )
 use_repo(oci, "distroless_cc", "distroless_cc_linux_amd64", "distroless_cc_linux_arm64_v8")
+
+# --- JavaScript (specs/017-heptapedal-nextjs-scaffold/research.md, R1 and R2) ---
+# Node: one version for every project.
+node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+node.toolchain(node_version = "24.22.1")
+use_repo(node, "nodejs_toolchains")
+
+# pnpm, the one that writes pnpm-lock.yaml (tools/repo/repin.sh) and the one rules_js reads it with.
+pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+use_repo(pnpm, "pnpm")
+
+# npm packages, from the root workspace's lockfile. After changing a version in pnpm-workspace.yaml:
+# tools/repo/repin.sh, and commit pnpm-lock.yaml and MODULE.bazel.lock.
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    data = [
+        "//:package.json",
+        "//:pnpm-workspace.yaml",
+        "//projects/heptapedal/web:package.json",
+    ],
+    pnpm_lock = "//:pnpm-lock.yaml",
+)
+use_repo(npm, "npm")
+
+
+# Chrome for Testing's headless shell, the browser of heptapedal's browser tests, one per machine
+# (macOS on Apple silicon, Linux on arm64 and x86-64), pinned by SHA-256. Its version is the one the
+# Playwright in pnpm-lock.yaml expects (playwright-core's browsers.json, "chromium-headless-shell"):
+# the test compares the two before it runs and says what to change. Renovate does not see these pins.
+# To update, after a Playwright update: take browserVersion from that browsers.json, set it below,
+# and take each sha256 from its download (specs/017-heptapedal-nextjs-scaffold/research.md, R7).
+CHROME_HEADLESS_SHELL = "161.0.8219.4"
+
+[
+    http_archive(
+        name = "chrome_headless_shell_" + machine,
+        # js_library: a js_test takes files of another repository only through one (rules_js).
+        build_file_content = """load("@aspect_rules_js//js:defs.bzl", "js_library")
+
+js_library(
+    name = "executable",
+    srcs = ["chrome-headless-shell"],
+    visibility = ["//visibility:public"],
+)
+
+js_library(
+    name = "files",
+    srcs = glob(["**"]),
+    visibility = ["//visibility:public"],
+)
+""",
+        sha256 = sha256,
+        strip_prefix = "chrome-headless-shell-" + suffix,
+        # Google's Chrome for Testing downloads, where Playwright's own CDN (cdn.playwright.dev/builds/cft)
+        # redirects; the container's firewall allows this host only.
+        url = "https://storage.googleapis.com/chrome-for-testing-public/" + CHROME_HEADLESS_SHELL + "/" + folder + "/chrome-headless-shell-" + suffix + ".zip",
+    )
+    for machine, folder, suffix, sha256 in [
+        ("linux_arm64", "linux-arm64", "linux-arm64", "92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9"),
+        ("linux_x64", "linux64", "linux64", "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430"),
+        ("macos_arm64", "mac-arm64", "mac-arm64", "e83e1a940a6cda44cdc72a07c85da0452997723018761cf560de28cb7d3535c7"),
+    ]
+]

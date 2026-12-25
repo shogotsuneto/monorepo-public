@@ -183,7 +183,7 @@ Bazel decides. `//...` works from any directory.
 
 ```sh
 bazel test //...                    # all tests
-bazel build --config=lint //...     # clippy + rustfmt
+bazel build --config=lint //...     # clippy + rustfmt + ESLint
 ```
 
 Run at least both before calling a change done (CI runs the same).
@@ -219,6 +219,9 @@ One version of each external dependency for the whole repository (constitution I
   of a crate built for the browser also goes into `MODULE.bazel` as a `crate_wasm.spec` (name and
   features; README "Updating a crate"). On an update bot's crate pull request, CI fails until the
   script is run on its branch and the lockfiles committed.
+- npm: add the version to the catalog in the root `pnpm-workspace.yaml`; in a package's `package.json`
+  write `"catalog:"`; then `tools/repo/repin.sh`, which also refreshes `pnpm-lock.yaml` (README
+  "Updating an npm package").
 - Tools: pin in `.mise.toml`; tools only the agent container needs, in `.mise.agent.toml`. Bazel modules and toolchains: `MODULE.bazel`.
 - The Rust version is written twice, in `.mise.toml` (IDE/cargo) and `MODULE.bazel` (Bazel); a test keeps them equal.
 - Finish with `bazel build //...` to refresh `MODULE.bazel.lock`, and commit every lockfile.

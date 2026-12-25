@@ -20,6 +20,10 @@ DOMAINS=(
   static.rust-lang.org static.crates.io index.crates.io crates.io
   # Node and npm
   nodejs.org registry.npmjs.org
+  # Chrome for Testing's headless shell, which heptapedal's browser tests run, from Google's
+  # downloads (chrome-for-testing-public). The host serves all of Google Cloud Storage, not only these
+  # files: accepted by the maintainer (specs/017-heptapedal-nextjs-scaffold)
+  storage.googleapis.com
   # mise
   mise.jdx.dev mise-versions.jdx.dev
   # PyPI (the Spec Kit CLI, installed by mise's pypi backend when .mise.toml differs from the image)

@@ -166,6 +166,9 @@ repository it was imported from (`ORIGIN`).
   bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt, both halves
   ```
 
+- **Next.js frontend**: [`web/`](web/README.md) is the next web UI, a placeholder for now, built and
+  tested (browser tests included) by the same `bazel test`. The Leptos UI stays the served one until
+  the new frontend covers it.
 - **Image**: `//projects/heptapedal:image` is the application's container image, assembled by Bazel
   from the server, the agent authorization server, the optimized site, the migrations and the `sqlx`
   command, on Linux only; `image_test` checks it against

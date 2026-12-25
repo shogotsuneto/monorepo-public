@@ -1,0 +1,195 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_run_devserver")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@npm//projects/heptapedal/web:@playwright/test/package_json.bzl", playwright_bin = "bin")
+load("@npm//projects/heptapedal/web:next/package_json.bzl", next_bin = "bin")
+load("@npm//projects/heptapedal/web:typescript/package_json.bzl", typescript_bin = "bin")
+
+package(default_visibility = ["//projects/heptapedal:__subpackages__"])
+
+exports_files(["package.json"], visibility = ["//visibility:public"])
+
+# node_modules/ for this package: every dependency in package.json, from the root lockfile.
+npm_link_all_packages(name = "node_modules")
+
+# The app's sources and configuration, without the tests.
+APP_SRCS = glob(["app/**"]) + [
+    "next.config.ts",
+    "package.json",
+    "postcss.config.mjs",
+    "tsconfig.json",
+]
+
+# The browser tests and their configuration.
+E2E_SRCS = glob(["e2e/**"]) + ["playwright.config.ts"]
+
+# The production build: `next build` on a copy of this package in Bazel's output tree, output .next/
+# (specs/017-heptapedal-nextjs-scaffold/research.md, R3). It fails on a type error in the app.
+next_bin.next(
+    name = "build",
+    srcs = APP_SRCS + [
+        ":node_modules/@tailwindcss/postcss",
+        ":node_modules/@types/node",
+        ":node_modules/@types/react",
+        ":node_modules/@types/react-dom",
+        ":node_modules/next",
+        ":node_modules/react",
+        ":node_modules/react-dom",
+        ":node_modules/tailwindcss",
+        ":node_modules/typescript",
+    ],
+    args = [
+        "build",
+        "--webpack",
+    ],
+    chdir = package_name(),
+    env = {"NEXT_TELEMETRY_DISABLED": "1"},
+    out_dirs = [".next"],
+)
+
+build_test(
+    name = "build_test",
+    targets = [":build"],
+)
+
+# next-env.d.ts, which Next writes in the package directory: generated here instead of committed
+# (constitution V). It points at the route types `next build` writes to .next/types.
+write_file(
+    name = "next_env",
+    out = "next-env.d.ts",
+    content = [
+        '/// <reference types="next" />',
+        '/// <reference types="next/image-types/global" />',
+        'import "./.next/types/routes.d.ts";',
+        'import "./.next/types/root-params.d.ts";',
+        "",
+    ],
+)
+
+# `tsc --noEmit` over the whole package: the app, its configuration and the end-to-end tests
+# (research R4). `next build` checks the app only.
+typescript_bin.tsc_test(
+    name = "typecheck",
+    size = "small",
+    args = [
+        "--noEmit",
+        "--project",
+        "tsconfig.json",
+    ],
+    chdir = package_name(),
+    data = APP_SRCS + E2E_SRCS + [
+        ":build",
+        ":next_env",
+        ":node_modules",
+    ],
+)
+
+# What the lint aspect (//tools/lint:linters.bzl) lints: the package's own code, with the ESLint
+# config and the packages it loads.
+js_library(
+    name = "eslint_config",
+    srcs = ["eslint.config.mjs"],
+    deps = [":node_modules/eslint-config-next"],
+)
+
+js_library(
+    name = "srcs",
+    srcs = glob(
+        [
+            "**/*.ts",
+            "**/*.tsx",
+            "**/*.mjs",
+        ],
+        exclude = ["eslint.config.mjs"],
+    ),
+    deps = [
+        ":eslint_config",
+        ":node_modules",
+    ],
+)
+
+# Local development: `next dev` on the package's sources. `bazel run` starts it; under
+# `ibazel run //projects/heptapedal/web:dev` an edit is carried into the running server and Next
+# reloads it (research R8). webpack, as for the build (research R3).
+next_bin.next_binary(name = "next")
+
+js_run_devserver(
+    name = "dev",
+    args = [
+        "dev",
+        "--webpack",
+    ],
+    chdir = package_name(),
+    data = APP_SRCS + [
+        ":node_modules",
+    ],
+    env = {"NEXT_TELEMETRY_DISABLED": "1"},
+    tool = ":next",
+)
+
+# The machines the browser tests run on; MODULE.bazel pins a headless shell for each.
+[
+    config_setting(
+        name = machine,
+        constraint_values = [
+            "@platforms//os:" + os,
+            "@platforms//cpu:" + cpu,
+        ],
+    )
+    for machine, os, cpu in [
+        ("linux_arm64", "linux", "aarch64"),
+        ("linux_x64", "linux", "x86_64"),
+        ("macos_arm64", "macos", "aarch64"),
+    ]
+]
+
+_NO_BROWSER = "No headless shell is pinned for this machine in MODULE.bazel (macOS on Apple silicon, Linux on arm64 and x86-64)."
+
+alias(
+    name = "chrome_headless_shell",
+    actual = select(
+        {
+            ":linux_arm64": "@chrome_headless_shell_linux_arm64//:executable",
+            ":linux_x64": "@chrome_headless_shell_linux_x64//:executable",
+            ":macos_arm64": "@chrome_headless_shell_macos_arm64//:executable",
+        },
+        no_match_error = _NO_BROWSER,
+    ),
+)
+
+alias(
+    name = "chrome_headless_shell_files",
+    actual = select(
+        {
+            ":linux_arm64": "@chrome_headless_shell_linux_arm64//:files",
+            ":linux_x64": "@chrome_headless_shell_linux_x64//:files",
+            ":macos_arm64": "@chrome_headless_shell_macos_arm64//:files",
+        },
+        no_match_error = _NO_BROWSER,
+    ),
+)
+
+# The browser tests: the production build started on a free port, opened by the headless shell
+# pinned in MODULE.bazel (research R7, contracts/targets.md).
+playwright_bin.playwright_test(
+    name = "e2e",
+    size = "medium",
+    args = [
+        "test",
+        "--config",
+        "playwright.config.ts",
+    ],
+    chdir = package_name(),
+    data = APP_SRCS + E2E_SRCS + [
+        ":build",
+        ":chrome_headless_shell",
+        ":chrome_headless_shell_files",
+        ":node_modules",
+    ],
+    env = {
+        # Read by e2e/browser.ts: the browser, relative to the runfiles.
+        "HEPTA_CHROME_HEADLESS_SHELL": "$(rlocationpath :chrome_headless_shell)",
+        "NEXT_TELEMETRY_DISABLED": "1",
+    },
+)

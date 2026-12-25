@@ -1,0 +1,34 @@
+# The npm workspace: every JavaScript package in the repository, and the single version of each
+# npm dependency (constitution II). Packages refer to these as "catalog:". After a change, run
+# tools/repo/repin.sh and commit pnpm-lock.yaml (specs/017-heptapedal-nextjs-scaffold/research.md, R2).
+packages:
+  - projects/heptapedal/web
+
+catalog:
+  "@playwright/test": 1.66.1
+  "@tailwindcss/postcss": 4.3.5
+  "@types/node": 24.19.5
+  "@types/react": 19.3.4
+  "@types/react-dom": 19.3.0
+  # 9.x: eslint-plugin-react (through eslint-config-next) does not accept ESLint 10 yet.
+  eslint: 9.39.5
+  eslint-config-next: 16.5.3
+  next: 16.5.3
+  react: 19.3.1
+  react-dom: 19.3.1
+  # Keep equal to the standalone Tailwind pins in MODULE.bazel (//tools/repo:tailwind_version_test).
+  tailwindcss: 4.3.5
+  # 6.0.x: typescript-eslint and eslint-config-next accept only < 6.1 (research R4).
+  typescript: 6.0.3
+  typescript-eslint: 8.77.0
+
+# Packages allowed to run install scripts. None of the locked packages has one (checked 2026-12-24);
+# rules_js asks for the list to be stated.
+allowBuilds: {}
+
+# Dependencies a package uses without declaring them (they work only where packages are hoisted).
+packageExtensions:
+  # Its parser loads next/dist/compiled/babel/eslint-parser.
+  eslint-config-next:
+    peerDependencies:
+      next: "*"

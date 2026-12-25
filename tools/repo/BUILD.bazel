@@ -256,3 +256,28 @@ sh_test(
         "//projects/heptapedal/crates/frontend:Cargo.toml",
     ],
 )
+
+# Tailwind's two forms, the standalone command in MODULE.bazel (the Leptos side) and the npm package
+# in the pnpm catalog (the Next.js side), at one version (specs/017-heptapedal-nextjs-scaffold,
+# research.md R6).
+sh_test(
+    name = "check_tailwind_version_test",
+    size = "small",
+    srcs = ["check_tailwind_version_test.sh"],
+    args = ["$(rootpath check_tailwind_version.sh)"],
+    data = ["check_tailwind_version.sh"],
+)
+
+sh_test(
+    name = "tailwind_version_test",
+    size = "small",
+    srcs = ["check_tailwind_version.sh"],
+    args = [
+        "$(rootpath //:MODULE.bazel)",
+        "$(rootpath //:pnpm-workspace.yaml)",
+    ],
+    data = [
+        "//:MODULE.bazel",
+        "//:pnpm-workspace.yaml",
+    ],
+)

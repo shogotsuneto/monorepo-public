@@ -1,0 +1,4 @@
+# node_modules directories a person's own `pnpm install` creates (for an editor, outside Bazel) hold
+# BUILD-like files and links Bazel must not load; Bazel's packages come from the lockfile
+# (specs/017-heptapedal-nextjs-scaffold/research.md, R2).
+ignore_directories(["**/node_modules"])

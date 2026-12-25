@@ -5,4 +5,5 @@ bazelisk = "1.30.0"
 rust = "1.96.0"     # For IDEs and cargo. Bazel builds use the hermetic toolchain from rules_rust (keep MODULE.bazel in step).
 uv = "0.12.21"      # Installs the pypi: tools below.
 gitleaks = "8.30.1" # Secret scanning; the same check runs in CI.
+bazel-watcher = "0.28.0"  # ibazel: reruns a Bazel target on save, e.g. `ibazel run //projects/heptapedal/web:dev` (specs/017-heptapedal-nextjs-scaffold/research.md, R8).
 "pypi:specify-cli" = "1.5.0"  # Spec Kit CLI (`specify`). After bumping, run `specify integration upgrade claude`, then bring .specify/templates/overrides/ into line (//tools/repo:spec_template_test).

@@ -1,0 +1,8 @@
+{
+  "name": "monorepo-public",
+  "private": true,
+  "description": "The repository's npm workspace root. Its only dependency is ESLint, shared by every project's lint (tools/lint); every version is in pnpm-workspace.yaml's catalog (constitution II).",
+  "devDependencies": {
+    "eslint": "catalog:"
+  }
+}

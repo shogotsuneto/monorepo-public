@@ -10,11 +10,14 @@ build:macos --@rules_rust//rust/settings:extra_exec_rustc_flags=-Cstrip=none
 
 test --test_output=errors
 
-# clippy and rustfmt as part of the build: bazel build --config=lint //...
+# clippy, rustfmt and ESLint as part of the build: bazel build --config=lint //...
 build:lint --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
 build:lint --output_groups=+clippy_checks
 build:lint --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
 build:lint --output_groups=+rustfmt_checks
+# ESLint, failing the build on a violation (specs/017-heptapedal-nextjs-scaffold/research.md, R5).
+build:lint --aspects=//tools/lint:linters.bzl%eslint
+build:lint --output_groups=+eslint_checks
 
 # The build that is published: link-time optimization for the server programs, as the release
 # profile in Cargo.toml asks of cargo. Used by heptapedal's publishing workflows only; it costs about
