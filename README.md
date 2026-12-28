@@ -263,10 +263,11 @@ builds and tests are Bazel targets, so `ci.yml` only calls `bazel test //...`, a
 bumps are applied by hand too (`renovate.json5`).
 
 1. Let the agent make the rest of the change and push it as usual. It keeps the workflow edit out
-   of what it pushes and shows you the diff instead.
-2. On the host, check out the branch, apply the workflow change (by hand, from the agent's diff,
-   or with an agent in confirm-each-action mode) and push it with your own credentials (SSH, or a
-   token with the `workflow` scope).
+   of what it pushes and writes it as a patch in the shared folder instead
+   (`.devcontainer/.share/container-to-host/`, see "Files by hand"), naming the files it changes.
+2. On the host, check out the branch, read the patch, apply it
+   (`git apply .devcontainer/.share/container-to-host/<name>.patch`) and push it with your own
+   credentials (SSH, or a token with the `workflow` scope).
 3. Ask the agent to pull the branch. It can keep pushing on top, as long as its own new commits
    leave `.github/workflows/` alone. A merge that brings in workflow changes from `main` can be
    refused too: rebase instead, or push that merge yourself.
