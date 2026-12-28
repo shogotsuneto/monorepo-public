@@ -1,0 +1,32 @@
+[package]
+name = "talknavi-recognize"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Whisper behind core's Recognizer trait, and the model's download
+# (specs/014-talknavi-transcript/research.md, R3 and R6).
+[lib]
+name = "talknavi_recognize"
+path = "src/lib.rs"
+
+[dependencies]
+talknavi-core = { path = "../core" }
+anyhow = { workspace = true }
+candle-core = { workspace = true }
+candle-nn = { workspace = true }
+candle-transformers = { workspace = true }
+tokenizers = { workspace = true }
+reqwest = { workspace = true, features = ["blocking"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+# On macOS the model runs on the GPU (Metal), with Accelerate for what stays on the CPU.
+[target.'cfg(target_os = "macos")'.dependencies]
+candle-core = { workspace = true, features = ["metal", "accelerate"] }
+candle-nn = { workspace = true, features = ["metal", "accelerate"] }
+candle-transformers = { workspace = true, features = ["metal", "accelerate"] }
+
+[dev-dependencies]
+hound = { workspace = true }

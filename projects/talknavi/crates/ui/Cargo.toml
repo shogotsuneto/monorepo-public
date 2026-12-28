@@ -1,0 +1,23 @@
+[package]
+name = "talknavi-ui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The window's content: a Leptos app compiled to wasm and shown by the shell's web view
+# (specs/014-talknavi-transcript/research.md, R2).
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Only for wasm, like heptapedal's frontend: features are resolved once for the whole workspace
+# (specs/009-heptapedal-bazel-build/research.md, R4). `hydrate` is the feature the browser-side crate
+# universe has; for a page without a server it behaves as `csr` does (research.md, R2).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+talknavi-view = { path = "../view" }
+console_error_panic_hook = { workspace = true }
+js-sys = { workspace = true }
+leptos = { workspace = true, features = ["hydrate"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }

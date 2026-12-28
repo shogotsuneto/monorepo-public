@@ -1,0 +1,23 @@
+[package]
+name = "talknavi-shell"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The Tauri program: opens the window, loads `ui`, and connects it to `app`. macOS only for now: on
+# Linux Tauri needs WebKitGTK, which is left to the Linux port (specs/014-talknavi-transcript/research.md, R2).
+[[bin]]
+name = "talknavi"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+talknavi-app = { path = "../app" }
+talknavi-view = { path = "../view" }
+serde_json = { workspace = true }
+# `custom-protocol`: the content is embedded in the binary; no development server.
+tauri = { workspace = true, features = ["custom-protocol"] }
+
+# Not behind the macOS condition: for a build dependency the condition would be read against the
+# machine that builds, and the macOS type-check runs on Linux (build/check-macos.sh).
+[build-dependencies]
+tauri-build = { workspace = true }

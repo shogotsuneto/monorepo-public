@@ -1,0 +1,35 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# crate_universe reads the manifest (root MODULE.bazel).
+exports_files(["Cargo.toml"])
+
+# Two targets from one source, like heptapedal's app: for the machine (the shell, the app, tests)
+# and for the browser side (`ui`), each with its own crate universe
+# (specs/012-heptapedal-site-bazel/research.md, R1).
+rust_library(
+    name = "view",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "talknavi_view",
+    edition = "2024",
+    version = "0.1.0",
+    visibility = ["//projects/talknavi:__subpackages__"],
+    deps = ["@crates//:serde"],
+)
+
+rust_library(
+    name = "view_wasm",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "talknavi_view",
+    edition = "2024",
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+    version = "0.1.0",
+    visibility = ["//projects/talknavi:__subpackages__"],
+    deps = ["@crates_wasm//:serde"],
+)
+
+rust_test(
+    name = "view_test",
+    size = "small",
+    crate = ":view",
+    deps = ["@crates//:serde_json"],
+)

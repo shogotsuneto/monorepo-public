@@ -22,3 +22,6 @@ node_modules/
 /.devcontainer/.env
 # Link to the host's git data, created by .devcontainer/initialize.sh (mounted read-only into the container)
 /.devcontainer/.host-git
+
+# Tauri writes its permission schemas beside the shell when Cargo builds it (build/check-macos.sh).
+/projects/talknavi/crates/shell/gen/
