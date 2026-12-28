@@ -3,7 +3,10 @@ load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load("@rules_rust//rust:defs.bzl", "rust_binary")
 
 # crate_universe reads the manifest (root MODULE.bazel).
-exports_files(["Cargo.toml"])
+exports_files([
+    "Cargo.toml",
+    "tauri.conf.json",
+])
 
 _MACOS = ["@platforms//os:macos"]
 
