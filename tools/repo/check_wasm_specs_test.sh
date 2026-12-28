@@ -92,6 +92,37 @@ expect_more "a second browser-side crate's dependencies count" 0 "OK"
 module leptos serde wasm-bindgen
 expect_more "a second browser-side crate's dependency without a spec" 1 "js-sys: a dependency of the browser half, not in crate_wasm.spec"
 
+cat > "$dir/view.toml" <<'TOML'
+[package]
+name = "talknavi-view"
+
+[dependencies]
+serde = { workspace = true }
+time = { workspace = true }
+core = { path = "../core" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+TOML
+# expect_both NAME WANT_EXIT WANT_OUTPUT: with a crate built for both sides (`--both`), whose
+# dependencies are read from [dependencies]
+expect_both() {
+  local out code
+  out=$(bash "$check" "$dir/MODULE.bazel" "$dir/app.toml" "$dir/frontend.toml" "$dir/ui.toml" \
+    --both "$dir/view.toml" 2>&1)
+  code=$?
+  if [[ $code -ne $2 || "$out" != *"$3"* ]]; then
+    echo "FAIL [$1]: exit $code, want $2 with '$3'; output:"$'\n'"$out" >&2
+    failures=$((failures + 1))
+  else
+    echo "ok   [$1]"
+  fi
+}
+module leptos serde wasm-bindgen js-sys time
+expect_both "a crate built for both sides: its dependencies count, not its dev or path ones" 0 "OK"
+module leptos serde wasm-bindgen js-sys
+expect_both "a crate built for both sides: a dependency without a spec" 1 "time: a dependency of the browser half, not in crate_wasm.spec"
+
 module
 printf '' > "$dir/MODULE.bazel"
 expect "no specs found" 2 "no crate_wasm.spec found"

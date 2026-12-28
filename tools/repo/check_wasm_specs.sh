@@ -2,6 +2,7 @@
 # The tool: checks that the browser-only crate universe lists the browser half's dependencies.
 #
 #   check_wasm_specs.sh MODULE_BAZEL APP_CARGO_TOML FRONTEND_CARGO_TOML [WASM_CARGO_TOML...]
+#                       [--both BOTH_CARGO_TOML...]
 #
 # The names in MODULE.bazel's crate_wasm.spec calls must be the dependencies of the browser half:
 # the app crate's dependencies that are not optional (the optional ones are server-only), and the
@@ -9,6 +10,8 @@
 # compared here: tools/repo/check_wasm_lockfile.sh does that
 # (specs/012-heptapedal-site-bazel/research.md, R1). Further manifests are other browser-side crates,
 # read like the frontend crate (talknavi's `ui`: specs/014-talknavi-transcript/research.md, R2).
+# Manifests after `--both` are crates built natively and for the browser alike, with their
+# dependencies under [dependencies] (talknavi's `view`); they are read like the app crate.
 set -euo pipefail
 
 specs=$(tr '\n' ' ' < "$1" | grep -o 'crate_wasm\.spec([^)]*)' \
@@ -24,11 +27,26 @@ deps() {
     /^\[/ { inside = ($0 == want); next }
     inside && /^[A-Za-z0-9_-]+ *=/ && !/optional *= *true/ && !/path *=/ { sub(/ *=.*/, ""); print }' "$1"
 }
+# The manifests, by how their dependencies are read: the app crate and those after `--both` from
+# [dependencies], the rest from their wasm section.
 app=$2
 shift 2
+wasm=()
+both=()
+for manifest in "$@"; do
+  if [[ "$manifest" == --both ]]; then
+    seen_both=1
+  elif [[ -n "${seen_both:-}" ]]; then
+    both+=("$manifest")
+  else
+    wasm+=("$manifest")
+  fi
+done
 wanted=$( {
-  deps "$app" '[dependencies]'
-  for manifest in "$@"; do
+  for manifest in "$app" "${both[@]}"; do
+    deps "$manifest" '[dependencies]'
+  done
+  for manifest in "${wasm[@]}"; do
     deps "$manifest" "[target.'cfg(target_arch = \"wasm32\")'.dependencies]"
   done
 } | LC_ALL=C sort -u)
