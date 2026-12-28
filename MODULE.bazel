@@ -220,12 +220,13 @@ http_file(
     url = _WHISPER_TINY + "model.safetensors",
 )
 
-# A 1961 speech by a US president (public domain), 11 seconds, from the whisper.cpp repository.
+# A 1961 speech by a US president (public domain), 11 seconds, from the whisper.cpp repository, at
+# a commit (2026-12-11), as the model's files are at a revision.
 http_file(
     name = "jfk_wav",
     downloaded_file_path = "jfk.wav",
     sha256 = "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
-    url = "https://raw.githubusercontent.com/ggerganov/whisper.cpp/master/samples/jfk.wav",
+    url = "https://raw.githubusercontent.com/ggml-org/whisper.cpp/c331e9ca30b539cb5104150cabd654b6d6cd011c/samples/jfk.wav",
 )
 
 # --- heptapedal's application image (specs/015-heptapedal-image-bazel) ---
