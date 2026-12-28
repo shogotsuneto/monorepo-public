@@ -514,3 +514,21 @@ and checked first (plan, "Order of work").
   changes one place now.
 - **The cutter's three states** (calibrating, idle, open) are written out on `Cutter`, and its frame
   is handled by one function per state; the behaviour is the same.
+
+### Added 2026-12-28: after the third review of #23
+
+- **A Start that breaks while the devices open goes back to `Idle`**: a hold taken with the phase
+  set to `Starting` puts `Idle` back, with "The session did not start: opening the devices failed.",
+  if opening a device panics. Before, the phase stayed `Starting` and Start and the probe were
+  refused until the app was restarted (the same gap as the probe's, closed on 2026-12-25).
+- **The identifier and the version are kept equal by a test** (`//projects/talknavi/build:app_identity_test`):
+  `Info.plist`, `tauri.conf.json` and the shell's `Cargo.toml` each write them. macOS ties the
+  permissions to the plist's identifier, Tauri its data directories to its own. Alternative:
+  generating those keys of `Info.plist` from `tauri.conf.json` in `macos_app` (more build code for
+  three values).
+- **`wasm_specs_test` also reads `view`'s manifest**, which is built for the browser too but lists
+  its dependencies under `[dependencies]`: such manifests follow `--both`.
+- **The test recording is pinned to a commit** of whisper.cpp, under its new name `ggml-org`, as the
+  model's files are pinned to a revision; its SHA-256 is unchanged.
+- `run.sh` says that its exit status is `open`'s, not the app's.
+

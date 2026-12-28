@@ -233,6 +233,11 @@ each source, the slow drift of a device's clock, the cutter's states written out
 speech found in the tokenizer, a guard against repetition loops, and tests for 8 kHz audio and for
 the count of lines not in the file (research R3, R9 and the 2026-12-25 section).
 
+Review of #23, third pass (2026-12-28), done the same way: a broken Start goes back to `Idle`, a test
+keeps the app's identifier and version equal in their three files, `view`'s manifest is read by the
+wasm check, the test recording pinned to a commit, `run.sh`'s exit status explained (research, the
+2026-12-28 section).
+
 ## Dependencies & Execution Order
 
 - Phase 1 → Phase 2 → Phases 3 to 5 → Phase 6. T002 gates everything after it.
