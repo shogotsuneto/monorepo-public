@@ -116,6 +116,14 @@ BOOTSTRAP=$(read_file .devcontainer/agent-bootstrap.md)
 assert_contains "$BOOTSTRAP" "/host-share/host-to-container" "instructions: host-to-container"
 assert_contains "$BOOTSTRAP" "/host-share/container-to-host" "instructions: container-to-host"
 
+begin_case "Shared folder: no document says that no files are shared (specs/018-host-share-folder: FR-010, SC-006)"
+README=$(read_file README.md)
+assert_not_contains "$BOOTSTRAP" "No files are shared" "instructions"
+assert_not_contains "$README" "No files are shared" "README"
+assert_contains "$README" ".devcontainer/.share/host-to-container/" "README: host-to-container"
+assert_contains "$README" ".devcontainer/.share/container-to-host/" "README: container-to-host"
+assert_contains "$README" "--remove-existing-container" "README: recreate once"
+
 begin_case "Image: SHA-256-capable git, agent versions from .mise.agent.toml, hooks and settings root-owned (FR-005, FR-010, R2, R3)"
 DOCKERFILE=$(read_file .devcontainer/Dockerfile)
 assert_contains "$DOCKERFILE" "FROM debian:trixie" "base with a SHA-256-capable git"

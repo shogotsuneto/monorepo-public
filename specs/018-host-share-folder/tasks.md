@@ -57,9 +57,9 @@ container-to-host lines) and §3.
 
 **Independent Test**: `bazel test //tools/agent:config_test`.
 
-- [ ] T013 [US3] Extend the `config_test.sh` case (research R7): `README.md` and `.devcontainer/agent-bootstrap.md` do not contain "No files are shared"; `README.md` names both folders. Run it and see it fail
-- [ ] T014 [US3] In `README.md` "Worktrees in parallel", replace "No files are shared; changes travel through git." and add a bullet "Files by hand" for both directions: where each folder is on the host and in the container, who writes it, that nothing runs by itself, that the container must be recreated once (`devcontainer up --workspace-folder . --remove-existing-container`), and that cleaning up is by hand (FR-010)
-- [ ] T015 [US3] Run `bazel test //tools/agent/...`
+- [X] T013 [US3] Extend the `config_test.sh` case (research R7): `README.md` and `.devcontainer/agent-bootstrap.md` do not contain "No files are shared"; `README.md` names both folders. Run it and see it fail
+- [X] T014 [US3] In `README.md` "Worktrees in parallel", replace "No files are shared; changes travel through git." and add a bullet "Files by hand" for both directions: where each folder is on the host and in the container, who writes it, that nothing runs by itself, that the container must be recreated once (`devcontainer up --workspace-folder . --remove-existing-container`), and that cleaning up is by hand (FR-010)
+- [X] T015 [US3] Run `bazel test //tools/agent/...`
 
 ## Phase 6: Polish
 
