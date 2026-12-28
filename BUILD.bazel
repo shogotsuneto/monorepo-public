@@ -28,6 +28,7 @@ filegroup(
     srcs = [
         ".claude/settings.json",
         ".devcontainer/Dockerfile",
+        ".devcontainer/Dockerfile.dockerignore",
         ".devcontainer/agent-bootstrap.md",
         ".devcontainer/bazel.bazelrc",
         ".devcontainer/codex-config.toml",
@@ -38,7 +39,9 @@ filegroup(
         ".devcontainer/initialize.sh",
         ".devcontainer/init-firewall.sh",
         ".devcontainer/managed-settings.json",
+        ".gitignore",
         ".mise.agent.toml",
+        "README.md",
         "orca.yaml",
     ],
     visibility = ["//tools/agent:__pkg__"],

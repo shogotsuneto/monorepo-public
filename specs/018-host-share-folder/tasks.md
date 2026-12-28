@@ -14,7 +14,7 @@ before the change it checks.
 
 ## Phase 1: Setup
 
-- [ ] T001 Add `.gitignore` and `README.md` to the `agent_config` file group in `BUILD.bazel`, so that `config_test` can read them
+- [X] T001 Add `.gitignore` and `README.md` to the `agent_config` file group in `BUILD.bazel`, so that `config_test` can read them
 
 ## Phase 2: Foundational
 
@@ -28,12 +28,12 @@ None: each story's files are independent of the others.
 **Independent Test**: `bazel test //tools/agent:initialize_test //tools/agent:config_test`; on the
 host, quickstart §2 (the host-to-container lines).
 
-- [ ] T002 [P] [US1] Write `tools/agent/tests/initialize_test.sh` and add `initialize_test` (`sh_test`, data `//:agent_config`) to `tools/agent/BUILD.bazel` (research R7): in a throwaway repository, `initialize.sh` creates `.devcontainer/.share/host-to-container` and `.devcontainer/.share/container-to-host`; a file already in either is kept; a second run succeeds; in a linked worktree the folders are created in the worktree. Run it and see it fail
-- [ ] T003 [P] [US1] Add a case "Shared folder: mounts, ignore rule, build context" to `tools/agent/tests/config_test.sh` (research R7): in `.devcontainer/devcontainer.json`, `source=${localWorkspaceFolder}/.devcontainer/.share/host-to-container,target=/host-share/host-to-container,type=bind,readonly` and `source=${localWorkspaceFolder}/.devcontainer/.share/container-to-host,target=/host-share/container-to-host,type=bind` (without `readonly`), and no mount of `.share` itself; `/.devcontainer/.share` in `.gitignore`; `.share` not allowed in `.devcontainer/Dockerfile.dockerignore`. Run it and see it fail
-- [ ] T004 [US1] Create both subfolders with `mkdir -p` in `.devcontainer/initialize.sh`, and say so in its header comment (research R3)
-- [ ] T005 [US1] Add the two bind mounts, each with a comment, to `.devcontainer/devcontainer.json`, and update the header comment ("Container → host goes only through GitHub") (research R2)
-- [ ] T006 [US1] Add `/.devcontainer/.share` with a comment to `.gitignore`
-- [ ] T007 [US1] Run `bazel test //tools/agent/...`: `initialize_test`, `config_test` and `portability_test` pass
+- [X] T002 [P] [US1] Write `tools/agent/tests/initialize_test.sh` and add `initialize_test` (`sh_test`, data `//:agent_config`) to `tools/agent/BUILD.bazel` (research R7): in a throwaway repository, `initialize.sh` creates `.devcontainer/.share/host-to-container` and `.devcontainer/.share/container-to-host`; a file already in either is kept; a second run succeeds; in a linked worktree the folders are created in the worktree. Run it and see it fail
+- [X] T003 [P] [US1] Add a case "Shared folder: mounts, ignore rule, build context" to `tools/agent/tests/config_test.sh` (research R7): in `.devcontainer/devcontainer.json`, `source=${localWorkspaceFolder}/.devcontainer/.share/host-to-container,target=/host-share/host-to-container,type=bind,readonly` and `source=${localWorkspaceFolder}/.devcontainer/.share/container-to-host,target=/host-share/container-to-host,type=bind` (without `readonly`), and no mount of `.share` itself; `/.devcontainer/.share` in `.gitignore`; `.share` not allowed in `.devcontainer/Dockerfile.dockerignore`. Run it and see it fail
+- [X] T004 [US1] Create both subfolders with `mkdir -p` in `.devcontainer/initialize.sh`, and say so in its header comment (research R3)
+- [X] T005 [US1] Add the two bind mounts, each with a comment, to `.devcontainer/devcontainer.json`, and update the header comment ("Container → host goes only through GitHub") (research R2)
+- [X] T006 [US1] Add `/.devcontainer/.share` with a comment to `.gitignore`
+- [X] T007 [US1] Run `bazel test //tools/agent/...`: `initialize_test`, `config_test` and `portability_test` pass
 
 **Checkpoint**: the folders exist and are mounted; the rules still say nothing about them.
 

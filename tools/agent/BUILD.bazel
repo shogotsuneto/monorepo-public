@@ -32,6 +32,14 @@ sh_test(
 )
 
 sh_test(
+    name = "initialize_test",
+    size = "small",
+    srcs = ["tests/initialize_test.sh"],
+    data = ["//:agent_config"],
+    deps = [":test_lib"],
+)
+
+sh_test(
     name = "pre_push_test",
     size = "small",
     srcs = ["tests/pre_push_test.sh"],

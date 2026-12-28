@@ -6,6 +6,9 @@
 # - Link .devcontainer/.host-git to the repository's git data shared by all worktrees.
 #   devcontainer.json mounts it read-only at /host-git, from where the container fetches the
 #   host's local commits.
+# - Create the folders shared with the container (.devcontainer/.share/, ignored by git), so the
+#   bind mounts do not fail on a fresh worktree. Files already there are kept. README "Files by
+#   hand".
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -14,6 +17,7 @@ COMMON_DIR=$(git rev-parse --path-format=absolute --git-common-dir)
 MAIN=$(dirname "$COMMON_DIR")
 
 ln -sfn "$COMMON_DIR" .devcontainer/.host-git
+mkdir -p .devcontainer/.share/host-to-container .devcontainer/.share/container-to-host
 
 if [ ! -e "$ENV_FILE" ]; then
   if [ "$MAIN" != "$(pwd -P)" ] && [ -f "$MAIN/$ENV_FILE" ]; then

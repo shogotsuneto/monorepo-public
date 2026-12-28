@@ -98,6 +98,14 @@ assert_contains "$DEVCONTAINER" '"workspaceMount": "type=tmpfs' "host checkout n
 assert_contains "$DEVCONTAINER" '"WORKSPACE_DIR": "/workspaces/monorepo-public"' "work tree path"
 assert_not_contains "$DEVCONTAINER" "monorepo-agent-" "names distinct from the reference's"
 
+begin_case "Shared folder: two mounts, ignored by git, outside the build context (specs/018-host-share-folder: FR-003, FR-004)"
+DEVCONTAINER=$(read_file .devcontainer/devcontainer.json)
+assert_contains "$DEVCONTAINER" '"source=${localWorkspaceFolder}/.devcontainer/.share/host-to-container,target=/host-share/host-to-container,type=bind,readonly"' "host-to-container read-only"
+assert_contains "$DEVCONTAINER" '"source=${localWorkspaceFolder}/.devcontainer/.share/container-to-host,target=/host-share/container-to-host,type=bind"' "container-to-host writable"
+assert_not_contains "$DEVCONTAINER" '/.devcontainer/.share,' "the parent folder is not mounted"
+printf '%s\n' "$(read_file .gitignore)" | grep -qxF '/.devcontainer/.share' || fail ".gitignore does not ignore /.devcontainer/.share"
+assert_not_contains "$(read_file .devcontainer/Dockerfile.dockerignore)" ".share" "not in the image build context"
+
 begin_case "Image: SHA-256-capable git, agent versions from .mise.agent.toml, hooks and settings root-owned (FR-005, FR-010, R2, R3)"
 DOCKERFILE=$(read_file .devcontainer/Dockerfile)
 assert_contains "$DOCKERFILE" "FROM debian:trixie" "base with a SHA-256-capable git"

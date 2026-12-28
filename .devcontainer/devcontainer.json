@@ -2,7 +2,9 @@
 // - The work tree is not shared with the host: it is a separate clone on a volume. Results come
 //   back through pull requests on GitHub.
 // - The host's local commits can be fetched from /host-git, a read-only mount of the host's git
-//   data. Container → host goes only through GitHub.
+//   data. Container → host goes through GitHub.
+// - Files are passed by hand through .devcontainer/.share/ (ignored by git): host-to-container/
+//   is read-only in the container, container-to-host/ is written by the agent.
 // - Each host worktree gets its own container and work tree (${devcontainerId} is derived from
 //   the worktree's path).
 // - Outbound connections are limited to the allowlist in init-firewall.sh.
@@ -30,6 +32,12 @@
     // Nothing can be written there, so hooks or config cannot be planted from the container.
     // initialize.sh creates the link.
     "source=${localWorkspaceFolder}/.devcontainer/.host-git,target=/host-git,type=bind,readonly",
+    // Files the person hands to the agent (logs, screenshots), read-only: the container cannot
+    // change or delete them. initialize.sh creates the folder.
+    "source=${localWorkspaceFolder}/.devcontainer/.share/host-to-container,target=/host-share/host-to-container,type=bind,readonly",
+    // Files the agent hands to the person (a patch, a small check script). Nothing on the host runs
+    // them; the person reads them first.
+    "source=${localWorkspaceFolder}/.devcontainer/.share/container-to-host,target=/host-share/container-to-host,type=bind",
     // Claude Code's login and settings
     "source=monorepo-public-agent-claude,target=/home/dev/.claude,type=volume",
     // Codex CLI's login and settings
