@@ -28,26 +28,19 @@ deps() {
     inside && /^[A-Za-z0-9_-]+ *=/ && !/optional *= *true/ && !/path *=/ { sub(/ *=.*/, ""); print }' "$1"
 }
 # The manifests, by how their dependencies are read: the app crate and those after `--both` from
-# [dependencies], the rest from their wasm section.
+# [dependencies], the rest from their wasm section. Read in the loop, without arrays: an empty array
+# under `set -u` is an error in macOS's /bin/bash (3.2), which Bazel's tests run with.
 app=$2
 shift 2
-wasm=()
-both=()
-for manifest in "$@"; do
-  if [[ "$manifest" == --both ]]; then
-    seen_both=1
-  elif [[ -n "${seen_both:-}" ]]; then
-    both+=("$manifest")
-  else
-    wasm+=("$manifest")
-  fi
-done
 wanted=$( {
-  for manifest in "$app" "${both[@]}"; do
-    deps "$manifest" '[dependencies]'
-  done
-  for manifest in "${wasm[@]}"; do
-    deps "$manifest" "[target.'cfg(target_arch = \"wasm32\")'.dependencies]"
+  deps "$app" '[dependencies]'
+  section="[target.'cfg(target_arch = \"wasm32\")'.dependencies]"
+  for manifest in "$@"; do
+    if [[ "$manifest" == --both ]]; then
+      section='[dependencies]'
+    else
+      deps "$manifest" "$section"
+    fi
   done
 } | LC_ALL=C sort -u)
 
