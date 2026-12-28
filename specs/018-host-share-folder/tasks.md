@@ -63,9 +63,9 @@ container-to-host lines) and §3.
 
 ## Phase 6: Polish
 
-- [ ] T016 Read `.devcontainer/agent-bootstrap.md` and the auto-mode lines once more against `contracts/shared-folder.md`, and the README against SC-006
-- [ ] T017 Extract the host block from `quickstart.md` §2 raw and check it with `bash -n` (Docker and the Dev Container CLI are not in the agent container, so it cannot run here)
-- [ ] T018 Run `bazel test //...` with the changes staged
+- [X] T016 Read `.devcontainer/agent-bootstrap.md` and the auto-mode lines once more against `contracts/shared-folder.md`, and the README against SC-006
+- [X] T017 Extract the host block from `quickstart.md` §2 raw and check it with `bash -n` (Docker and the Dev Container CLI are not in the agent container, so it cannot run here)
+- [X] T018 Run `bazel test //...` with the changes staged
 
 The host check (quickstart §2) and the conversation check (§3) are done by the person on the host,
 on this branch, after the container is recreated. They are not tasks with a checkbox; the pull

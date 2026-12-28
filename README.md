@@ -233,6 +233,8 @@ passed by hand through a shared folder.
   - `.devcontainer/.share/container-to-host/`: the agent writes a file there when you ask (a small
     check script) or for a workflow patch (below), and tells you the command to apply or run it.
     Nothing runs by itself; read it first, as with any of the agent's changes.
+    Claude Code's automated check blocks a write there that nobody asked for; Codex asks for your
+    approval, because its sandbox lets it write only to the clone and the caches.
   - A container created before this folder existed does not have it: recreate it once
     (`devcontainer up --workspace-folder . --remove-existing-container`; the clone and caches are
     kept).
