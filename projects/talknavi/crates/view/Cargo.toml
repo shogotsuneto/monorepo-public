@@ -1,0 +1,18 @@
+[package]
+name = "talknavi-view"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The messages between the app and the window, and the window's state. Plain Rust with serde only:
+# it compiles natively (for tests and the shell) and for the browser side (for `ui`)
+# (specs/014-talknavi-transcript/research.md, R1).
+[lib]
+name = "talknavi_view"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

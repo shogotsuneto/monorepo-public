@@ -275,12 +275,15 @@ name = "direct-cargo-bazel-deps"
 version = "0.0.1"
 dependencies = [
  "console_error_panic_hook",
+ "js-sys",
  "leptos",
  "leptos_meta",
  "leptos_router",
  "serde",
+ "serde_json",
  "uuid",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
