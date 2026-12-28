@@ -182,7 +182,8 @@ nothing a spec records refers to their contents.
 - **FR-011**: The auto-mode context MUST describe the folder, so that the automated check knows
   `/host-share/host-to-container` is read-only material from the person, and its rules MUST block
   writing to `/host-share/container-to-host` unless the person asked for that file or it is a patch
-  for `.github/workflows/` written under the README's workflow-change procedure.
+  for `.github/workflows/` written under the README's workflow-change procedure, and MUST block
+  writing secrets, environment variable values or private strings there in any case.
 
 ### Key Entities
 
