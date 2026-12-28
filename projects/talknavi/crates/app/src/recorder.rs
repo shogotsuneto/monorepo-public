@@ -181,6 +181,21 @@ impl Drop for ProbeHold {
     }
 }
 
+/// Held while the devices open, outside the lock. Dropped only when opening them panics: the phase
+/// goes back to `Idle`, so that Start is not refused until the app is restarted.
+struct StartingHold<'a>(&'a Recorder);
+
+impl Drop for StartingHold<'_> {
+    fn drop(&mut self) {
+        let mut inner = self.0.lock();
+        if matches!(inner.phase, Phase::Starting) {
+            inner.phase = Phase::Idle;
+            inner.failure = Some("The session did not start: opening the devices failed.".into());
+            inner.tell();
+        }
+    }
+}
+
 impl Recorder {
     pub fn new(world: World) -> Self {
         Self {
@@ -262,10 +277,12 @@ impl Recorder {
             inner.tell();
             (begun, inner.world.open.clone())
         };
+        let starting = StartingHold(self);
         let captures = Source::ALL
             .into_iter()
             .map(|source| (source, open(source, begun.pipeline.input(source))))
             .collect();
+        std::mem::forget(starting);
         let mut inner = self.lock();
         inner.end_start(begun, captures);
         inner.tell()
@@ -601,6 +618,8 @@ pub(crate) mod tests {
         pub(crate) permission: Arc<Mutex<Option<Permission>>>,
         /// While true, opening a source waits, as when macOS asks for a permission.
         hold: Arc<Mutex<bool>>,
+        /// While true, opening a source panics, as a broken device library might.
+        explode: Arc<Mutex<bool>>,
     }
 
     impl Hands {
@@ -657,6 +676,10 @@ pub(crate) mod tests {
                 while *h.hold.lock().unwrap() {
                     std::thread::sleep(Duration::from_millis(1));
                 }
+                assert!(
+                    !*h.explode.lock().unwrap(),
+                    "opening the device broke (this panic is expected)"
+                );
                 if let Some(error) = h.refuse.lock().unwrap().get(&source) {
                     return Err(error.clone());
                 }
@@ -1167,6 +1190,31 @@ pub(crate) mod tests {
             *hands.opened.lock().unwrap(),
             [Source::Microphone, Source::ComputerAudio]
         );
+        recorder.stop();
+        until("idle", || recorder.view().phase == Shown::Idle);
+    }
+
+    #[test]
+    fn a_start_that_breaks_while_the_devices_open_leaves_start_possible() {
+        let (recorder, hands, _) = ready("start-breaks");
+        *hands.explode.lock().unwrap() = true;
+        let started = {
+            let recorder = recorder.clone();
+            std::thread::spawn(move || recorder.start()).join()
+        };
+        assert!(started.is_err());
+        let view = recorder.view();
+        assert_eq!(view.phase, Shown::Idle);
+        assert!(view.can_start() && view.can_probe());
+        assert_eq!(
+            view.failure.as_deref(),
+            Some("The session did not start: opening the devices failed.")
+        );
+        // The window was told.
+        assert_eq!(hands.states().last(), Some(&view));
+
+        *hands.explode.lock().unwrap() = false;
+        assert_eq!(recorder.start().phase, Shown::Running);
         recorder.stop();
         until("idle", || recorder.view().phase == Shown::Idle);
     }
