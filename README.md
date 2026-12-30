@@ -107,6 +107,17 @@ dependencies:
 tools/repo/repin.sh   # also refreshes pnpm-lock.yaml, with the pnpm Bazel provides
 ```
 
+`//tools/repo:npm_versions_test` fails while the catalog or a package's dependencies differ from
+what `pnpm-lock.yaml` records, or when a `package.json` writes a version.
+
+A new JavaScript package (for example `projects/foo/web`) needs three more lines, then `repin.sh`:
+
+- its directory under `packages:` in `pnpm-workspace.yaml` (one entry per package, no patterns);
+- its `package.json` in `args` and `data` of `npm_versions_test` in `tools/repo/BUILD.bazel` (the
+  test fails on a `packages:` entry left out);
+- `npm_link_all_packages(name = "node_modules")` in its `BUILD.bazel`, with
+  `load("@npm//:defs.bzl", "npm_link_all_packages")`, as in `projects/heptapedal/web/BUILD.bazel`.
+
 Node, pnpm and the packages come with the Bazel build; nothing is installed by hand. Two versions
 live outside the catalog and are kept in step by a test: Tailwind's standalone command
 (`MODULE.bazel`, used by heptapedal's Leptos side; `//tools/repo:tailwind_version_test`) and the
@@ -127,7 +138,9 @@ host instead, use a mode that asks before each action. Why it is built this way:
   `.devcontainer/init-firewall.sh` (Anthropic, OpenAI, GitHub, Bazel, crates, npm, mise, PyPI,
   Hugging Face, Google's container registry, Chrome for Testing downloads on
   `storage.googleapis.com`);
-  anything else is refused at once. Add hosts there when a build needs one.
+  anything else is refused at once. Add hosts there when a build needs one. The list is applied by
+  address, resolved when the container starts: a host on shared front ends opens what else they serve
+  (`storage.googleapis.com`: all of Google Cloud Storage and other `*.googleapis.com` APIs).
 - **Connectors off.** claude.ai connectors (Gmail and the like, tied to the account you log in
   with) are disabled in `.devcontainer/managed-settings.json`; their traffic goes through
   Anthropic, so the firewall would not stop it. WebSearch works, and its queries reach Anthropic

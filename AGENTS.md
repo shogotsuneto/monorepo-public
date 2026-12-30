@@ -221,7 +221,9 @@ One version of each external dependency for the whole repository (constitution I
   script is run on its branch and the lockfiles committed.
 - npm: add the version to the catalog in the root `pnpm-workspace.yaml`; in a package's `package.json`
   write `"catalog:"`; then `tools/repo/repin.sh`, which also refreshes `pnpm-lock.yaml` (README
-  "Updating an npm package").
+  "Updating an npm package"). `//tools/repo:npm_versions_test` fails until it is run. A new JavaScript
+  package of ours goes into `packages:` in `pnpm-workspace.yaml`, its `package.json` into that test's
+  `args` and `data` (`tools/repo/BUILD.bazel`), and its `BUILD.bazel` calls `npm_link_all_packages`.
 - Tools: pin in `.mise.toml`; tools only the agent container needs, in `.mise.agent.toml`. Bazel modules and toolchains: `MODULE.bazel`.
 - The Rust version is written twice, in `.mise.toml` (IDE/cargo) and `MODULE.bazel` (Bazel); a test keeps them equal.
 - Finish with `bazel build //...` to refresh `MODULE.bazel.lock`, and commit every lockfile.
