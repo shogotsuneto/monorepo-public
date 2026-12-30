@@ -21,8 +21,9 @@ DOMAINS=(
   # Node and npm
   nodejs.org registry.npmjs.org
   # Chrome for Testing's headless shell, which heptapedal's browser tests run, from Google's
-  # downloads (chrome-for-testing-public). The host serves all of Google Cloud Storage, not only these
-  # files: accepted by the maintainer (specs/017-heptapedal-nextjs-scaffold)
+  # downloads (chrome-for-testing-public). Like every entry here it is allowed by address, and its
+  # addresses are Google's shared front ends: all of Google Cloud Storage and other *.googleapis.com
+  # APIs answer on them too. Accepted by the maintainer (specs/017-heptapedal-nextjs-scaffold)
   storage.googleapis.com
   # mise
   mise.jdx.dev mise-versions.jdx.dev
