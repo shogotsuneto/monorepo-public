@@ -98,6 +98,32 @@ assert_contains "$DEVCONTAINER" '"workspaceMount": "type=tmpfs' "host checkout n
 assert_contains "$DEVCONTAINER" '"WORKSPACE_DIR": "/workspaces/monorepo-public"' "work tree path"
 assert_not_contains "$DEVCONTAINER" "monorepo-agent-" "names distinct from the reference's"
 
+begin_case "Shared folder: two mounts, ignored by git, outside the build context (specs/018-host-share-folder: FR-003, FR-004)"
+DEVCONTAINER=$(read_file .devcontainer/devcontainer.json)
+assert_contains "$DEVCONTAINER" '"source=${localWorkspaceFolder}/.devcontainer/.share/host-to-container,target=/host-share/host-to-container,type=bind,readonly"' "host-to-container read-only"
+assert_contains "$DEVCONTAINER" '"source=${localWorkspaceFolder}/.devcontainer/.share/container-to-host,target=/host-share/container-to-host,type=bind"' "container-to-host writable"
+assert_not_contains "$DEVCONTAINER" '/.devcontainer/.share,' "the parent folder is not mounted"
+printf '%s\n' "$(read_file .gitignore)" | grep -qxF '/.devcontainer/.share' || fail ".gitignore does not ignore /.devcontainer/.share"
+assert_not_contains "$(read_file .devcontainer/Dockerfile.dockerignore)" ".share" "not in the image build context"
+
+begin_case "Shared folder: the automated check and the agent's instructions know it (specs/018-host-share-folder: FR-006, FR-007, FR-011)"
+ENVIRONMENT=$(json_block .devcontainer/managed-settings.json environment)
+assert_contains "$ENVIRONMENT" "/host-share/host-to-container" "auto-mode context: material from the person"
+assert_contains "$ENVIRONMENT" "/host-share/container-to-host" "auto-mode context: hand-over folder"
+SOFT_DENY=$(json_block .devcontainer/managed-settings.json soft_deny)
+assert_contains "$SOFT_DENY" "/host-share/container-to-host" "unrequested writes blocked"
+BOOTSTRAP=$(read_file .devcontainer/agent-bootstrap.md)
+assert_contains "$BOOTSTRAP" "/host-share/host-to-container" "instructions: host-to-container"
+assert_contains "$BOOTSTRAP" "/host-share/container-to-host" "instructions: container-to-host"
+
+begin_case "Shared folder: no document says that no files are shared (specs/018-host-share-folder: FR-010, SC-006)"
+README=$(read_file README.md)
+assert_not_contains "$BOOTSTRAP" "No files are shared" "instructions"
+assert_not_contains "$README" "No files are shared" "README"
+assert_contains "$README" ".devcontainer/.share/host-to-container/" "README: host-to-container"
+assert_contains "$README" ".devcontainer/.share/container-to-host/" "README: container-to-host"
+assert_contains "$README" "--remove-existing-container" "README: recreate once"
+
 begin_case "Image: SHA-256-capable git, agent versions from .mise.agent.toml, hooks and settings root-owned (FR-005, FR-010, R2, R3)"
 DOCKERFILE=$(read_file .devcontainer/Dockerfile)
 assert_contains "$DOCKERFILE" "FROM debian:trixie" "base with a SHA-256-capable git"

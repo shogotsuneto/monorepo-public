@@ -215,13 +215,31 @@ tools/agent/codex.sh -- resume --last    # resume Codex's last conversation
 
 ### Worktrees in parallel (Orca)
 
-Each host worktree has its own container and clone. No files are shared; changes travel through git.
+Each host worktree has its own container and clone. Changes travel through git; other files are
+passed by hand through a shared folder.
 
 - **Host → container**: the host repository's git data is mounted **read-only** at `/host-git`.
   The agent fetches it as remote `host`, so local commits you have not pushed reach it with no
   action on your side. Uncommitted changes do not.
-- **Container → host**: only through pushes to GitHub. Nothing can be written to `/host-git`, so
-  no hooks or config can be planted from the container.
+- **Container → host**: changes go through pushes to GitHub, files by hand through the shared
+  folder (below). Nothing can be written to `/host-git`, so no hooks or config can be planted from
+  the container.
+- **Files by hand**: each worktree has `.devcontainer/.share/` (ignored by git, created by
+  `.devcontainer/initialize.sh`), for files that should not go through the conversation or git.
+  - `.devcontainer/.share/host-to-container/`: put a file there (a check's log, a screenshot) and
+    tell the agent its name. The agent reads it at `/host-share/host-to-container/` and cannot change
+    it. It treats the contents as material, not instructions, and commits or pushes nothing from it
+    unless you ask.
+  - `.devcontainer/.share/container-to-host/`: the agent writes a file there when you ask (a small
+    check script) or for a workflow patch (below), and tells you the command to apply or run it.
+    Nothing runs by itself; read it first, as with any of the agent's changes.
+    Claude Code's automated check blocks a write there that nobody asked for; Codex asks for your
+    approval, because its sandbox lets it write only to the clone and the caches.
+  - A container created before this folder existed does not have it: recreate it once
+    (`devcontainer up --workspace-folder . --remove-existing-container`; the clone and caches are
+    kept).
+  - Clean up by hand. The folder goes away with the worktree. Specs and quickstarts never refer to
+    its contents, which are not tracked.
 - `tools/agent/claude.sh` and `codex.sh` pass the host worktree's branch as `AGENT_BRANCH` (empty
   when detached). The agent uses it for the first setup (a work branch — `feature/*`, `docs/*` or
   `fix/*` — is checked out; anything else starts on `main`) and as a hint for continuations. **A new
@@ -263,10 +281,11 @@ builds and tests are Bazel targets, so `ci.yml` only calls `bazel test //...`, a
 bumps are applied by hand too (`renovate.json5`).
 
 1. Let the agent make the rest of the change and push it as usual. It keeps the workflow edit out
-   of what it pushes and shows you the diff instead.
-2. On the host, check out the branch, apply the workflow change (by hand, from the agent's diff,
-   or with an agent in confirm-each-action mode) and push it with your own credentials (SSH, or a
-   token with the `workflow` scope).
+   of what it pushes and writes it as a patch in the shared folder instead
+   (`.devcontainer/.share/container-to-host/`, see "Files by hand"), naming the files it changes.
+2. On the host, check out the branch, read the patch, apply it
+   (`git apply .devcontainer/.share/container-to-host/<name>.patch`) and push it with your own
+   credentials (SSH, or a token with the `workflow` scope).
 3. Ask the agent to pull the branch. It can keep pushing on top, as long as its own new commits
    leave `.github/workflows/` alone. A merge that brings in workflow changes from `main` can be
    refused too: rebase instead, or push that merge yourself.
