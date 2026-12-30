@@ -22,9 +22,10 @@ bash <<'EOF'
 set -u
 ok=0; bad=0
 check() { if eval "$2"; then echo "ok   $1"; ok=$((ok+1)); else echo "FAIL $1"; bad=$((bad+1)); fi; }
-in_container() { devcontainer exec --workspace-folder . sh -c "$1" >/dev/null 2>&1; }
+# </dev/null: the script itself comes on stdin, and devcontainer would read the rest of it
+in_container() { devcontainer exec --workspace-folder . sh -c "$1" </dev/null >/dev/null 2>&1; }
 
-devcontainer up --workspace-folder . --remove-existing-container >/dev/null || { echo "FAIL devcontainer up"; exit 1; }
+devcontainer up --workspace-folder . --remove-existing-container </dev/null >/dev/null || { echo "FAIL devcontainer up"; exit 1; }
 
 check "folders exist on the host" '[ -d .devcontainer/.share/host-to-container ] && [ -d .devcontainer/.share/container-to-host ]'
 check "folder is ignored by git" '[ -z "$(git status --porcelain --ignored=no .devcontainer/.share)" ]'
