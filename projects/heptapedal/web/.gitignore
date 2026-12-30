@@ -1,0 +1,3 @@
+# Written by Next.js when it runs outside Bazel (an editor's own `next dev`); Bazel generates both.
+/.next/
+/next-env.d.ts

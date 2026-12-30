@@ -49,6 +49,26 @@
       groupName: "github actions",
     },
 
+    // npm packages (the root pnpm catalog).
+    {
+      // The test runner; the browser it drives is pinned in MODULE.bazel, which Renovate does not see.
+      matchPackageNames: ["@playwright/test"],
+      groupName: "playwright",
+      prBodyNotes: [
+        "//projects/heptapedal/web:e2e fails until the headless shell in MODULE.bazel (`CHROME_HEADLESS_SHELL` and the three sha256) is moved to the version in playwright-core's browsers.json; the failure says which.",
+      ],
+    },
+    {
+      // The npm package is the Next.js side's Tailwind; the Leptos side's standalone command is pinned
+      // in MODULE.bazel with checksums, which Renovate does not update.
+      matchManagers: ["npm"],
+      matchPackageNames: ["tailwindcss", "@tailwindcss/*"],
+      groupName: "tailwind",
+      prBodyNotes: [
+        "//tools/repo:tailwind_version_test fails until the standalone Tailwind pins in MODULE.bazel (`tailwindcss_*`: versions, URLs and sha256) are moved to the same version.",
+      ],
+    },
+
     // Crates. Renovate cannot refresh the cargo-bazel-lock files, so CI fails on these pull requests
     // until someone runs tools/repo/repin.sh (README "Updating a crate").
     {

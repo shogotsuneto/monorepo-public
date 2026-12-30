@@ -1,5 +1,11 @@
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
 # Root package. Holds no project code (constitution III); it only exposes the
 # repository-level configuration that //tools/repo and //tools/agent check.
+
+# The npm workspace's package store: rules_js keeps every locked package here, and each JavaScript
+# package links the ones it uses (specs/017-heptapedal-nextjs-scaffold/research.md, R2).
+npm_link_all_packages(name = "node_modules")
 
 exports_files(
     [
@@ -13,8 +19,12 @@ exports_files(
     visibility = ["//tools/repo:__pkg__"],
 )
 
-# The Cargo workspace, read by crate_universe (MODULE.bazel).
+# The Cargo workspace, read by crate_universe (MODULE.bazel), and the npm workspace, read by
+# rules_js (MODULE.bazel).
 exports_files([
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
     "Cargo.lock",
     "Cargo.toml",
     "Cargo.wasm.lock",

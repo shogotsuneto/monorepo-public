@@ -262,3 +262,60 @@ sh_test(
         "//projects/talknavi/crates/view:Cargo.toml",
     ],
 )
+
+# Tailwind's two forms, the standalone command in MODULE.bazel (the Leptos side) and the npm package
+# in the pnpm catalog (the Next.js side), at one version (specs/017-heptapedal-nextjs-scaffold,
+# research.md R6).
+sh_test(
+    name = "check_tailwind_version_test",
+    size = "small",
+    srcs = ["check_tailwind_version_test.sh"],
+    args = ["$(rootpath check_tailwind_version.sh)"],
+    data = ["check_tailwind_version.sh"],
+)
+
+sh_test(
+    name = "tailwind_version_test",
+    size = "small",
+    srcs = ["check_tailwind_version.sh"],
+    args = [
+        "$(rootpath //:MODULE.bazel)",
+        "$(rootpath //:pnpm-workspace.yaml)",
+    ],
+    data = [
+        "//:MODULE.bazel",
+        "//:pnpm-workspace.yaml",
+    ],
+)
+
+# npm versions (specs/017-heptapedal-nextjs-scaffold, SC-005): the catalog is the only place a version
+# is written, and the lockfile was refreshed after it changed. One tool, two tests.
+#   check_npm_versions.sh     the tool
+#   check_npm_versions_test   tests the tool on fixture files
+#   npm_versions_test         runs the tool on this repository; a new workspace package adds its
+#                             package.json here (the tool fails on a `packages:` entry left out)
+sh_test(
+    name = "check_npm_versions_test",
+    size = "small",
+    srcs = ["check_npm_versions_test.sh"],
+    args = ["$(rootpath check_npm_versions.sh)"],
+    data = ["check_npm_versions.sh"],
+)
+
+sh_test(
+    name = "npm_versions_test",
+    size = "small",
+    srcs = ["check_npm_versions.sh"],
+    args = [
+        "$(rootpath //:pnpm-workspace.yaml)",
+        "$(rootpath //:pnpm-lock.yaml)",
+        "$(rootpath //:package.json)",
+        "$(rootpath //projects/heptapedal/web:package.json)",
+    ],
+    data = [
+        "//:package.json",
+        "//:pnpm-lock.yaml",
+        "//:pnpm-workspace.yaml",
+        "//projects/heptapedal/web:package.json",
+    ],
+)
