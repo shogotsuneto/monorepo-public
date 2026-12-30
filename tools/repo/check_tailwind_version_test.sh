@@ -16,9 +16,11 @@ module() {
   done >> "$dir/MODULE.bazel"
 }
 
-# catalog LINE: writes a pnpm-workspace.yaml whose catalog holds LINE (empty: no tailwindcss entry)
+# catalog LINE [POSTCSS_LINE]: writes a pnpm-workspace.yaml whose catalog holds LINE (empty: no
+# tailwindcss entry) and POSTCSS_LINE (default: @tailwindcss/postcss at 4.3.5; empty: none)
 catalog() {
-  printf 'packages:\n  - a\n\ncatalog:\n  "@tailwindcss/postcss": 9.9.9\n%s\n  typescript: 6.0.3\n' "$1" > "$dir/pnpm-workspace.yaml"
+  local postcss=${2-'  "@tailwindcss/postcss": 4.3.5'}
+  printf 'packages:\n  - a\n\ncatalog:\n%s\n%s\n  typescript: 6.0.3\n' "$postcss" "$1" > "$dir/pnpm-workspace.yaml"
 }
 
 # expect NAME WANT_EXIT WANT_OUTPUT
@@ -54,6 +56,15 @@ expect "no standalone pin" 1 "no standalone Tailwind pin"
 module 4.3.5
 catalog ''
 expect "no catalog entry" 1 "no tailwindcss in the catalog"
+
+catalog '  tailwindcss: 4.3.5' '  "@tailwindcss/postcss": 9.9.9'
+expect "postcss plugin differs" 1 "@tailwindcss/postcss 9.9.9"
+
+catalog '  tailwindcss: 4.3.5' "  '@tailwindcss/postcss': '4.3.5'"
+expect "postcss plugin in single quotes" 0 ""
+
+catalog '  tailwindcss: 4.3.5' ''
+expect "no postcss plugin entry" 1 "no @tailwindcss/postcss in the catalog"
 
 if [[ $failures -gt 0 ]]; then
   echo "$failures failure(s)" >&2
