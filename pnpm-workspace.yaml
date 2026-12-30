@@ -10,7 +10,8 @@ catalog:
   "@types/node": 24.19.5
   "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
-  # 9.x: eslint-plugin-react (through eslint-config-next) does not accept ESLint 10 yet.
+  # 9.x, past its support: eslint-plugin-react (through eslint-config-next) does not accept ESLint 10
+  # yet (research R5).
   eslint: 9.39.5
   eslint-config-next: 16.5.3
   next: 16.5.3

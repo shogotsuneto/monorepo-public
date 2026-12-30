@@ -163,7 +163,7 @@ repository it was imported from (`ORIGIN`).
 
   ```bash
   bazel test //projects/heptapedal/...
-  bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt, both halves
+  bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt (both halves), ESLint (web/)
   ```
 
 - **Next.js frontend**: [`web/`](web/README.md) is the next web UI, a placeholder for now, built and
