@@ -75,10 +75,10 @@ specs/017-heptapedal-nextjs-scaffold/
 ### Source Code (repository root)
 
 ```text
-package.json                 # private workspace root, no dependencies
+package.json                 # private workspace root: ESLint, for tools/lint
 pnpm-workspace.yaml          # packages + catalog (every npm version)
 pnpm-lock.yaml
-.bazelignore                 # node_modules directories
+REPO.bazel                   # ignores node_modules directories
 MODULE.bazel                 # + rules_js, Node, npm, the headless shell per machine
 .bazelrc                     # + ESLint aspect in build:lint
 .mise.toml                   # + bazel-watcher (ibazel)
@@ -88,9 +88,10 @@ tools/lint/
 ├── BUILD.bazel
 └── linters.bzl              # ESLint aspect
 tools/repo/
-├── BUILD.bazel              # + tailwind_version_test
+├── BUILD.bazel              # + the Tailwind and npm version tests
 ├── repin.sh                 # + lockfile refresh with the Bazel-provided pnpm
-└── tailwind_version_test.sh
+├── check_tailwind_version.sh (+ _test.sh)
+└── check_npm_versions.sh (+ _test.sh)
 projects/heptapedal/
 ├── README.md                # + section on the new frontend
 └── web/
@@ -107,7 +108,9 @@ projects/heptapedal/
     │   ├── page.tsx         # heading "Heptapedal" + empty <nav>
     │   └── globals.css      # @import "tailwindcss"
     └── e2e/
-        ├── server.ts        # starts `next start` on port 0, hands the address to the tests
+        ├── browser.ts       # the headless shell's path, and its version against Playwright's
+        ├── setup.ts         # global setup: the version check, then the server
+        ├── server.ts        # serves the build through Next's API on port 0, hands the address on
         └── home.spec.ts
 ```
 

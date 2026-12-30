@@ -193,7 +193,8 @@ lists the same.
   external repositories are skipped, after the macOS host check failed on the `.js` resources of the
   macOS headless shell, which the Linux builds do not carry), and no Go
   module is in the build. ESLint 9.39.5: `eslint-plugin-react` (through `eslint-config-next`) does not accept ESLint
-  10. ESLint is a dependency of the root workspace package, shared by every project's lint
+  10. The 9.x line is past its support (the lockfile marks 9.39.5 "no longer supported"), so it stays
+  only until upstream accepts 10; Renovate's pull request for ESLint 10 fails until then. ESLint is a dependency of the root workspace package, shared by every project's lint
   (`//tools/lint:eslint`); each project's `eslint.config.mjs` is found from the linted file
   (`--flag v10_config_lookup_from_file`). `--max-warnings=0`: a warning fails the lint build too
   (Next's rules report an unused variable as a warning). `@next/next/no-html-link-for-pages` is off: it
@@ -212,11 +213,42 @@ lists the same.
   carry that note. **Firewall**: `cdn.playwright.dev/builds/cft/…` answers with a redirect (307) to
   Google's own Chrome for Testing downloads, `storage.googleapis.com/chrome-for-testing-public/…`, so
   the pins download from there directly and the container's firewall allows that one host instead of
-  the plan's two. It serves all of Google Cloud Storage, not only these files, which widens what the
-  container can reach; the maintainer chose it (2026-12-25) over keeping the firewall as it was, which
-  would have left the browser tests to CI and the host. The Linux x86-64 checksum is the one Bazel
+  the plan's two. The firewall allows addresses, resolved once at start, and this host's addresses are
+  Google's shared front ends: they serve all of Google Cloud Storage (any bucket, read and write), and
+  other `*.googleapis.com` names (`www.googleapis.com`, `generativelanguage.googleapis.com`) complete
+  TLS and answer on them too; `www.google.com`, `drive.google.com` and `docs.google.com` did not
+  connect (checked by the reviewer from the host, not from the container). Which of those APIs can be
+  used was not checked. `gcr.io`, already allowed, is a Google address too. The maintainer chose this
+  (2026-12-25, confirmed on 2026-12-30 with the wider reach known) over keeping the firewall as it
+  was, which would have left the browser tests to CI and the host. The addresses rotate, so a first
+  download that lands on one resolved after the start is refused until the firewall is re-run; Bazel
+  caches the archive after that, as for every CDN in the list. The Linux x86-64 checksum is the one Bazel
   reported for CI's first download (pinned on first use); the other two come from their downloads in
   the agent container.
 - **R8**: confirmed with ibazel 0.28.0 (its npm package, run from a scratch directory, since the
   container image is not rebuilt yet): an edit reaches the running server in one sync. With port 3000
   taken, `next dev` serves on the next free port and prints it.
+
+## Changed after review (2026-12-30)
+
+- **SC-005 and forgotten repins**: `//tools/repo:npm_versions_test` (`check_npm_versions.sh`, with a
+  fixture test) fails when the catalog and the lockfile's `catalogs:` record differ, when a package's
+  dependency names differ from the lockfile's `importers:` record (a dependency added or removed
+  without `repin.sh`), when a `package.json` writes a version instead of `"catalog:"`, and when a
+  `packages:` entry has no `package.json` in the test. The Rust side's counterpart is
+  `cargo_versions_test`. Alternatives: comparing versions inside `pnpm-lock.yaml` with pnpm itself
+  (`pnpm install --frozen-lockfile` in a test) needs the network and the package store; reading the
+  files as written is enough for the shapes the repository uses.
+- **`npm_translate_lock` without `data`**: rules_js reads `data` only when it updates the lockfile
+  itself (`update_pnpm_lock`, off here; `repin.sh` does it). Removed, so a new package touches three
+  places (`packages:`, the test above, its own `npm_link_all_packages`), written in `AGENTS.md` and
+  the README; tried on a throwaway package.
+- **Tailwind check**: compares `@tailwindcss/postcss` too, since it compiles the Next.js stylesheet
+  with the Tailwind of its own version.
+- **`tsconfig.json`**: `.next` is no longer excluded (Next's default `exclude` is `node_modules`), so
+  the type check covers Next's generated route types under `.next/types` as its `include` intends.
+- **The page's navigation**: `e2e/home.spec.ts` checks that it holds no link other than `/`, as
+  contracts/targets.md says.
+- **Firewall**: the wording now says that hosts are allowed by address (R7 above). The lint aspect's
+  reliance on `js_library` as a marker is left to a spec of its own (issue #36).
+

@@ -24,8 +24,9 @@ check are each written first and seen to fail.
   confirm the pnpm version rules_js reads and the newest Node LTS its toolchain knows, and record both
   in research R1 if they differ from the plan
 - [X] T004 Create the root workspace: `package.json` (private), `pnpm-workspace.yaml` (package
-  `projects/heptapedal/web`, `catalog:` with every npm version), `.bazelignore` for `node_modules`
-  directories; wire `npm_translate_lock` in `MODULE.bazel` (research R2)
+  `projects/heptapedal/web`, `catalog:` with every npm version), `REPO.bazel` ignoring `node_modules`
+  directories (`ignore_directories`; `.bazelignore` cannot take `projects/` lines); wire
+  `npm_translate_lock` in `MODULE.bazel` (research R2)
 - [X] T005 Create `projects/heptapedal/web/package.json` (`@heptapedal/web`, private, only
   `"catalog:"` references: next, react, react-dom, typescript, @types/*, tailwindcss,
   @tailwindcss/postcss, @playwright/test, eslint, eslint-config-next, typescript-eslint); generate
@@ -35,8 +36,10 @@ check are each written first and seen to fail.
 
 ## Phase 3: User Story 1 — built and checked with the rest of the repository (P1)
 
-- [X] T007 [US1] Write `tools/repo/tailwind_version_test.sh` and its target in
-  `tools/repo/BUILD.bazel`: reads `tailwindcss` from `pnpm-workspace.yaml`'s catalog and every
+- [X] T007 [US1] Write `tools/repo/check_tailwind_version.sh`, its fixture test
+  `check_tailwind_version_test.sh` and the targets `check_tailwind_version_test` and
+  `tailwind_version_test` in `tools/repo/BUILD.bazel`: reads `tailwindcss` and `@tailwindcss/postcss`
+  (added after review) from `pnpm-workspace.yaml`'s catalog and every
   Tailwind pin in `MODULE.bazel`, fails on any difference; see it fail with a mismatched catalog
   entry, then pass with 4.3.5 (research R6, FR-010)
 - [X] T008 [US1] Write `projects/heptapedal/web/tsconfig.json`, `next.config.ts`,
@@ -63,13 +66,14 @@ Needs T002 done (firewall and container libraries).
   (`http_archive`, Linux x86-64, Linux arm64, macOS arm64, sha256 each) and check its version
   against the locked `playwright-core` before the tests (`e2e/browser.ts`); rules_playwright does not
   fit Playwright 1.66 (research, "Found during implementation", R7; FR-008)
-- [X] T014 [US2] Write `projects/heptapedal/web/playwright.config.ts`, `e2e/server.ts` (starts
-  `next start` from the `:build` output on port 0, reads the port back, hands the address to the
-  tests, stops the server afterwards) and `e2e/home.spec.ts` (contracts/targets.md "The page":
-  status 200, title, one level-1 heading "Heptapedal", one named `navigation` landmark, no request
-  off the origin)
-- [X] T015 [US2] Add `:e2e` (`js_test` running Playwright with the browser and `:build` as data,
-  `PLAYWRIGHT_BROWSERS_PATH` from the toolchain) to `projects/heptapedal/web/BUILD.bazel`; run it and
+- [X] T014 [US2] Write `projects/heptapedal/web/playwright.config.ts`, `e2e/server.ts` (serves the
+  `:build` output through Next's API inside the test process, on port 0, hands the address to the
+  tests, stops the server afterwards), `e2e/browser.ts` and `e2e/setup.ts` (the headless shell's
+  path and version check) and `e2e/home.spec.ts` (contracts/targets.md "The page": status 200, title,
+  one level-1 heading "Heptapedal", one named `navigation` landmark holding no link other than `/`
+  (the last added after review), no request off the origin)
+- [X] T015 [US2] Add `:e2e` (`playwright_test` from the npm package's `bin`, with the headless shell
+  and `:build` as data, the shell's path in `HEPTA_CHROME_HEADLESS_SHELL`) to `projects/heptapedal/web/BUILD.bazel`; run it and
   see it fail on the placeholder page (no heading)
 - [X] T016 [US2] Write the heading and the empty `<nav aria-label=…>` in
   `projects/heptapedal/web/app/page.tsx` until `:e2e` passes; then change the heading text and see
@@ -96,8 +100,9 @@ Needs T002 done (firewall and container libraries).
   section in `projects/heptapedal/README.md` (FR-012)
 - [X] T022 [P] Check the root `README.md` and `AGENTS.md` "Build and test" for places that list the
   repository's languages, lockfiles or update steps, and add the npm ones
-- [X] T023 Run `bazel test //...` and `bazel build --config=lint //...` in the container; check the
-  lockfile for one version per package (quickstart scenario 5, SC-001, SC-005); confirm the Leptos
+- [X] T023 Run `bazel test //...` and `bazel build --config=lint //...` in the container; check that
+  every npm version is written once, in the catalog, and the lockfile is deduplicated (quickstart
+  scenario 5, SC-001, SC-005; enforced after review by `//tools/repo:npm_versions_test`); confirm the Leptos
   targets, `//projects/heptapedal:image_test` and the publish targets are unchanged and pass (FR-003,
   FR-013)
 - [X] T024 Give the maintainer the host-check block (quickstart scenario 7: scenarios 1, 3 and 6 on

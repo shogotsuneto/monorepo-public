@@ -69,7 +69,7 @@ makes the browser test fail. `ibazel run //projects/heptapedal/web:dev` starts a
 and prints its address; the page opens in a browser, and an edit to the page shows on reload
 (`bazel run` alone starts the same server without carrying edits over).
 
-**Manual work left to a person**: reviews, the one-time host check, two firewall domains, one
+**Manual work left to a person**: reviews, the one-time host check, one firewall host, one
 container recreation, and pushing a one-line workflow change (the download cache key). Each is
 something the agent cannot do from the container; the firewall, the container and the workflow
 steps were found while planning (research R7) and are raised with the maintainer before the
