@@ -35,6 +35,23 @@ picture below was shared in the conversation and the maintainer said to go on to
   read-only, like today's `/browse`, with the Next.js server calling an API of the Rust core.
 - Q: Does the browser talk to the Rust server? → A: No. Only the Next.js server does.
 
+### Session 2026-12-31 (clarify)
+
+- Q: Does the new `/browse` show exactly what today's Leptos `/browse` shows? → A: Yes: stories and
+  prompts in two sections, newest edit first, each with text, tags, language, last-edit date and its
+  linked entries with the link's note. Other views (fewer fields, filters) wait for later features.
+- Q: Is signing out part of this slice? → A: Yes: a sign-out button on `/browse` that ends the session
+  in this browser and returns to the sign-in page.
+- Q: Does the maintainer check the real path on the host (macOS) with one block to paste? → A: Yes:
+  one block in the quickstart starts the database, the core and the new frontend and runs
+  `bazel test` for the frontend on macOS; then, in the browser, the maintainer signs in, compares the
+  list with the Leptos `/browse` and signs out. The container cannot reach Supabase (not on its
+  firewall's list), and the browser test's setup changes on macOS too.
+- Viewpoints settled without a question: who operates each step and how much is manual are in "Who
+  Does What" (from the picture and the answer above); the inputs a person types are their own
+  credentials and the frontend server's local settings, everything else is written by the agent or
+  generated for tests; where secrets and private strings pass is under "Secrets and private strings".
+
 ## Who Does What *(mandatory)*
 
 | Step | Who | By hand or automatic |
@@ -43,7 +60,7 @@ picture below was shared in the conversation and the maintainer said to go on to
 | Build and test both halves, including a browser test from sign-in to the list | CI, in `bazel test //...` | Automatic |
 | Sign in on the new frontend and read the list | A person (the user) | In the browser |
 | Set the frontend server's settings for a local run (where Supabase and the core are, the Supabase publishable key) | A person | Typed once into the local environment, never committed |
-| Check the whole path once against a real Supabase project and database | The maintainer | By hand, locally, with steps the agent gives |
+| Check the whole path once against a real Supabase project and database, and the frontend's tests on macOS | The maintainer | On the host: pastes one block from the quickstart, then signs in, compares with the Leptos `/browse` and signs out |
 
 **Worked example**: The user opens `/browse` on the new frontend without being signed in and is sent
 to `/login`. They type their email and password. The frontend's server checks them with Supabase and
@@ -54,8 +71,9 @@ with their stories, their prompts and the links between them. The user sees two 
 Prompts, each entry with its text, tags, language, last-edit date and the entries it is linked to.
 
 **Manual work left to a person**: typing their own credentials to sign in; setting the frontend
-server's local settings; the maintainer's one manual check against real services, which automated
-tests cannot reach (they have no Supabase project or database).
+server's local settings; the maintainer's one check on the host against real services, which
+automated tests and the container cannot reach (no Supabase project or database in the tests, no
+Supabase on the container's firewall list).
 
 **Secrets and private strings**:
 
@@ -94,16 +112,17 @@ test user and check that the list shows that user's entries and links.
 
 ---
 
-### User Story 2 - A wrong password or an expired session (Priority: P2)
+### User Story 2 - A wrong password, an expired session, signing out (Priority: P2)
 
 A user who types a wrong password is told so and can try again; a user whose session has expired is
-sent back to sign in rather than shown an error.
+sent back to sign in rather than shown an error; a user who signs out has to sign in again.
 
 **Why this priority**: Without it the slice works only on the happy path; with it, the sign-in is
 usable day to day.
 
 **Independent Test**: In the browser test, sign in with a wrong password and check the message; open
-`/browse` with an expired session and check the redirect.
+`/browse` with an expired session and check the redirect; sign out and check that `/browse` asks to
+sign in again.
 
 **Acceptance Scenarios**:
 
@@ -111,6 +130,8 @@ usable day to day.
    on the sign-in page with a message that the credentials were not accepted, and no session is kept.
 2. **Given** a session that has expired or whose token the core does not accept, **When** the user
    opens `/browse`, **Then** they are sent to the sign-in page.
+3. **Given** a signed-in user on `/browse`, **When** they press the sign-out button, **Then** they are
+   on the sign-in page, and opening `/browse` again sends them to sign in.
 
 ---
 
@@ -166,12 +187,15 @@ check the answers.
   change the Leptos UI's pages, sign-in or behaviour.
 - **FR-009**: A wrong password MUST leave the user on the sign-in page with a message, and an expired
   or refused session MUST send them back to sign in.
-- **FR-010**: Neither the password nor the session token MUST appear in logs, in the page's scripts or
+- **FR-010**: The `/browse` page MUST have a sign-out button that removes the session from this
+  browser and sends the user to the sign-in page. Like the Leptos UI's sign-out, it does not revoke
+  the token at Supabase: a copy of the token taken before sign-out stays valid until it expires.
+- **FR-011**: Neither the password nor the session token MUST appear in logs, in the page's scripts or
   in anything committed.
-- **FR-011**: `bazel test //...` MUST include a browser test from sign-in to the list, run against
+- **FR-012**: `bazel test //...` MUST include a browser test from sign-in to the list, run against
   stand-ins for Supabase and the core, and tests of the core's API; neither needs a network, a
   Supabase project or a database outside the test.
-- **FR-012**: The frontend's README and heptapedal's README MUST say how to run the new frontend
+- **FR-013**: The frontend's README and heptapedal's README MUST say how to run the new frontend
   locally against a running core and Supabase, and which settings it needs.
 
 ### Key Entities
@@ -189,12 +213,14 @@ check the answers.
 - **SC-001**: A user with an existing account goes from opening `/browse` to seeing their list in one
   sign-in, with no other step.
 - **SC-002**: For the same account, the new `/browse` shows the same stories, prompts and links as the
-  Leptos `/browse` (checked once by hand by the maintainer).
-- **SC-003**: The browser test from sign-in to the list, the wrong-password case and the
-  expired-session case pass in `bazel test //...`, on CI and in the container, without a network.
-- **SC-004**: Changing what the core returns for an entry (for example its text) makes the browser
+  Leptos `/browse`, and sign-out works (checked once by hand by the maintainer on the host).
+- **SC-003**: The host block passes on macOS: the services start and the frontend's `bazel test`
+  passes.
+- **SC-004**: The browser test from sign-in to the list, the wrong-password case, the
+  expired-session case and sign-out pass in `bazel test //...`, on CI and in the container, without a network.
+- **SC-005**: Changing what the core returns for an entry (for example its text) makes the browser
   test fail, and a request to the core's API with no or a bad token is refused in its tests.
-- **SC-005**: The Leptos UI's existing tests pass unchanged.
+- **SC-006**: The Leptos UI's existing tests pass unchanged.
 
 ## Assumptions
 
@@ -215,5 +241,3 @@ check the answers.
   token management, deployment of the new frontend, and any change to the Leptos UI.
 - The person's account is an existing Supabase user of heptapedal; the frontend uses the same
   Supabase project as the core.
-- To settle in clarify: whether the list shows exactly what today's `/browse` shows, and whether
-  signing out is part of this slice.

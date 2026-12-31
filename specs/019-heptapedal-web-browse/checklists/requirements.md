@@ -34,5 +34,5 @@
 - The spec names Supabase, the Leptos UI, the core and `bazel test //...`: they are the existing
   systems this slice connects, as in spec 017, not choices made here. How the frontend and the core
   talk (paths, formats) is left to the plan, with `/v1` given only as an example.
-- Two points are left for `/speckit-clarify`: whether the list matches today's `/browse` exactly,
-  and whether signing out is in this slice.
+- Clarify (2026-12-31) settled the list's content (same as today's `/browse`), sign-out (in) and the
+  maintainer's check on the host (one block to paste).
