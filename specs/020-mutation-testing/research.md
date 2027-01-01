@@ -3,12 +3,14 @@
 Measured in the agent container (linux-arm64, 12 cores, 17 GB) on 2027-01-01, at `origin/main`
 ef0ce42.
 
-## R1. The tool: cargo-mutants
+## R1. Generating the mutants: cargo-mutants
 
-- **Decision**: cargo-mutants 27.1.0, the latest release on crates.io.
-- **Rationale**: it is the maintained mutation testing tool for Rust. It reads the Cargo workspace as
-  it is, needs no change to the crates, can limit a run to the lines a diff touches (`--in-diff`), and
-  writes its results as text files (`missed.txt`, `caught.txt`, ...) that are easy to quote.
+- **Decision**: cargo-mutants 27.1.0, the latest release on crates.io. It is used **only to list the
+  mutants** (`cargo mutants --list --json --diff`, with `--in-diff` for a branch). This needs Cargo's
+  view of the workspace (`cargo metadata`), not a Cargo build.
+- **Rationale**: it is the maintained mutation testing tool for Rust. Its list gives each mutant's
+  file, line, description and a patch that makes the change, and `--in-diff` limits the list to the
+  lines a diff touches.
 - **Alternatives considered**: cargo-schemata (builds every mutant at once; new, with few users yet);
   mutagen (needs an attribute on every function to mutate, and is no longer maintained).
 
@@ -18,132 +20,147 @@ ef0ce42.
   crates.io with the pinned Rust toolchain.
 - **Rationale**: one version for the whole repository, where the other tools are pinned
   (constitution II), and Renovate's mise manager proposes its updates. Building it took 27 s in the
-  container. crates.io is already on the container's allowlist; nothing new is downloaded from
-  GitHub. mise reads the work tree's `.mise.toml`, so `mise install` installs it without rebuilding
-  the container. The next image build installs it too. CI does not run `mise install`, so CI is
-  unaffected.
-- **Alternatives considered**: the `github:` backend with the project's release binaries (the same
-  version, but one more download source for a tool that builds in half a minute); `.mise.agent.toml`
-  (rejected: a person on the host runs it too).
+  container. crates.io is already on the container's allowlist. mise reads the work tree's
+  `.mise.toml`, so `mise install` installs it without rebuilding the container. The next image build
+  installs it too. CI does not run `mise install` and does not run mutation testing.
+- **Alternatives considered**: the `github:` backend with the project's release binaries (one more
+  download source for a tool that builds in half a minute); `.mise.agent.toml` (rejected: a person on
+  the host runs it too).
 
-## R3. It runs through Cargo, outside Bazel
+## R3. Testing each mutant: with `bazel test`, not `cargo test`
 
-- **Decision**: run it with `cargo mutants`. It is not a Bazel target, is not part of
-  `bazel test //...` or `--config=lint`, and does not decide whether a change is done.
-- **Rationale**: no mutation testing tool drives Bazel for Rust. Constitution I says a change is
-  complete when Bazel's tests and lint pass. A report that decides nothing does not compete with that.
-  Bazel stays the only check of "done" (spec FR-005).
-- **Alternatives considered**: a Bazel rule that rebuilds each mutant. It does not exist, and it
-  would also be slow and make `bazel test //...` non-hermetic.
+cargo-mutants can run the tests only with `cargo` or `nextest` (`--test-tool`). The first plan ran
+everything through Cargo. The maintainer asked for a real comparison, so both were tried on the same
+crate.
 
-## R4. Getting every crate in scope to build and test under Cargo
+- **Decision**: a script of ours takes cargo-mutants' list and, for each mutant in turn, applies the
+  patch, runs `bazel test` on the test targets of the mutated crate, records the outcome and puts the
+  file back.
+- **Rationale**:
+  - The mutants are tested by the same build and the same tests that decide "done" (constitution I).
+    Nothing needs to be kept in step between two build systems.
+  - Running through Cargo needed workarounds that this way does not:
+    - `talknavi-app` and `talknavi-recognize` did not build under Cargo. `gemm-f16` does not compile
+      unoptimised on arm64 Linux (specs/014-talknavi-transcript/research.md, R3), and it needed a
+      Cargo profile copying the optimised crates of `MODULE.bazel`, plus a check that the two lists
+      stay equal.
+    - Two talknavi-recognize tests read model files through Bazel's runfiles and fail under Cargo.
+      They would have had to be skipped. One of them is the only test of `non_speech` and
+      `first_suppressed`, so every mutant there would have shown as missed although it is tested.
+  - Same results: on talknavi-capture, both ways gave the same outcome for every one of the 43 mutants
+    (29 caught, 8 missed, 2 timeouts, 4 unviable).
+- **Cost, measured**:
 
-Measured with `cargo test -p <crate>` for each crate with unit tests:
+  | | talknavi-capture (43 mutants) | hepta-server (5 random mutants) |
+  |---|---|---|
+  | Cargo, cargo-mutants `-j 4` | 39 s | — |
+  | Bazel, one at a time (prototype) | 106 s | 37 s (about 8–10 s for each one that builds) |
 
-| Crate | Result under Cargo | Time (cold build + tests) |
-|---|---|---|
-| hepta-agent-auth | 44 passed, 5 ignored | 38 s |
-| hepta-core | 6 passed | 13 s |
-| hepta-jwks | 1 passed | 10 s |
-| hepta-server | 33 passed | 67 s |
-| hepta-smoke | 9 ignored (needs a running server); no code to mutate (0 mutants) | 11 s |
-| talknavi-app | did not build: `gemm-f16` | — |
-| talknavi-capture | 8 passed | 1 s |
-| talknavi-core | 43 passed (the tests take 11 s) | 11 s |
-| talknavi-recognize | did not build: `gemm-f16`; afterwards, 2 tests need Bazel's files | — |
-| talknavi-view | 10 passed | 2 s |
+  A diff of one function (10–20 mutants) takes about 2–3 minutes in the larger crates, inside the
+  spec's 10 minutes (SC-002). The whole baseline of 1356 mutants is estimated at 2–3 hours, and is
+  measured in R8.
+- **Alternatives considered**:
+  - Cargo with cargo-mutants alone (the first plan): faster (parallel, R3 table), but needs the
+    workarounds above and measures a build that is not the one deciding "done".
+  - Parallel Bazel runs in copies of the tree: each copy has its own Bazel output base and would
+    first rebuild everything. Not needed for diff runs. It can be added later if the baseline is too
+    slow to repeat.
 
-- **Decision (a), the build failure**: add a Cargo profile `mutants` (`inherits = "dev"`) that
-  optimises the ten crates that Bazel optimises (`candle-*`, `gemm*`, root `MODULE.bazel`). Select it
-  with `profile = "mutants"` in the tool's configuration. With it, talknavi-app (37 passed) and
-  talknavi-recognize build and pass.
-  - **Rationale**: `gemm-f16` does not compile unoptimised on arm64 Linux, with Cargo as well
-    (specs/014-talknavi-transcript/research.md, R3). A separate profile changes no one else's Cargo
-    build.
-  - **Alternatives considered**: the same overrides on the `dev` profile (it works, but changes every
-    Cargo dev build, for example talknavi's macOS check); `RUSTFLAGS` with the `fp16` target feature
-    (only for arm64, and it changes the build hash of every crate).
-- **Decision (b), the Bazel-only tests**: skip them by name in every mutation run:
-  `whisper::tests::the_tokens_that_are_not_speech_are_found_in_the_tokenizer` and `jfk.rs`'s
-  `the_known_sentence_comes_out_and_silence_gives_nothing`. With both skipped, talknavi-recognize runs
-  12 unit tests.
-  - **Rationale**: they read the model files through Bazel's runfiles (`TEST_SRCDIR`), which Cargo
-    does not provide. The second is also the slow speech recognition test the spec excludes. Changing
-    how the tests find their files is outside this feature.
-  - **Alternatives considered**: excluding talknavi-recognize completely (it would lose its 12 unit
-    tests, which run in milliseconds).
+## R4. The script: `tools/mutants/mutants.sh`
 
-## R5. The configuration: `.cargo/mutants.toml`
+- **Decision**: a Bash script, with `jq` to read the list and `patch` to apply each mutant. Its
+  behaviour, from the prototype:
+  1. Refuse to start when the work tree has uncommitted changes to tracked files, or when a source
+     file still carries cargo-mutants' marker (`~ changed by cargo-mutants ~`, left by a run that was
+     killed). Say which file to restore with `git checkout`.
+  2. List the mutants with cargo-mutants (`-p <crate>`, or `--in-diff <file>`).
+  3. For each crate in the list, find its test targets: `tests(//<crate dir>/...)` minus targets tagged
+     `no-mutants`.
+  4. Baseline: run those targets unmutated. If they fail, stop before any mutant.
+  5. For each mutant: apply, `bazel test` its crate's targets with a test timeout of five times the
+     baseline and at least 20 s, put the file back, classify from Bazel's exit status: 0 missed; 1
+     unviable (the build failed); 3 caught, or timeout when Bazel reports `TIMEOUT`; anything else
+     stops the run with Bazel's output.
+  6. Put the file back also on Ctrl-C or `kill` (a trap). Only `kill -9` can leave a mutant behind:
+     step 1 catches that on the next run.
+  7. Write `mutants.out/{caught,missed,timeout,unviable}.txt` and print the summary line.
+- **Rationale**: the repository's scripts are Bash, tested with `sh_test` and fakes
+  (`tools/agent/`, `tools/import/`). `jq` and `patch` are present in the container, on GitHub's
+  runners and on macOS. It works in the work tree itself, so that Bazel's cache of the tree is reused.
+  A copy would rebuild from nothing.
+- **Alternatives considered**: Python (the prototype's language; no other tool here is in Python, and
+  Bazel has no Python rules set up); `cargo mutants --in-place` with a Bazel test tool (the tool has
+  no such option).
+- **Portability**: a person runs it on the host, so it keeps to macOS's Bash 3.2, as `tools/agent/`'s
+  portability test checks for the host scripts there.
 
-- **Decision**: the tool's default configuration file, committed, holding:
-  - `exclude_globs`: the crates out of scope: those with no unit tests (heptapedal `app`, `cli`,
+## R5. What is excluded, and where that is written
+
+- **Decision**:
+  - Files and crates with no mutants worth testing: `exclude_globs` in `.cargo/mutants.toml`, which
+    cargo-mutants applies to its list: the crates without unit tests (heptapedal `app`, `cli`,
     `frontend`; talknavi `shell`, `ui`), `smoke` (only tests against a running server, no code of its
-    own), `tools/**`, and `projects/talknavi/crates/capture/src/macos.rs` (below);
-  - `additional_cargo_test_args`: the two `--skip`s of R4 (b);
-  - `profile = "mutants"` (R4 a);
-  - `test_workspace = false`: a mutant in a crate runs that crate's tests only. This is the "unit
-    tests" of the request, and much faster than testing the whole workspace.
-- **Rationale**: scope lives in the repository, not in people's memory (spec FR-004). A new crate is
-  in scope by default. The check of R7 makes its author decide: either it has unit tests, or it is
-  listed as excluded.
-- **Finding behind the `macos.rs` exclusion**: the trial run on talknavi-capture missed 8 mutants,
-  and all of them were in `macos.rs`. That module is compiled only on macOS, so no test on Linux can
-  catch a mutant there. The tool does not evaluate `#[cfg]`, so a mutant inside a smaller
+    own), `tools/**`, and `projects/talknavi/crates/capture/src/macos.rs`.
+  - Tests too slow to run for every mutant: the tag `no-mutants` on the Bazel target. `jfk_test`
+    (speech recognition on a real recording) gets it.
+- **Rationale**: scope lives in the repository, not in people's memory (spec FR-004), in the file each
+  tool reads. A tag sits on the target itself, so a new slow test is excluded where it is written.
+- **Finding behind the `macos.rs` exclusion**: both trial runs missed 8 mutants on talknavi-capture,
+  all in `macos.rs`. That module is compiled only on macOS, so no test on Linux can catch a mutant
+  there. cargo-mutants does not evaluate `#[cfg]`, so a mutant inside a smaller
   `#[cfg(target_os = "macos")]` block of a file that is otherwise built is also always missed on
   Linux. The documentation says to read such entries as "not built here", not as a gap.
 
 ## R6. The two commands, and the report
 
 - **Decision**:
-  - a whole crate: `cargo mutants -p <crate> -j 4`;
-  - only what a branch changed: `git diff origin/main... > /tmp/changes.diff`, then
-    `cargo mutants --in-diff /tmp/changes.diff -j 4` (every in-scope crate the diff touches).
-  - The summary line (`N mutants tested in T: M missed, C caught, U unviable, X timeouts`) and
+  - a whole crate: `tools/mutants/mutants.sh -p <crate>`;
+  - only what the branch changed: `tools/mutants/mutants.sh --diff origin/main...`; the script writes
+    the diff and passes it to cargo-mutants' `--in-diff`.
+  - The summary line (`N mutants tested in T: C caught, M missed, X timeout, U unviable`) and
     `mutants.out/missed.txt` (one `file:line:column: change` per line) are what the agent reports.
-  - `mutants.out*/` goes into `.gitignore`.
-- **Rationale**: the tool's own commands need no wrapper script to maintain. `-j 4` ran the trial
-  with 4 parallel builds in 17 GB without pressure. `origin/main...` compares against where the
-  branch left `main`, so changes on `main` since then are not counted.
-- **Measured**: talknavi-capture, whole crate: 43 mutants in 39 s (29 caught, 8 missed, 4 unviable,
-  2 timeouts). The two timeouts are mutants that make a retry loop run forever: the tool stopped
-  them at its automatic 20 s limit and reported them as timeouts, as the spec's edge case asks.
-  Mutants listed per crate (`--list`): agent-auth 285, core 172, jwks 6, server 216, talknavi-app 135,
-  capture 43, talknavi-core 231, recognize 236, view 32: 1356 in all. The time of every crate is
-  measured in the baseline (R8).
-- **Alternatives considered**: a script under `tools/` that works out the crates from the diff (the
-  tool already does this with `--in-diff`).
+  - `mutants.out/` goes into `.gitignore`. Exit status: 0 when the run completed, whatever it found;
+    non-zero only when it could not run (dirty tree, failing baseline, Bazel error).
+- **Rationale**: a run that finds missed mutants has worked. Nothing should read that as a failure
+  (spec FR-005). `origin/main...` compares against where the branch left `main`.
+- **Seen**: cargo-mutants' list on a diff with no Rust change prints `Diff changes no Rust source
+  files` and exits 0. The script then reports 0 mutants.
 
-## R7. A Bazel check that keeps the configuration in step
+## R7. Tests of the script and of the configuration
 
-- **Decision**: a new test, `//tools/repo:mutants_config_test`, written before the configuration
-  (constitution VI). It fails when:
-  1. the crates optimised by `[profile.mutants.package.*]` in `Cargo.toml` differ from those
-     annotated `-Copt-level=3` in `MODULE.bazel`;
-  2. a crate directory in `exclude_globs` does not exist;
-  3. a member of the Cargo workspace under `projects/` is neither excluded nor has a `#[test]`;
-  4. `.mise.toml` does not pin `cargo:cargo-mutants`, or `.gitignore` does not ignore `mutants.out`.
-- **Rationale**: the lists are written twice (Bazel and Cargo), and a new crate must fall on one side
-  or the other. Each of these would otherwise break silently, only when someone runs the tool.
-  It reads four files and takes well under a second. It tests the configuration, not mutation
-  testing itself, so `bazel test //...` still runs no mutants (spec SC-003).
-- **Alternatives considered**: no check (the lists drift); running the tool in CI (later stage, own
-  spec).
+- **Decision**: written before the script (constitution VI):
+  - `//tools/mutants:mutants_test`: the script with fakes for `bazel` and `cargo` (as `tools/agent/`
+    fakes Docker). Cases: each Bazel exit status gives its outcome; the file is back after each
+    mutant and after an interrupt; a dirty tree or a leftover marker stops it before any change; a
+    failing baseline stops it; targets tagged `no-mutants` are not run; the report files and the
+    summary line.
+  - `//tools/mutants:portability_test`: no Bash 4 features.
+  - `//tools/mutants:config_test`: every member of the Cargo workspace under `projects/` is either
+    excluded in `.cargo/mutants.toml` or has a `#[test]`; every excluded directory exists;
+    `.mise.toml` pins `cargo:cargo-mutants`; `.gitignore` ignores `mutants.out`.
+- **Rationale**: the behaviour is checked in CI without Bazel inside Bazel and without running real
+  mutants. `bazel test //...` still runs no mutation testing (spec SC-003). These tests take well
+  under a second each.
 
 ## R8. The baseline and the issues
 
-- **Decision**: during implementation, run `cargo mutants -p <crate> -j 4` for each in-scope crate.
-  Record counts and time per crate in this file (table added under "Baseline"). Open one issue per
+- **Decision**: during implementation, run `tools/mutants/mutants.sh -p <crate>` for each in-scope
+  crate. Record counts and time per crate in this file (a "Baseline" table). Open one issue per
   project, `Mutation testing baseline: <project>`, with the missed mutants grouped by crate as
   `file:line: change`. Leave out the entries R5 explains as not built on Linux, with a line saying
-  so. Link each issue from the pull request.
+  how many. Link each issue from the pull request.
 - **Rationale**: spec FR-009 and the clarification: record, then add tests later, crate by crate.
+- **Mutants listed per crate** (`cargo mutants --list`, before exclusions): agent-auth 285, core 172,
+  jwks 6, server 216, talknavi-app 135, capture 43, talknavi-core 231, recognize 236, view 32: 1356
+  in all.
 
 ## R9. Where the rules are written
 
 - **Decision**: `AGENTS.md` "Build and test" gets the rule of spec FR-008: on every change that
   touches an in-scope crate, run the diff command, report the summary and the missed mutants in the
   conversation and under "Verified" in the pull request, and add no tests for them until the person
-  decides. It says that the result does not decide "done". The README's "Common commands" gets the
-  two commands and how to read the result. `.github/pull_request_template.md` is not changed: the
-  report goes under its existing "what was verified".
+  decides. It says that the result does not decide "done", and that files must not be edited while a
+  run is going (it changes them in place). The README's "Common commands" gets the two commands and
+  how to read the result. `.github/pull_request_template.md` is not changed: the report goes under its
+  existing "Verified".
 - **Rationale**: one place each (spec SC-004). `AGENTS.md` holds the procedure, the README the commands.

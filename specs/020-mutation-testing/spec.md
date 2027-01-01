@@ -53,6 +53,9 @@ directory is not committed.
 - Q: What happens to the missed mutants found when every in-scope crate is run once during this
   feature? → A: Record the counts and durations, and open one issue per project with missed mutants,
   listing them; adding tests comes later.
+- Q (while planning, after the first plan ran the tests through Cargo): should the mutants be tested
+  with Cargo or with Bazel? → A: With Bazel, after a prototype on the same crate gave the same outcomes
+  (research.md, R3) (translated).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -121,17 +124,17 @@ result, and that it does not decide "done".
 
 ### Edge Cases
 
-- A crate's tests need files that Bazel normally provides (for example test data located through
-  Bazel's runfiles): those tests are skipped or the crate is excluded, and the documentation says which.
 - A test that takes minutes (the speech recognition test `jfk_test` in `talknavi/crates/recognize`)
   would multiply the run time by the number of mutants: it is excluded from mutation runs.
 - A mutant makes a test hang: the tool's time limit stops it and counts it as a timeout, not as caught
   or missed silently.
 - A crate with no unit tests: every mutant would be missed, which says nothing new; such crates are
   out of scope until they have tests.
-- The tool's build differs from Bazel's (Cargo instead of Bazel): a crate that builds under Bazel but
-  not under Cargo cannot be mutation-tested; the documentation lists it as excluded instead of the run
-  failing.
+- Code compiled only on another platform (macOS-only code, tested on Linux): its mutants are always
+  missed there. Whole files of it are excluded; smaller blocks are documented as "not built here", not
+  a gap.
+- A run is stopped halfway: the mutated file is put back. If it cannot be (the process was killed), the
+  next run refuses to start and names the file to restore.
 
 ## Requirements *(mandatory)*
 
@@ -190,9 +193,9 @@ result, and that it does not decide "done".
   end-to-end tests and a type check) and is out of scope; JavaScript mutation testing can follow once it
   has unit tests.
 - Shell-based tests under `tools/` are out of scope.
-- The tool runs through Cargo, not Bazel: no Bazel-native mutation testing exists for Rust, and a
-  report that does not decide "done" does not conflict with constitution I. `cargo test` works for the
-  workspace in the agent container (checked on `talknavi-core` during the survey).
+- Each mutant is tested with `bazel test`, the same tests that decide "done"; the tool is used only to
+  list the mutants. Running the tests through Cargo instead was tried and compared during planning
+  (research.md, R3).
 - First stage only: the run is manual (a person or an agent). A CI job that runs it on a pull
   request's diff and reports without failing is a later change, with its own spec; it needs a
   `.github/workflows/` change that a person pushes.

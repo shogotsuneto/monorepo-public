@@ -1,36 +1,55 @@
-# Contract: commands and configuration
+# Contract: commands, exclusions and report
 
 ## Commands
 
-Run from the repository root, after `mise install`.
+Run from the repository root, after `mise install`, with no uncommitted changes to tracked files.
+Do not edit files while a run is going: it changes them in place and puts them back.
 
 | Purpose | Command |
 |---|---|
-| A whole crate | `cargo mutants -p <crate> -j 4` |
-| Only what the branch changed | `git diff origin/main... > /tmp/changes.diff && cargo mutants --in-diff /tmp/changes.diff -j 4` |
-| List the mutants without running them | `cargo mutants --list -p <crate>` |
+| A whole crate | `tools/mutants/mutants.sh -p <crate>` |
+| Only what the branch changed | `tools/mutants/mutants.sh --diff origin/main...` |
+| List the mutants without testing them | `cargo mutants --list -p <crate>` |
 
 `<crate>` is a package name from the crate's `Cargo.toml`, for example `talknavi-core`.
 
-Exit status is the tool's: 0 when nothing is missed, non-zero when a mutant is missed or times out.
-The agent reports the result either way. Nothing treats a non-zero status as a failed change (spec
-FR-005).
+**Exit status**: 0 when the run completed, whatever it found. Non-zero only when it could not run,
+with the reason on stderr:
 
-## Configuration: `.cargo/mutants.toml`
+- tracked files have uncommitted changes;
+- a source file still holds a mutant from a killed run (`~ changed by cargo-mutants ~`); restore it
+  with `git checkout -- <file>`;
+- the unmutated tests fail (the baseline);
+- Bazel ended with a status other than 0, 1 or 3.
 
-| Key | Value | Why |
+## What decides each outcome
+
+For each mutant, `bazel test` runs on the test targets of the mutated crate (`tests(//<crate dir>/...)`
+without those tagged `no-mutants`). The test timeout is five times the baseline's time, and at least
+20 s.
+
+| Bazel exit status | Outcome |
+|---|---|
+| 0 | missed |
+| 1 (build failed) | unviable |
+| 3, with a `TIMEOUT` test | timeout |
+| 3 | caught |
+
+## Exclusions
+
+| What | Where | Now |
 |---|---|---|
-| `exclude_globs` | out-of-scope crate directories, `tools/**`, `projects/talknavi/crates/capture/src/macos.rs` | research.md, R5 |
-| `additional_cargo_test_args` | `--`, then `--skip <name>` for the two tests that need Bazel's files | R4 (b) |
-| `profile` | `"mutants"` | R4 (a) |
-| `test_workspace` | `false` | R5 |
+| Files and crates not mutated | `exclude_globs` in `.cargo/mutants.toml` | crates without unit tests, `smoke`, `tools/**`, `capture/src/macos.rs` |
+| Tests not run for each mutant | `tags = ["no-mutants"]` on the Bazel target | `jfk_test` |
 
-## Cargo profile: `[profile.mutants]` in `Cargo.toml`
-
-`inherits = "dev"`, and `opt-level = 3` for exactly the crates annotated `-Copt-level=3` in
-`MODULE.bazel`. `//tools/repo:mutants_config_test` fails when the two lists differ.
+`//tools/mutants:config_test` fails when a workspace crate under `projects/` is neither excluded nor
+has a `#[test]`, or when an excluded directory does not exist.
 
 ## Report
 
-`mutants.out/` in the repository root, ignored by git; a new run moves the previous one to
-`mutants.out.old/`. See [data-model.md](../data-model.md).
+`mutants.out/` in the repository root, ignored by git, replaced by each run:
+
+- `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt`: one `file:line:column: change` per line;
+- the last line printed: `N mutants tested in Ts: C caught, M missed, X timeout, U unviable`.
+
+See [data-model.md](../data-model.md).
