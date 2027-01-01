@@ -49,9 +49,9 @@ across the crates the diff touches.
 
 **Independent Test**: `bazel test //tools/mutants:mutants_test`; quickstart step 6.
 
-- [ ] T013 [US2] Add diff cases to `tools/mutants/tests/mutants_test.sh`: `--diff <range>` writes `git diff <range>` to a file and passes it to cargo-mutants as `--in-diff`; mutants of two crates are tested each against its own crate's targets; `report.json` has `base` equal to the merge base and `scope` `--diff <range>`; a list with no mutants gives `0 mutants tested …`, a report with an empty `mutants`, and status 0. Run it and see it fail
-- [ ] T014 [US2] Add `--diff <range>` to `tools/mutants/mutants.sh`, and run `bazel test //tools/mutants/...`
-- [ ] T015 [US2] Quickstart step 6 in the container: a scratch branch that changes one comparison in `projects/talknavi/crates/core/src/`; only its mutants are tested, in under 10 minutes (SC-002); the names in `report.json` equal `cargo mutants --list --in-diff` on the same diff (SC-006); on this feature's branch the command reports 0 mutants. Record the time in research.md "Baseline". Delete the scratch branch
+- [X] T013 [US2] Add diff cases to `tools/mutants/tests/mutants_test.sh`: `--diff <range>` writes `git diff <range>` to a file and passes it to cargo-mutants as `--in-diff`; mutants of two crates are tested each against its own crate's targets; `report.json` has `base` equal to the merge base and `scope` `--diff <range>`; a list with no mutants gives `0 mutants tested …`, a report with an empty `mutants`, and status 0. Run it and see it fail
+- [X] T014 [US2] Add `--diff <range>` to `tools/mutants/mutants.sh`, and run `bazel test //tools/mutants/...`
+- [X] T015 [US2] Quickstart step 6 in the container: a scratch branch that changes one comparison in `projects/talknavi/crates/core/src/`; only its mutants are tested, in under 10 minutes (SC-002); the names in `report.json` equal `cargo mutants --list --in-diff` on the same diff (SC-006); on this feature's branch the command reports 0 mutants. Record the time in research.md "Baseline". Delete the scratch branch
 
 **Checkpoint**: the everyday diff run works and its report can be checked later.
 
@@ -61,9 +61,9 @@ across the crates the diff touches.
 
 **Independent Test**: reading `AGENTS.md` and `README.md` against spec SC-004; `bazel test //...`.
 
-- [ ] T016 [P] [US3] In `AGENTS.md` "Build and test", add the agent's rule (spec FR-008, FR-010; research R9): on every change that touches an in-scope crate, commit, then run `tools/mutants/mutants.sh --diff origin/main...` after the Bazel checks; report the summary and the missed mutants in the conversation; paste `mutants.out/report.md` under "Verified" in the pull request; add no tests for missed mutants until the person decides; the result does not decide "done"; do not edit files while it runs; a mutant in macOS-only code is "not built here"
-- [ ] T017 [P] [US3] In `README.md` "Common commands", add the two commands with a line each, and a short paragraph on reading the result (the four outcomes, `mutants.out/`, exclusions in `.cargo/mutants.toml` and the `no-mutants` tag), pointing to `AGENTS.md` for when to run it
-- [ ] T018 [US3] Run `bazel test //...` and `bazel build --config=lint //...`: both pass, and no mutant runs (SC-003)
+- [X] T016 [P] [US3] In `AGENTS.md` "Build and test", add the agent's rule (spec FR-008, FR-010; research R9): on every change that touches an in-scope crate, commit, then run `tools/mutants/mutants.sh --diff origin/main...` after the Bazel checks; report the summary and the missed mutants in the conversation; paste `mutants.out/report.md` under "Verified" in the pull request; add no tests for missed mutants until the person decides; the result does not decide "done"; do not edit files while it runs; a mutant in macOS-only code is "not built here"
+- [X] T017 [P] [US3] In `README.md` "Common commands", add the two commands with a line each, and a short paragraph on reading the result (the four outcomes, `mutants.out/`, exclusions in `.cargo/mutants.toml` and the `no-mutants` tag), pointing to `AGENTS.md` for when to run it
+- [X] T018 [US3] Run `bazel test //...` and `bazel build --config=lint //...`: both pass, and no mutant runs (SC-003)
 
 ## Phase 6: Polish
 

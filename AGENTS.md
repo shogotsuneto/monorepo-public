@@ -188,6 +188,28 @@ bazel build --config=lint //...     # clippy + rustfmt + ESLint
 
 Run at least both before calling a change done (CI runs the same).
 
+### Mutation testing (a report, not a check)
+
+On every change that touches a Rust crate with unit tests under `projects/` (the ones
+`.cargo/mutants.toml` does not exclude), also run mutation testing on what the branch changed, after
+the checks above and with everything committed:
+
+```sh
+tools/mutants/mutants.sh --diff origin/main...
+```
+
+- Report the last line (the counts) and every missed or timed-out mutant in the conversation, and paste
+  `mutants.out/report.md` under "Verified" in the pull request description. Run it again after later
+  commits and replace the block.
+- Its result does not decide whether the change is done, and it never fails a pull request: Bazel's
+  checks above decide. A missed mutant is a place where the tests would not notice a change; do not add
+  tests for missed mutants until the person decides which deserve one.
+- A mutant in code compiled only on macOS is always missed on Linux: report it as "not built here",
+  not as a gap.
+- It changes files in place and puts them back: do not edit files while it runs. If a run was killed
+  and left a mutant behind, the next run names the file to restore.
+- Why it works this way: `specs/020-mutation-testing/`. The commands: README "Common commands".
+
 ## Projects
 
 - Each project lives under `projects/<name>/`. Keep its Bazel targets visible only inside the

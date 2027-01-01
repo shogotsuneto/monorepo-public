@@ -200,9 +200,14 @@ Measured in the agent container with `tools/mutants/mutants.sh`, one mutant at a
 | Run | Commit | Mutants | Caught | Missed | Timeout | Unviable | Time |
 |---|---|---|---|---|---|---|---|
 | `-p talknavi-capture` (quickstart step 3) | 9b49ef0 | 35 | 29 | 0 | 2 | 4 | 95 s |
+| `--diff origin/main...`, one comparison changed in talknavi-core (quickstart step 6) | 4f8e819 (scratch) | 6 | 6 | 0 | 0 | 0 | 77 s (91 s with the baseline) |
 
 - Quickstart step 4: `replace / with *` at `capture/src/lib.rs:212` by hand makes
   `whole_numbers_become_fractions_of_full_scale` fail, as `caught.txt` says.
 - Quickstart step 5: SIGINT to the run's process group (what Ctrl-C does) stopped it with status 130,
   and no file was left changed. A `kill -INT` to a background job does nothing: a shell starts
   background jobs with SIGINT ignored.
+- Quickstart step 6: the names in `report.json` were exactly those of
+  `cargo mutants --list --in-diff` on the same diff (SC-006); `commit` was the scratch branch's head
+  and `base` its merge base with `origin/main`. On this feature's branch, which changes no Rust code,
+  the same command reported 0 mutants and exited 0.
