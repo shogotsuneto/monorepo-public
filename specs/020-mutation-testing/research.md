@@ -164,3 +164,31 @@ crate.
   how to read the result. `.github/pull_request_template.md` is not changed: the report goes under its
   existing "Verified".
 - **Rationale**: one place each (spec SC-004). `AGENTS.md` holds the procedure, the README the commands.
+
+## R10. A report a later CI job can check by sampling
+
+The maintainer asked whether the agent could run mutation testing locally and record the report,
+with CI only checking part of it. Agreed direction: this feature makes the report checkable; the CI
+job is a later spec.
+
+- **Decision**: each run also writes `mutants.out/report.json`:
+  `{"version": 1, "tool": "cargo-mutants 27.1.0", "commit": "<HEAD>", "base": "<merge base, or null>",
+  "scope": "-p <crate>" | "--diff <range>", "mutants": [{"name": "<file:line:column: change>",
+  "outcome": "caught|missed|timeout|unviable"}]}`, and `mutants.out/report.md`, the summary, the missed
+  mutants, and the JSON in a collapsed `<details>` block marked `<!-- mutants-report v1 -->`, ready to
+  paste into the pull request description under "Verified".
+- **Rationale**: the later CI job needs three things from a report, and the JSON holds each. It
+  checks that the list is complete by comparing the names with cargo-mutants' list for the pull
+  request's diff (seconds, no build). It checks that the outcomes hold by re-running a random few with
+  `bazel test`, about 10 s each. It checks that the report is current through `commit`, the pull
+  request's head. The name is cargo-mutants' own, so it is stable for a given commit. A mismatch would
+  fail the pull request because the report does not hold, never because mutants were missed.
+  Timeouts vary with the machine, so a later job should not fail on them.
+- **Alternatives considered**:
+  - committing the report as a file: it is reviewable in the diff, but it piles up on `main`,
+    conflicts when parallel pull requests write the same file, and is stale after the next change;
+  - a commit message trailer: too long for a commit message;
+  - CI running every mutant: minutes to hours on every push, the cost the sampling avoids.
+- **Limit**: a pull request description holds up to 65,536 characters, about 500 mutants at about
+  120 characters each. Diff runs stay far below that. A baseline run is bigger and goes to its issues
+  (R8), not to a pull request description.

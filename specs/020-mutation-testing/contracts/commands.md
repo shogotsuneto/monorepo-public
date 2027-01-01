@@ -50,6 +50,23 @@ has a `#[test]`, or when an excluded directory does not exist.
 `mutants.out/` in the repository root, ignored by git, replaced by each run:
 
 - `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt`: one `file:line:column: change` per line;
-- the last line printed: `N mutants tested in Ts: C caught, M missed, X timeout, U unviable`.
+- the last line printed: `N mutants tested in Ts: C caught, M missed, X timeout, U unviable`;
+- `report.json`: the machine-readable report (below);
+- `report.md`: the block for the pull request description: the summary line, the missed (and timed
+  out) mutants, and `report.json` inside `<details>`, after the marker `<!-- mutants-report v1 -->`.
+
+### `report.json`, version 1
+
+| Field | Value |
+|---|---|
+| `version` | `1` |
+| `tool` | `cargo-mutants <version>` |
+| `commit` | the full ID of `HEAD` when the run started |
+| `base` | for `--diff`, the full ID of the merge base; otherwise `null` |
+| `scope` | `-p <crate>` or `--diff <range>`, as given |
+| `mutants` | every mutant tested, in the tool's order: `{"name": "<file:line:column: change>", "outcome": "caught" \| "missed" \| "timeout" \| "unviable"}` |
+
+A later CI job (its own spec) finds the block by its marker and checks it against the pull request
+(research.md, R10).
 
 See [data-model.md](../data-model.md).

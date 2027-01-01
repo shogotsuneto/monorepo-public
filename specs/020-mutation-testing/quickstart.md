@@ -17,7 +17,10 @@ work tree.
 6. **Only the diff** (US2): on a scratch branch, change one comparison in
    `projects/talknavi/crates/core/src/`, commit, and run `tools/mutants/mutants.sh --diff origin/main...`.
    Only mutants on the changed lines are tested, and it finishes in under 10 minutes. On this feature's
-   branch before any Rust change, the same command reports 0 mutants and exits 0. Delete the scratch
-   branch.
+   branch before any Rust change, the same command reports 0 mutants and exits 0.
+   In the scratch branch's run, `mutants.out/report.json` has `commit` the scratch branch's `HEAD`, `base` is its
+   merge base with `origin/main`, and the names in `mutants` are exactly the lines of
+   `cargo mutants --list --in-diff <the same diff>` (SC-006). `report.md` holds the marker
+   `<!-- mutants-report v1 -->` and the JSON. Delete the scratch branch.
 7. **Not a gate** (US3): `bazel test //...` passes and runs no mutants. `AGENTS.md` "Build and test"
    and README "Common commands" hold the commands and say that the result does not decide "done".

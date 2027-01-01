@@ -56,6 +56,10 @@ directory is not committed.
 - Q (while planning, after the first plan ran the tests through Cargo): should the mutants be tested
   with Cargo or with Bazel? → A: With Bazel, after a prototype on the same crate gave the same outcomes
   (research.md, R3) (translated).
+- Q (while planning): could CI check the agent's reports by sampling, instead of running all mutants?
+  → A: Yes, later: this feature makes the report machine-readable and tied to the commit it measured,
+  and the agent puts it in the pull request description; a CI job that checks the list is complete
+  and re-runs a random sample is a later spec (translated).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -165,12 +169,18 @@ result, and that it does not decide "done".
   counts and duration in the plan's research, and open one issue in this repository per project that
   has missed mutants, listing them with file, line and change. It MUST NOT add tests for them; that
   is later work tracked by those issues.
+- **FR-010**: Each run MUST also write a machine-readable report that names the commit measured, the
+  base of the diff (for a diff run), the tool version, and every mutant with its outcome, plus a
+  block ready to paste into the pull request description. The agent MUST put that block in the pull
+  request description with its summary, so that a later CI job can check the list against the pull
+  request's diff and re-run a sample.
 
 ### Key Entities
 
 - **Mutant**: one small change the tool makes to the code (file, line, the change). Its outcome is
   caught (a test failed), missed (all tests passed), timeout, or unviable (did not build).
-- **Mutation report**: the counts and the list of missed mutants from one run.
+- **Mutation report**: the counts and the list of missed mutants from one run; in machine-readable
+  form, also the commit measured and every mutant's outcome.
 
 ## Success Criteria *(mandatory)*
 
@@ -186,6 +196,8 @@ result, and that it does not decide "done".
   result does not decide "done", in one place each.
 - **SC-005**: Every missed mutant from the baseline appears in one of the per-project issues, and the
   pull request description links each issue.
+- **SC-006**: For a diff run, the mutants in the machine-readable report are exactly those the tool
+  lists for the same diff, and the report names the commit that was measured.
 
 ## Assumptions
 
@@ -196,7 +208,10 @@ result, and that it does not decide "done".
 - Each mutant is tested with `bazel test`, the same tests that decide "done"; the tool is used only to
   list the mutants. Running the tests through Cargo instead was tried and compared during planning
   (research.md, R3).
-- First stage only: the run is manual (a person or an agent). A CI job that runs it on a pull
-  request's diff and reports without failing is a later change, with its own spec; it needs a
-  `.github/workflows/` change that a person pushes.
+- First stage only: the run is manual (a person or an agent). A CI job that checks the agent's report
+  by sampling (the list matches the pull request's diff; a few mutants re-run give the same outcome)
+  is a later change, with its own spec; it needs a `.github/workflows/` change that a person pushes.
+  It would fail a pull request for a report that does not hold, never for missed mutants.
+- The report is not committed: it goes in the pull request description, which a CI job can read; a
+  committed file would pile up on `main` and conflict between parallel pull requests.
 - No target score is set: the first runs are for learning where the gaps are.

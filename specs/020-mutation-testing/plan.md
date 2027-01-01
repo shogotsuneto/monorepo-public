@@ -8,7 +8,9 @@
 
 cargo-mutants, pinned in `.mise.toml`, lists the mutants (for a crate, or for the lines a branch
 changed). A script of ours, `tools/mutants/mutants.sh`, tests each one with `bazel test` on the
-mutated crate's test targets, puts the file back, and writes the report. The tests that decide "done"
+mutated crate's test targets, puts the file back, and writes the report: text lists, and a
+machine-readable `report.json` naming the commit measured, pasted into the pull request description
+so that a later CI job can check it by sampling (R10). The tests that decide "done"
 also judge the mutants, and Cargo never builds the crates ([research.md](research.md), R3).
 Exclusions are committed: files in `.cargo/mutants.toml`, slow tests as the Bazel tag `no-mutants`.
 Bazel tests check the script with fakes and the configuration. `AGENTS.md` and the README give the two
@@ -64,11 +66,11 @@ Re-checked after Phase 1: no change.
 ```text
 specs/020-mutation-testing/
 ├── plan.md
-├── research.md          # decisions R1–R9; the baseline table is added during implementation
+├── research.md          # decisions R1–R10; the baseline table is added during implementation
 ├── data-model.md
 ├── quickstart.md
 ├── contracts/
-│   └── commands.md      # the commands, the exclusions, the report, the exit status
+│   └── commands.md      # the commands, the exclusions, the report and report.json, the exit status
 └── tasks.md             # /speckit-tasks
 ```
 
