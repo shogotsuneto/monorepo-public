@@ -41,6 +41,19 @@ test can tell apart) is a judgement. Confirmed as the direction by the maintaine
 output holds file paths inside the repository and code snippets, which are already public. The output
 directory is not committed.
 
+## Clarifications
+
+### Session 2027-01-01
+
+- The viewpoints on manual work, generated or typed inputs, and secrets were settled in the picture
+  shared before the spec; "Who Does What" records them. Who operates is settled by the question below.
+- Q: Should the agent run the diff-only mutation testing on its own on every change that touches an
+  in-scope crate, or only when asked? → A: On every such change, on its own, and report the result
+  in the conversation and the pull request (translated).
+- Q: What happens to the missed mutants found when every in-scope crate is run once during this
+  feature? → A: Record the counts and durations, and open one issue per project with missed mutants,
+  listing them; adding tests comes later.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See where a crate's tests are missing (Priority: P1)
@@ -140,8 +153,15 @@ result, and that it does not decide "done".
 - **FR-006**: The run's output directory MUST be ignored by git.
 - **FR-007**: `AGENTS.md` and the README MUST describe when to run it, how to read the result, and
   that it is a reference measurement, not a completion criterion.
-- **FR-008**: When an agent runs it on a change, the agent MUST report the counts and the missed
-  mutants in the conversation, and in the pull request description under what was verified.
+- **FR-008**: On every change that touches an in-scope crate, the agent MUST run the diff command on
+  its own, without being asked, and report the counts and the missed mutants in the conversation and
+  in the pull request description under what was verified. `AGENTS.md` states this as a step of the
+  checks before a change is called done, separate from the Bazel checks that decide it. The agent
+  does not add tests for missed mutants until the person decides which.
+- **FR-009**: This feature MUST run every in-scope crate once (the baseline), record each crate's
+  counts and duration in the plan's research, and open one issue in this repository per project that
+  has missed mutants, listing them with file, line and change. It MUST NOT add tests for them; that
+  is later work tracked by those issues.
 
 ### Key Entities
 
@@ -154,12 +174,15 @@ result, and that it does not decide "done".
 ### Measurable Outcomes
 
 - **SC-001**: For every in-scope crate, the documented command finishes in the agent container without
-  a manual step, and its duration is recorded in the plan's research so that a reader knows the cost.
+  a manual step, and its counts and duration are recorded in the plan's research so that a reader
+  knows the cost.
 - **SC-002**: The diff command on a branch that changes one function finishes in under 10 minutes in
   the agent container.
 - **SC-003**: `bazel test //...` runs no mutation testing and takes no longer than before the change.
 - **SC-004**: A reader finds, in `AGENTS.md` and the README, the command and the statement that the
   result does not decide "done", in one place each.
+- **SC-005**: Every missed mutant from the baseline appears in one of the per-project issues, and the
+  pull request description links each issue.
 
 ## Assumptions
 
@@ -173,6 +196,4 @@ result, and that it does not decide "done".
 - First stage only: the run is manual (a person or an agent). A CI job that runs it on a pull
   request's diff and reports without failing is a later change, with its own spec; it needs a
   `.github/workflows/` change that a person pushes.
-- By default an agent runs the diff command on each change that touches an in-scope crate and reports
-  the result; it does not add tests for missed mutants without the person deciding which.
 - No target score is set: the first runs are for learning where the gaps are.
