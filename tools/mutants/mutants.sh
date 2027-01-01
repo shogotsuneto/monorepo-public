@@ -6,13 +6,15 @@
 # Why Bazel and not cargo test, and every decision here: specs/020-mutation-testing/research.md
 # (R3, R4, R6, R10); the commands and the report: specs/020-mutation-testing/contracts/commands.md.
 #
-#   tools/mutants/mutants.sh -p <crate>   every mutant of a crate (its package name)
+#   tools/mutants/mutants.sh -p <crate>         every mutant of a crate (its package name)
+#   tools/mutants/mutants.sh --diff <a>...<b>   only the mutants on lines the diff changes, in every
+#                                               crate it touches (<b> may be empty: HEAD)
 #
 # Run from a clean work tree, and do not edit files while it runs.
 set -euo pipefail
 
 usage() {
-  echo "usage: tools/mutants/mutants.sh -p <crate>" >&2
+  echo "usage: tools/mutants/mutants.sh -p <crate> | --diff <a>...<b>   (for example --diff origin/main...)" >&2
   exit 2
 }
 
@@ -22,6 +24,13 @@ case "$1" in
   -p)
     scope="-p $2"
     list_args=(--package "$2")
+    ;;
+  --diff)
+    # A three-dot range compares with where the branch left <a>: changes made on <a> since then
+    # are not counted.
+    case "$2" in *...*) ;; *) usage ;; esac
+    scope="--diff $2"
+    range=$2
     ;;
   *) usage ;;
 esac
@@ -63,6 +72,13 @@ mkdir -p "$out"
 # --- The mutants, from cargo-mutants ---
 commit=$(git rev-parse HEAD)
 base=null
+if [ -n "${range:-}" ]; then
+  left=${range%%...*}
+  right=${range#*...}
+  base=\"$(git merge-base "$left" "${right:-HEAD}")\"
+  git diff "$range" > "$out/changes.diff"
+  list_args=(--in-diff "$out/changes.diff")
+fi
 tool=$(cargo mutants --version)
 cargo mutants --list --json --diff "${list_args[@]}" > "$work/list.json"
 [ -s "$work/list.json" ] || echo "[]" > "$work/list.json"

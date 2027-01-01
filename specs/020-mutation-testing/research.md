@@ -192,3 +192,17 @@ job is a later spec.
 - **Limit**: a pull request description holds up to 65,536 characters, about 500 mutants at about
   120 characters each. Diff runs stay far below that. A baseline run is bigger and goes to its issues
   (R8), not to a pull request description.
+
+## Baseline
+
+Measured in the agent container with `tools/mutants/mutants.sh`, one mutant at a time.
+
+| Run | Commit | Mutants | Caught | Missed | Timeout | Unviable | Time |
+|---|---|---|---|---|---|---|---|
+| `-p talknavi-capture` (quickstart step 3) | 9b49ef0 | 35 | 29 | 0 | 2 | 4 | 95 s |
+
+- Quickstart step 4: `replace / with *` at `capture/src/lib.rs:212` by hand makes
+  `whole_numbers_become_fractions_of_full_scale` fail, as `caught.txt` says.
+- Quickstart step 5: SIGINT to the run's process group (what Ctrl-C does) stopped it with status 130,
+  and no file was left changed. A `kill -INT` to a background job does nothing: a shell starts
+  background jobs with SIGINT ignored.
