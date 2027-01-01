@@ -11,8 +11,10 @@
 //! - [`mod@app`] — the Leptos `web` surface (SSR + hydration) and its server fns.
 //! - [`auth`] — web login (Supabase cookie) + PAT resolution ([`auth::mcp`]) + gating.
 //! - [`mcp`] — the MCP protocol surface (rmcp Streamable HTTP) + story/prompt/link tools.
+//! - [`api`] — the JSON API at `/v1` for other clients (the Next.js frontend's server).
 //! - [`hepta_core`] — the shared data layer all of the above sit on.
 
+mod api;
 mod auth;
 mod mcp;
 
@@ -146,7 +148,10 @@ async fn main() -> anyhow::Result<()> {
             },
         )
         .fallback(leptos_axum::file_and_error_handler(shell))
-        .layer(axum::middleware::from_fn_with_state(verifier, auth::gate))
+        .layer(axum::middleware::from_fn_with_state(
+            verifier.clone(),
+            auth::gate,
+        ))
         .with_state(leptos_options);
 
     let app = web
@@ -157,6 +162,11 @@ async fn main() -> anyhow::Result<()> {
         // rmcp's inbound `Host` check: the deployment's own hostname(s) go in
         // HEPTA_MCP_ALLOWED_HOSTS (comma-separated), added to the loopback
         // defaults so a public host isn't rejected (issue #76); unset locally.
+        // The core's JSON API for the Next.js frontend's server: outside the
+        // gate like `/mcp`, authenticated by the user's Supabase access token as
+        // a bearer, checked by the same verifier as the cookie
+        // (specs/019-heptapedal-web-browse/research.md, R1 and R2).
+        .nest("/v1", api::router(verifier, api::PgBrowse(pool.clone())))
         .nest(
             "/mcp",
             mcp::router(pool, embedder, mcp_allowed_hosts(), mcp_oauth_gate),

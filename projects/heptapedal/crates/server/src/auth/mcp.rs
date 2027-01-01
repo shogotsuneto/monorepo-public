@@ -12,11 +12,12 @@
 //!
 //! The `/mcp` *protocol* surface that calls [`resolve`] lives in [`crate::mcp`].
 
-use axum::http::{HeaderMap, header::AUTHORIZATION};
+use axum::http::HeaderMap;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::agent::{AgentToken, AgentTokenVerifier};
+use super::bearer;
 
 /// Who a request authenticated as.
 pub enum Credential {
@@ -62,37 +63,6 @@ pub async fn resolve(
         Err(e) => {
             tracing::info!("agent token refused: {e:#}");
             Resolution::Invalid
-        }
-    }
-}
-
-/// The token from `Authorization: Bearer <token>` (scheme case-insensitive,
-/// RFC 7235 §2.1).
-fn bearer(headers: &HeaderMap) -> Option<&str> {
-    let value = headers.get(AUTHORIZATION)?.to_str().ok()?;
-    let (scheme, token) = value.split_once(' ')?;
-    let token = token.trim();
-    (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bearer_parsing() {
-        let mut h = HeaderMap::new();
-        assert_eq!(bearer(&h), None);
-        for (value, want) in [
-            ("Bearer abc", Some("abc")),
-            ("bearer abc", Some("abc")),
-            ("Bearer  abc ", Some("abc")),
-            ("Basic abc", None),
-            ("Bearer ", None),
-            ("Bearerabc", None),
-        ] {
-            h.insert(AUTHORIZATION, value.parse().unwrap());
-            assert_eq!(bearer(&h), want, "{value:?}");
         }
     }
 }
