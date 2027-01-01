@@ -172,3 +172,23 @@ not have yet; worth its own spec when core tests need it).
 check (spec 017) now accepts `/` or `/browse`.
 
 **Rationale**: the page exists now; spec 017 left links to each feature's own spec.
+
+## Found during implementation
+
+- **The stand-ins fail by account, not by a switch** (R8, tasks T003–T004). The plan had the tests
+  flip a switch in the fake core or the fake GoTrue to make them answer `500`. The fakes run in
+  Playwright's main process and the tests in its workers, so a switch would need a control endpoint
+  and would be shared by tests running at the same time. Instead, one fixture account makes the fake
+  GoTrue fail and another one's token makes the fake core fail: no state, nothing to reset.
+- **The test server tells Next its own address** (`e2e/server.ts`). A server action that ends in a
+  redirect has Next render the target through an internal request; a custom server that does not pass
+  `hostname` and `port` to `next()` sends it to `localhost:3000`, which failed with `ECONNREFUSED`
+  (the page still worked, but only by falling back). The server now listens first, on its free port,
+  and then creates the app with that address. `next dev` and `next start` know their address already.
+- **Next's route announcer is also an `alert`**. The tests look for the page's own message inside
+  `main`.
+- **The host block stops the servers' children** (quickstart section 4). Stopping `bazel run` left
+  `next-server` running on port 3001 when the block was tried in the container; each server now gets
+  a process group of its own (`set -m`), and the block stops the group. It also no longer ends early
+  when an answer cannot be read.
+

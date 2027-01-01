@@ -51,17 +51,20 @@ check three things in the browser, and stops the two servers when it ends. Reply
 ```bash
 bash <<'EOF'
 set -u
+# Each server started below gets a process group of its own, so that stopping it also stops what
+# `bazel run` started under it.
+set -m
 cd "$(git rev-parse --show-toplevel)" || exit 1
 results=""
 check() { if [ "$2" -eq 0 ]; then results="$results
 ok    $1"; else results="$results
 FAIL  $1"; fi; }
-ask() { printf '%s [y/n] ' "$1"; read -r answer </dev/tty; [ "$answer" = y ]; }
+ask() { answer=""; printf '%s [y/n] ' "$1"; read -r answer </dev/tty || true; [ "$answer" = y ]; }
 hepta=projects/heptapedal
 core_log=$(mktemp "${TMPDIR:-/tmp}/hepta-core.XXXXXX")
 web_log=$(mktemp "${TMPDIR:-/tmp}/hepta-web.XXXXXX")
 # Stop the two servers, however the block ends.
-cleanup() { for p in ${core:-} ${web:-}; do kill "$p" 2>/dev/null; done; }
+cleanup() { for p in ${core:-} ${web:-}; do kill -- "-$p" 2>/dev/null; done; }
 trap cleanup EXIT
 
 # 1. The frontend's tests (browser test included) and the core's tests, on macOS.
