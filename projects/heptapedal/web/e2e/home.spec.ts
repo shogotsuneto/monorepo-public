@@ -13,11 +13,16 @@ test("the home page shows the heading and the navigation", async ({ page, baseUR
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Heptapedal");
   await expect(page.getByRole("navigation")).toHaveCount(1);
   await expect(page.getByRole("navigation")).toHaveAccessibleName(/.+/);
-  // Empty, or holding only a link to "/": the features to come add their links with their own tests.
+  // Links only to "/" and to the pages that exist: each feature adds its link with its own tests
+  // (/browse: specs/019-heptapedal-web-browse).
   const links = page.getByRole("navigation").getByRole("link");
   for (const href of await links.evaluateAll((all) => all.map((a) => a.getAttribute("href")))) {
-    expect(href).toBe("/");
+    expect(["/", "/browse"]).toContain(href);
   }
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Browse" })).toHaveAttribute(
+    "href",
+    "/browse",
+  );
 
   const origin = new URL(baseURL ?? "").origin;
   expect(requests.filter((url) => new URL(url).origin !== origin)).toEqual([]);

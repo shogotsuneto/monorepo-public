@@ -22,6 +22,11 @@ export SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR-KEY
 # line disables it for local http dev; in production (HTTPS) leave it unset.
 export HEPTA_COOKIE_SECURE=false
 
+# Where the Next.js frontend (web/, `bazel run //projects/heptapedal/web:dev`) finds the core: the
+# hepta server above (`bazel run //projects/heptapedal:serve`). Read by the frontend's server only;
+# it also reads SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and HEPTA_COOKIE_SECURE from here.
+export HEPTA_CORE_URL=http://127.0.0.1:3000
+
 # This app's public origin (scheme + host, NO trailing slash). Sent to GoTrue as
 # `redirect_to` so the confirmation / password-reset email links come back to
 # this dev server instead of the project's global Site URL. Optional: unset it in
