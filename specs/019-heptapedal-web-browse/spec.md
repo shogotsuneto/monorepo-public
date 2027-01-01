@@ -190,7 +190,7 @@ check the answers.
 - **FR-010**: The `/browse` page MUST have a sign-out button that removes the session from this
   browser and sends the user to the sign-in page. Like the Leptos UI's sign-out, it does not revoke
   the token at Supabase: a copy of the token taken before sign-out stays valid until it expires.
-- **FR-011**: Neither the password nor the session token MUST appear in logs, in the page's scripts or
+- **FR-011**: The password and the session token MUST NOT appear in logs, in the page's scripts or
   in anything committed.
 - **FR-012**: `bazel test //...` MUST include a browser test from sign-in to the list, run against
   stand-ins for Supabase and the core, and tests of the core's API; neither needs a network, a
@@ -234,9 +234,8 @@ check the answers.
     ends when the token expires and the user signs in again.
   - Automated tests use stand-ins: a small fake Supabase sign-in and a fake core in the browser test,
     and test signing keys in the core's tests. The real path is checked once by hand.
-  - Sign-in and browse are reached directly by URL; the placeholder home page's navigation gains no
-    links yet (spec 017 left links to the features' own specs), or a link to `/browse` if that
-    proves natural.
+  - The placeholder home page's navigation gains one link, to `/browse` (spec 017 left links to each
+    feature's own spec); `/login` is reached by the redirect.
 - Out of scope: sign-up, password reset, sign-in with other providers, editing, search, tag filters,
   token management, deployment of the new frontend, and any change to the Leptos UI.
 - The person's account is an existing Supabase user of heptapedal; the frontend uses the same
