@@ -67,10 +67,10 @@ across the crates the diff touches.
 
 ## Phase 6: Polish
 
-- [ ] T019 Baseline (spec FR-009, research R8): run `tools/mutants/mutants.sh -p <crate>` for each in-scope crate (hepta-agent-auth, hepta-core, hepta-jwks, hepta-server, talknavi-app, talknavi-capture, talknavi-core, talknavi-recognize, talknavi-view); add the "Baseline" table to research.md with each crate's counts and time, the date and the commit
-- [ ] T020 Open the issues `Mutation testing baseline: heptapedal` and `Mutation testing baseline: talknavi` in this repository, each with the missed mutants grouped by crate as `file:line: change`, the commit measured, and the count of entries left out as not built on Linux (data-model.md Baseline issue); a project with no missed mutants gets no issue (SC-005)
-- [ ] T021 Read `AGENTS.md`, `README.md` and `.cargo/mutants.toml` once more against contracts/commands.md, and tasks.md against what was implemented
-- [ ] T022 Run `bazel test //...` with the changes staged
+- [X] T019 Baseline (spec FR-009, research R8): run `tools/mutants/mutants.sh -p <crate>` for each in-scope crate (hepta-agent-auth, hepta-core, hepta-jwks, hepta-server, talknavi-app, talknavi-capture, talknavi-core, talknavi-recognize, talknavi-view); add the "Baseline" table to research.md with each crate's counts and time, the date and the commit
+- [X] T020 Open the issues `Mutation testing baseline: heptapedal` and `Mutation testing baseline: talknavi` in this repository, each with the missed mutants grouped by crate as `file:line: change`, the commit measured, and the count of entries left out as not built on Linux (data-model.md Baseline issue); a project with no missed mutants gets no issue (SC-005)
+- [X] T021 Read `AGENTS.md`, `README.md` and `.cargo/mutants.toml` once more against contracts/commands.md, and tasks.md against what was implemented
+- [X] T022 Run `bazel test //...` with the changes staged
 
 The CI job that checks reports by sampling is a later spec (spec Clarifications; research R10), not
 a task here.

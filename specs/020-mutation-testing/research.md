@@ -201,6 +201,16 @@ Measured in the agent container with `tools/mutants/mutants.sh`, one mutant at a
 |---|---|---|---|---|---|---|---|
 | `-p talknavi-capture` (quickstart step 3) | 9b49ef0 | 35 | 29 | 0 | 2 | 4 | 95 s |
 | `--diff origin/main...`, one comparison changed in talknavi-core (quickstart step 6) | 4f8e819 (scratch) | 6 | 6 | 0 | 0 | 0 | 77 s (91 s with the baseline) |
+| `-p hepta-agent-auth` | bd2273e | 285 | 164 | 76 | 10 | 35 | 1445 s |
+| `-p hepta-core` | bd2273e | 172 | 31 | 120 | 0 | 21 | 419 s |
+| `-p hepta-jwks` | bd2273e | 6 | 1 | 1 | 0 | 4 | 9 s |
+| `-p hepta-server` | bd2273e | 216 | 81 | 118 | 0 | 17 | 6192 s |
+| `-p talknavi-app` | bd2273e | 135 | 80 | 34 | 3 | 18 | 573 s |
+| `-p talknavi-capture` | bd2273e | 35 | 29 | 0 | 2 | 4 | 100 s |
+| `-p talknavi-core` | bd2273e | 231 | 173 | 25 | 6 | 27 | 5415 s |
+| `-p talknavi-recognize` | bd2273e | 236 | 147 | 81 | 0 | 8 | 717 s |
+| `-p talknavi-view` | bd2273e | 32 | 31 | 1 | 0 | 0 | 28 s |
+| **All nine** | bd2273e | 1348 | 737 | 456 | 21 | 134 | 14898 s (about 4 h 8 min) |
 
 - Quickstart step 4: `replace / with *` at `capture/src/lib.rs:212` by hand makes
   `whole_numbers_become_fractions_of_full_scale` fail, as `caught.txt` says.
@@ -211,3 +221,11 @@ Measured in the agent container with `tools/mutants/mutants.sh`, one mutant at a
   `cargo mutants --list --in-diff` on the same diff (SC-006); `commit` was the scratch branch's head
   and `base` its merge base with `origin/main`. On this feature's branch, which changes no Rust code,
   the same command reported 0 mutants and exited 0.
+- The baseline (T019), all nine crates one after another at bd2273e, on 2027-01-01 and 2027-01-02:
+  1348 mutants in about 4 hours. It took longer than the estimate of R3 (2–3 hours): a mutant of
+  hepta-server took about 29 s (the five sampled while planning took 8–10 s), and one of talknavi-core
+  about 23 s, its tests alone taking 11 s. Repeating the whole baseline is an overnight job; the diff
+  runs of everyday changes are not affected.
+- Two missed mutants are in code compiled only on macOS (R5), both in
+  `talknavi/crates/recognize/src/whisper.rs`: line 174 (`device`) and 189 (`probe`). They are left out
+  of the issues.
