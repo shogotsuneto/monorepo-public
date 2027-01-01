@@ -48,6 +48,10 @@ they are not running (and leaves them running), starts the core and the new fron
 check three things in the browser, and stops the two servers when it ends. Reply with the lines from
 `== results` on.
 
+The block loads no data. Before it, the local database has its migrations applied and your account
+holds a few stories, prompts and links (entered by you); with nothing saved, both pages show only
+"Nothing saved yet." and the comparison checks nothing.
+
 ```bash
 bash <<'EOF'
 set -u
@@ -63,6 +67,7 @@ ask() { answer=""; printf '%s [y/n] ' "$1"; read -r answer </dev/tty || true; [ 
 hepta=projects/heptapedal
 core_log=$(mktemp "${TMPDIR:-/tmp}/hepta-core.XXXXXX")
 web_log=$(mktemp "${TMPDIR:-/tmp}/hepta-web.XXXXXX")
+echo "Logs: core $core_log, frontend $web_log"
 # Stop the two servers, however the block ends.
 cleanup() { for p in ${core:-} ${web:-}; do kill -- "-$p" 2>/dev/null; done; }
 trap cleanup EXIT
@@ -82,14 +87,24 @@ direnv exec "$hepta" bazel run //projects/heptapedal:serve </dev/null >"$core_lo
 core=$!
 direnv exec "$hepta" sh -c 'HEPTA_CORE_URL="${HEPTA_CORE_URL:-http://127.0.0.1:3000}" exec bazel run //projects/heptapedal/web:dev' </dev/null >"$web_log" 2>&1 &
 web=$!
-up() { for i in $(seq 1 180); do curl -s -o /dev/null "$1" && return 0; sleep 2; done; return 1; }
-up http://127.0.0.1:3000/login
+# Wait up to 6 minutes for an answer, saying what it waits for; each request gives up after 10
+# seconds, so a server that accepts but never answers does not stop the block. On failure, show the
+# end of the log.
+up() {
+  printf 'waiting for %s ' "$1"
+  for i in $(seq 1 36); do
+    if curl -s -o /dev/null --max-time 10 "$1"; then echo " answered"; return 0; fi
+    printf .; sleep 5
+  done
+  echo " no answer; end of $2:"; tail -20 "$2"; return 1
+}
+up http://127.0.0.1:3000/login "$core_log"
 check "core answers (log: $core_log)" $?
-up http://localhost:3001/login
+up http://localhost:3001/login "$web_log"
 check "frontend answers (log: $web_log)" $?
 
 # 4. The core's API refuses a request without a token.
-code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/v1/browse)
+code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' http://127.0.0.1:3000/v1/browse)
 [ "$code" = 401 ]
 check "GET /v1/browse without a token: $code" $?
 
