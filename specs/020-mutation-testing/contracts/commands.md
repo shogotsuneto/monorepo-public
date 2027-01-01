@@ -2,7 +2,8 @@
 
 ## Commands
 
-Run from the repository root, after `mise install`, with no uncommitted changes to tracked files.
+Run from the repository root, after `mise install`, with no uncommitted changes to tracked files
+(commit first: the diff run measures the branch's commits).
 Do not edit files while a run is going: it changes them in place and puts them back.
 
 | Purpose | Command |

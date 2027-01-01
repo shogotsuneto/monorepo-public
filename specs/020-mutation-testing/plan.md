@@ -36,7 +36,8 @@ Rust 1.96.0 for the list only
 **Performance Goals**: the diff command on a one-function change under 10 minutes (SC-002); measured
 about 8–10 s for each mutant in hepta-server (R3)
 
-**Constraints**: mutants run one at a time, in the work tree, which must be clean; no change to
+**Constraints**: `bazel test //...` runs no mutants, and its added checks take under a second each
+(SC-003); mutants run one at a time, in the work tree, which must be clean; no change to
 `.github/workflows/`; no change to project code (one Bazel tag on `jfk_test` only)
 
 **Scale/Scope**: 9 crates in scope, 1356 mutants listed (R8)

@@ -26,9 +26,9 @@ hand on the crates a change touches, report only (never fail a pull request), ke
 **Worked example**: a change edits `projects/talknavi/crates/core`. The agent runs the documented
 command for that crate. The tool makes, one at a time, changes such as replacing `>` with `>=` at
 `src/segment.rs:42` or making a function return its default value, and runs the crate's unit tests
-after each. The output ends with a summary such as "120 mutants tested: 95 caught, 20 missed, 5
-unviable", followed by the missed ones, each with file, line and the change made, for example
-`src/segment.rs:42:17: replace > with >= in Segment::is_empty`. The agent writes this summary in the
+after each. The output ends with a summary such as "120 mutants tested in 900s: 95 caught, 18 missed,
+2 timeout, 5 unviable", followed by the missed ones, each with file, line and the change made, for
+example `projects/talknavi/crates/core/src/segment.rs:42:17: replace > with >= in Segment::is_empty`. The agent writes this summary in the
 conversation (and, when it ran on a pull request's change, in the pull request description under what
 was verified). The person sees where the tests are missing and says which to cover.
 
@@ -191,7 +191,8 @@ result, and that it does not decide "done".
   knows the cost.
 - **SC-002**: The diff command on a branch that changes one function finishes in under 10 minutes in
   the agent container.
-- **SC-003**: `bazel test //...` runs no mutation testing and takes no longer than before the change.
+- **SC-003**: `bazel test //...` runs no mutants; the checks this feature adds to it take under a
+  second each.
 - **SC-004**: A reader finds, in `AGENTS.md` and the README, the command and the statement that the
   result does not decide "done", in one place each.
 - **SC-005**: Every missed mutant from the baseline appears in one of the per-project issues, and the
