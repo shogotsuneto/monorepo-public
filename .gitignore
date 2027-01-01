@@ -5,6 +5,9 @@
 # Cargo
 /target/
 
+# Mutation testing results, rewritten by each run of tools/mutants/mutants.sh
+/mutants.out/
+
 # rust-analyzer
 /rust-project.json
 /.rules_rust_analyzer/

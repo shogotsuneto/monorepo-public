@@ -50,6 +50,9 @@ rust_test(
     name = "jfk_test",
     size = "medium",
     srcs = ["tests/jfk.rs"],
+    # Too slow to run for every mutant; mutation testing skips targets with this tag
+    # (specs/020-mutation-testing/research.md, R5).
+    tags = ["no-mutants"],
     aliases = aliases(
         normal_dev = True,
         proc_macro_dev = True,
