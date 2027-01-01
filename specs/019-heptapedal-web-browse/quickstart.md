@@ -83,6 +83,16 @@ check "lint build" $?
 # 3. Services, the core (port 3000) and the frontend (port 3001), with heptapedal's .envrc.
 (cd "$hepta" && docker compose up -d </dev/null)
 check "docker compose up" $?
+# A Postgres just started takes a few seconds to accept connections, and the core stops if it
+# cannot connect, so wait for it first (as scripts/preview.sh does).
+printf 'waiting for Postgres '
+pg=1
+for i in $(seq 1 30); do
+  if (cd "$hepta" && docker compose exec -T postgres pg_isready -U postgres -d hepta </dev/null >/dev/null 2>&1); then pg=0; break; fi
+  printf .; sleep 2
+done
+echo
+check "Postgres accepts connections" $pg
 direnv exec "$hepta" bazel run //projects/heptapedal:serve </dev/null >"$core_log" 2>&1 &
 core=$!
 direnv exec "$hepta" sh -c 'HEPTA_CORE_URL="${HEPTA_CORE_URL:-http://127.0.0.1:3000}" exec bazel run //projects/heptapedal/web:dev' </dev/null >"$web_log" 2>&1 &
