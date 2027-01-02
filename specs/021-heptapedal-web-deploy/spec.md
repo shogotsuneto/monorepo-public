@@ -173,8 +173,8 @@ frontend's image under the names the contract gives, and the published chart's v
 - **FR-004**: The frontend's server MUST reach the core through the core's Service inside the
   cluster, never through a public route.
 - **FR-005**: The frontend's pod MUST get the Supabase project's address and publishable key from the
-  same Secret the core uses, and its cookie's Secure flag from a chart value that is on unless turned
-  off. No new secret.
+  same Secret the core uses, and its cookie's Secure flag from the same chart value as the core's
+  cookie. No new secret.
 - **FR-006**: With the frontend off, the chart MUST render what it renders today, except for FR-007.
 - **FR-007**: The chart's public routes (Ingress and HTTPRoute) MUST NOT forward any request for
   `/v1` or a path under it to the core, whether or not the frontend is on; every other path keeps
