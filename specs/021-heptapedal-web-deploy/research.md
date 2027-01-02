@@ -113,7 +113,7 @@ not the core's `401` (the core answers with `WWW-Authenticate: Bearer` and `{"er
 ## R6. Chart tests render the chart with Helm, pinned in Bazel
 
 **Decision**: add `rules_helm` (Bazel Central Registry) to `MODULE.bazel` with a pinned Helm
-version, and an `sh_test` (`//projects/heptapedal/deploy:chart_test`) that runs `helm template` on
+version, and an `sh_test` (`//projects/heptapedal:chart_test`, script `deploy/chart_test.sh`, over the existing `:app_chart` files) that runs `helm template` on
 the chart with several value sets and checks the output: with the frontend off, no object of the
 frontend, only `<fullname>-no-route` new, and the `/v1` rules in both routings; with it on, the host
 rules, `HEPTA_CORE_URL` pointing at the core's Service and not at a public address, `HOSTNAME`, the

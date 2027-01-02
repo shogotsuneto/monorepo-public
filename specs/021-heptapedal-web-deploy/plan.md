@@ -86,13 +86,13 @@ specs/021-heptapedal-web-deploy/
 ```text
 MODULE.bazel                                  # rules_helm and the Helm version (R6)
 projects/heptapedal/
+├── BUILD.bazel                               # :chart_test, beside :app_chart (not a deploy/ package, which would cut the chart out of that glob)
 ├── build/check_web_image.sh                  # the frontend image's check (contract web-image.md)
 ├── web/
 │   ├── next.config.ts                        # output: "standalone" (R1)
 │   ├── BUILD.bazel                           # :image_layer, :image, :image_load, :image_push, :image_test
 │   └── README.md                             # deploying: the chart's part, #42 before production
 └── deploy/
-    ├── BUILD.bazel                           # :chart_test (new package or extended)
     ├── chart_test.sh                         # helm template with value sets, checks (contract chart.md)
     ├── charts/heptapedal-app/
     │   ├── values.yaml                       # web.* (data-model.md)
@@ -113,8 +113,9 @@ projects/heptapedal/
 ```
 
 **Structure Decision**: the frontend's image targets live in `web/`, beside its build, as the core's
-live beside its site; its check script in `build/` with the core's. The chart test lives in
-`deploy/`, beside the chart and the publishing scripts' tests.
+live beside its site; its check script in `build/` with the core's. The chart test's script lives in
+`deploy/`, beside the chart; its target in the project's `BUILD.bazel`, where `:app_chart` already
+gathers the chart's files.
 
 ## Steps that need the maintainer
 

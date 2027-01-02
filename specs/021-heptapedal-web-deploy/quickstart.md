@@ -15,7 +15,7 @@ Expected:
 
 - `//projects/heptapedal/web:image_test` passes (Linux): the files, settings, user and port of
   the contract, and the server starting with the image's own libraries and answering `/login`.
-- `//projects/heptapedal/deploy:chart_test` passes: the `/v1` rules with either routing, nothing of
+- `//projects/heptapedal:chart_test` passes: the `/v1` rules with either routing, nothing of
   the frontend when it is off, its objects, host rules and settings when it is on.
 - `//projects/heptapedal/deploy/publish:stamp_chart_test` passes with the frontend's image values.
 - The frontend's browser tests (spec 019) pass unchanged.
@@ -107,7 +107,7 @@ checks() {
 }
 
 # 1. The chart's and the publishing scripts' tests on macOS (the images are Linux-only and built below).
-bazel test //projects/heptapedal/deploy/... </dev/null
+bazel test //projects/heptapedal:chart_test //projects/heptapedal/deploy/publish/... </dev/null
 check "bazel test: the chart and publishing tests" $?
 
 # 2. The cluster with the frontend, through the Ingress.

@@ -1,6 +1,6 @@
 # Contract: what the chart renders for the frontend and for `/v1`
 
-Checked by `//projects/heptapedal/deploy:chart_test` (research R3–R6). `<fullname>` is the chart's
+Checked by `//projects/heptapedal:chart_test` (research R3–R6). `<fullname>` is the chart's
 `app.fullname`; values in [../data-model.md](../data-model.md).
 
 ## Always (frontend on or off)

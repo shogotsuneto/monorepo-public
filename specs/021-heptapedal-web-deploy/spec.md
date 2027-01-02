@@ -216,7 +216,8 @@ frontend's image under the names the contract gives, and the published chart's v
   or without the frontend on, on the local cluster with the Ingress and with the Gateway API routing;
   from the frontend's pod, the same request gets the core's answer.
 - **SC-003**: With the frontend off, the rendered chart differs from today's only by the `/v1`
-  exclusion (checked by a test).
+  exclusion (compared once before the pull request is ready; a test keeps the frontend's objects out
+  of that render).
 - **SC-004**: Every pull request builds and checks the frontend's image; after the first merge to
   `main` with this change, the registry holds the frontend's image and the chart names it, with no
   manual step beyond pushing the workflow change once.
