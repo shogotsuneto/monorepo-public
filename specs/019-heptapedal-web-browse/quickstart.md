@@ -81,14 +81,16 @@ bazel build --config=lint //projects/heptapedal/... </dev/null
 check "lint build" $?
 
 # 3. Services, the core (port 3000) and the frontend (port 3001), with heptapedal's .envrc.
-(cd "$hepta" && docker compose up -d </dev/null)
+# Through direnv, so that compose publishes Postgres on the port .envrc names (HEPTA_PG_PORT, the
+# port in DATABASE_URL): a plain `docker compose` here does not see .envrc and uses 5432.
+(cd "$hepta" && direnv exec . docker compose up -d </dev/null)
 check "docker compose up" $?
 # A Postgres just started takes a few seconds to accept connections, and the core stops if it
 # cannot connect, so wait for it first (as scripts/preview.sh does).
 printf 'waiting for Postgres '
 pg=1
 for i in $(seq 1 30); do
-  if (cd "$hepta" && docker compose exec -T postgres pg_isready -U postgres -d hepta </dev/null >/dev/null 2>&1); then pg=0; break; fi
+  if (cd "$hepta" && direnv exec . docker compose exec -T postgres pg_isready -U postgres -d hepta </dev/null >/dev/null 2>&1); then pg=0; break; fi
   printf .; sleep 2
 done
 echo
