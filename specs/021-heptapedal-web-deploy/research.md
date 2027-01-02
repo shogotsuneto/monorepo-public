@@ -197,3 +197,12 @@ cluster's own, empty until the maintainer enters data.
 - **The workflows must change with `stamp_chart.sh`**: the script now takes six arguments, and the
   workflows on `main` pass five. The patch has to be on this branch before the merge, or the first
   publishing run after it fails at the chart (it fails before pushing a chart, not after).
+- **The host check's gateway half runs on a new cluster** (R9 said one cluster, re-applied). On the
+  maintainer's Mac, `make baseline WEB=on ROUTING=gateway` on the running Ingress cluster failed
+  before applying anything: helmfile's diff of the installed app release renders the HTTPRoute, whose
+  type the cluster does not have until the Envoy Gateway release installs it. That happens on `main`
+  too, with or without `WEB=on`; the later "gateway" checks had gone through ingress-nginx again.
+  A cluster created with `ROUTING=gateway` skips the diff for releases not yet installed, so the block
+  now deletes the cluster and creates it with the Gateway API routing, checks that the frontend's
+  HTTPRoute exists, and asks the browser questions only on the Ingress half. Fixing the switch on a
+  running cluster is not part of this spec.

@@ -48,8 +48,9 @@ its own and starts empty.
 Paste this block into a terminal at the root of the checkout, on this branch, with heptapedal's
 `.envrc` filled in (read with `direnv exec`) and Docker, kind, kubectl, helm and helmfile installed
 (deploy README, "Prerequisites"). It brings the local cluster up with the frontend and the Ingress,
-checks, asks three questions in the browser, re-applies with the Gateway API routing and checks
-again. The cluster stays up at the end (`make cluster-down` in `projects/heptapedal/deploy/` removes
+checks, asks three questions in the browser, then creates the cluster again with the Gateway API
+routing and checks again (the entries you added are gone with the first cluster). The cluster stays
+up at the end (`make cluster-down` in `projects/heptapedal/deploy/` removes
 it). The first run builds both images and takes a while. Reply with the lines from `== results` on.
 
 For the browser questions, your account needs a few entries in the cluster's database (it starts
@@ -125,9 +126,14 @@ check "the frontend's /browse matches the Leptos one" $?
 ask "After Sign out, does http://web.localhost:8088/browse ask you to sign in again?"
 check "sign-out" $?
 
-# 4. The same cluster through the Gateway API.
-in_hepta make -C "$hepta/deploy" baseline WEB=on ROUTING=gateway >>"$log" 2>&1
-check "make baseline WEB=on ROUTING=gateway (log: $log)" $?
+# 4. Through the Gateway API, on a cluster created with it: switching a running cluster fails before
+#    anything is applied (helmfile's diff renders the HTTPRoute before Envoy Gateway has installed
+#    its types). The images come from Bazel's cache; the browser questions are not asked again.
+in_hepta make -C "$hepta/deploy" cluster-down >>"$log" 2>&1
+in_hepta make -C "$hepta/deploy" cluster-up WEB=on ROUTING=gateway >>"$log" 2>&1
+check "make cluster-up WEB=on ROUTING=gateway on a new cluster (log: $log)" $?
+kc get httproute app-web >/dev/null 2>&1
+check "gateway: the frontend's HTTPRoute exists (the Gateway API routing is the one running)" $?
 checks gateway
 
 echo "== results$results"
