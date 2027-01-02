@@ -35,8 +35,8 @@ DOMAINS=(
   # Base image of heptapedal's application image (specs/015-heptapedal-image-bazel): Google's
   # distroless registry, which serves the layers itself
   gcr.io
-  # Helm's release binaries, which rules_helm downloads for heptapedal's chart test
-  # (specs/021-heptapedal-web-deploy/research.md, R6)
+  # Helm's release binaries, pinned in MODULE.bazel for heptapedal's chart test
+  # (specs/021-heptapedal-web-deploy/research.md, "Found during implementation")
   get.helm.sh
 )
 
