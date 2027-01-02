@@ -30,7 +30,8 @@ meant; where such an API would live stays open (the maintainer's answer in the r
 Not hidden, though: the chart's ingress sends every path to the `hepta` process, so wherever that
 process is deployed, `/v1` answers from outside too, behind the same bearer check as `/mcp`, and a
 valid token reads only its own user's entries, as the Leptos `/browse` does. Whether a deployment keeps
-`/v1` to the frontend's server (routing, network policy) is left to the spec that deploys the frontend.
+`/v1` to the frontend's server (routing, network policy) is left to the spec that deploys the frontend
+(issue 43).
 
 ## R2. The API's credential: the Supabase access token as a bearer, verified by the existing `Verifier`
 
