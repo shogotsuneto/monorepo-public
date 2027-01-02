@@ -13,9 +13,13 @@ exports_files(
     [
         "check_image.sh",
         "check_site.sh",
+        "check_web_image.sh",
         "serve.sh",
     ],
-    visibility = ["//projects/heptapedal:__pkg__"],
+    visibility = [
+        "//projects/heptapedal:__pkg__",
+        "//projects/heptapedal/web:__pkg__",
+    ],
 )
 
 sh_test(

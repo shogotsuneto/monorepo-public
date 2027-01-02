@@ -1,10 +1,15 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load", "oci_push")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_run_devserver")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//projects/heptapedal/web:@playwright/test/package_json.bzl", playwright_bin = "bin")
 load("@npm//projects/heptapedal/web:next/package_json.bzl", next_bin = "bin")
 load("@npm//projects/heptapedal/web:typescript/package_json.bzl", typescript_bin = "bin")
+load("//projects/heptapedal/build:web_root.bzl", "web_root")
 
 package(default_visibility = ["//projects/heptapedal:__subpackages__"])
 
@@ -200,3 +205,104 @@ playwright_bin.playwright_test(
         "NEXT_TELEMETRY_DISABLED": "1",
     },
 )
+
+# --- The frontend's image (specs/021-heptapedal-web-deploy/contracts/web-image.md) ---
+#
+# Next's standalone server from :build, its static files and Node, on the core image's base. It holds
+# Linux programs, so it is built only on Linux; on macOS the deploy Makefile builds it in a Linux
+# container, as for the core's image (specs/015-heptapedal-image-bazel/research.md, R6).
+LINUX_ONLY = ["@platforms//os:linux"]
+
+web_root(
+    name = "image_root",
+    next = ":build",
+    target_compatible_with = LINUX_ONLY,
+)
+
+filegroup(
+    name = "image_node",
+    srcs = [":image_root"],
+    output_group = "node",
+    target_compatible_with = LINUX_ONLY,
+)
+
+pkg_files(
+    name = "image_app_files",
+    srcs = [":image_root"],
+    target_compatible_with = LINUX_ONLY,
+)
+
+pkg_files(
+    name = "image_node_files",
+    srcs = [":image_node"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "usr/local/bin",
+    target_compatible_with = LINUX_ONLY,
+)
+
+pkg_tar(
+    name = "image_layer",
+    srcs = [
+        ":image_app_files",
+        ":image_node_files",
+    ],
+    target_compatible_with = LINUX_ONLY,
+)
+
+oci_image(
+    name = "image",
+    # The same base as the core's image: Node needs only its C and C++ libraries.
+    base = "@distroless_cc",
+    cmd = [
+        "/usr/local/bin/node",
+        "server.js",
+    ],
+    # HOSTNAME is what the standalone server listens on; the chart sets it again, since Kubernetes
+    # replaces it with the pod's name (research R2). The rest of the settings come from the deployment.
+    env = {
+        "HOSTNAME": "0.0.0.0",
+        "NEXT_TELEMETRY_DISABLED": "1",
+        "NODE_ENV": "production",
+        "PORT": "3000",
+    },
+    exposed_ports = ["3000/tcp"],
+    # The registry links the published package to the repository named here
+    # (specs/016-heptapedal-publish/research.md, R2).
+    labels = {"org.opencontainers.image.source": "https://github.com/shogotsuneto/monorepo-public"},
+    tars = [":image_layer"],
+    target_compatible_with = LINUX_ONLY,
+    # Numeric, so that Kubernetes' runAsNonRoot can verify it; the chart sets the same.
+    user = "10001:10001",
+    workdir = "/app/projects/heptapedal/web",
+)
+
+# The archive `kind load image-archive` and `docker load` take:
+#   bazel build //projects/heptapedal/web:image_load --output_groups=tarball
+oci_load(
+    name = "image_load",
+    image = ":image",
+    repo_tags = ["heptapedal/web:local"],
+    target_compatible_with = LINUX_ONLY,
+)
+
+# Run by the publishing workflows only, with the tags as arguments
+# (specs/021-heptapedal-web-deploy/contracts/publishing.md).
+oci_push(
+    name = "image_push",
+    image = ":image",
+    repository = "ghcr.io/shogotsuneto/monorepo-public/heptapedal-web",
+    target_compatible_with = LINUX_ONLY,
+)
+
+sh_test(
+    name = "image_test",
+    size = "medium",
+    srcs = ["//projects/heptapedal/build:check_web_image.sh"],
+    args = [
+        "$(rootpath :image)",
+        "--start",
+    ],
+    data = [":image"],
+    target_compatible_with = LINUX_ONLY,
+)
+

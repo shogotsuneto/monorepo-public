@@ -9,6 +9,10 @@ const workspaceRoot = path.resolve(import.meta.dirname, "../../..");
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // The build also writes .next/standalone/: a server.js and only the npm files it uses, which the
+  // image holds (specs/021-heptapedal-web-deploy/research.md, R1). The browser tests still run the
+  // build as before.
+  output: "standalone",
   turbopack: { root: workspaceRoot },
   outputFileTracingRoot: workspaceRoot,
   // Next writes an AGENTS.md for coding agents into the package; the repository's own AGENTS.md
