@@ -67,8 +67,15 @@ dedicated front (an nginx pod, later a CDN) without touching the app.
   links it.
 - **server functions** (`/api`) — the Leptos web UI's `#[server]` functions
   (per-user data: signed-in identity, PAT management), auto-mounted by
-  `leptos_routes_with_context`. A public REST API, if ever wanted, would live
-  separately (e.g. a subdomain) rather than share this prefix.
+  `leptos_routes_with_context`. Only the Leptos UI calls them; other clients
+  use `/v1`.
+- **api** (`crates/server`, module) — the JSON API at `/v1`, for clients other
+  than the Leptos UI: today the Next.js frontend's server (`web/`), which sends
+  the user's Supabase access token as a bearer, checked by the same verifier as
+  the web cookie. One route so far, `GET /v1/browse` (what `/browse` shows);
+  contract in
+  [`contracts/core-api.md`](../../specs/019-heptapedal-web-browse/contracts/core-api.md).
+  *(implemented)*
 - **mcp** (`crates/server`, module) — MCP surface on the official Rust SDK
   (`rmcp` Streamable HTTP) at `/mcp`, PAT-authenticated, exposing the whole
   prompt↔story graph as tools — the **story and prompt write→read loops**
@@ -166,9 +173,13 @@ repository it was imported from (`ORIGIN`).
   bazel build --config=lint //projects/heptapedal/...    # clippy + rustfmt (both halves), ESLint (web/)
   ```
 
-- **Next.js frontend**: [`web/`](web/README.md) is the next web UI, a placeholder for now, built and
-  tested (browser tests included) by the same `bazel test`. The Leptos UI stays the served one until
-  the new frontend covers it.
+- **Next.js frontend**: [`web/`](web/README.md) is the next web UI, built and tested (browser tests
+  included) by the same `bazel test`. So far it signs users in and shows `/browse`, getting the data
+  from the core's `/v1` through its own server. The Leptos UI stays the served one until the new
+  frontend covers it. To run both locally, start the core (`bazel run //projects/heptapedal:serve`,
+  port 3000) and, in another terminal, `bazel run //projects/heptapedal/web:dev` (port 3001), both in
+  this directory so that `.envrc` (with `HEPTA_CORE_URL`) is loaded; then open
+  `http://localhost:3001/browse`.
 - **Image**: `//projects/heptapedal:image` is the application's container image, assembled by Bazel
   from the server, the agent authorization server, the optimized site, the migrations and the `sqlx`
   command, on Linux only; `image_test` checks it against

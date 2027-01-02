@@ -96,7 +96,7 @@ impl Verifier {
 
     /// A verifier with a fixed key set that never fetches.
     #[cfg(test)]
-    fn with_keys(supabase_url: &str, jwks: JwksCache) -> Self {
+    pub(crate) fn with_keys(supabase_url: &str, jwks: JwksCache) -> Self {
         Self {
             jwks,
             issuer: format!("{supabase_url}/auth/v1"),
@@ -118,7 +118,10 @@ impl Verifier {
         Some((user, SessionToken(token)))
     }
 
-    async fn verify(&self, token: &str) -> anyhow::Result<AuthUser> {
+    /// Verify a raw Supabase access token and resolve its user: the check
+    /// behind both the session cookie ([`resolve`](Self::resolve)) and the
+    /// `/v1` API's bearer ([`crate::api`]), so the two cannot drift apart.
+    pub async fn verify(&self, token: &str) -> anyhow::Result<AuthUser> {
         let header = decode_header(token).context("malformed token header")?;
         // Only the asymmetric algorithms Supabase signing keys use. The
         // algorithm is otherwise the token's own claim about itself: never let

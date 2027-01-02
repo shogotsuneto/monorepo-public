@@ -8,16 +8,19 @@ import type { AddressInfo } from "node:net";
 import next from "next";
 
 export default async function startServer(): Promise<() => Promise<void>> {
-  const app = next({ dev: false, dir: process.cwd() });
-  await app.prepare();
-  const handle = app.getRequestHandler();
-
+  // Listen first: Next must be told its own address, which a server action's redirect is rendered
+  // through (otherwise it assumes localhost:3000). No request arrives before the tests start.
+  const ready: { handle?: ReturnType<ReturnType<typeof next>["getRequestHandler"]> } = {};
   const server = createServer((req, res) => {
-    void handle(req, res);
+    void ready.handle?.(req, res);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   process.env.HEPTA_WEB_URL = `http://127.0.0.1:${port}`;
+
+  const app = next({ dev: false, dir: process.cwd(), hostname: "127.0.0.1", port });
+  await app.prepare();
+  ready.handle = app.getRequestHandler();
 
   return async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -14,7 +14,10 @@ exports_files(["package.json"], visibility = ["//visibility:public"])
 npm_link_all_packages(name = "node_modules")
 
 # The app's sources and configuration, without the tests.
-APP_SRCS = glob(["app/**"]) + [
+APP_SRCS = glob([
+    "app/**",
+    "lib/**",
+]) + [
     "next.config.ts",
     "package.json",
     "postcss.config.mjs",
@@ -36,6 +39,7 @@ next_bin.next(
         ":node_modules/next",
         ":node_modules/react",
         ":node_modules/react-dom",
+        ":node_modules/server-only",
         ":node_modules/tailwindcss",
         ":node_modules/typescript",
     ],
@@ -111,7 +115,8 @@ js_library(
 
 # Local development: `next dev` on the package's sources. `bazel run` starts it; under
 # `ibazel run //projects/heptapedal/web:dev` an edit is carried into the running server and Next
-# reloads it (research R8). webpack, as for the build (research R3).
+# reloads it (research R8). webpack, as for the build (research R3). Port 3001: the hepta server,
+# which it calls, is on 3000 (specs/019-heptapedal-web-browse/research.md, R7).
 next_bin.next_binary(name = "next")
 
 js_run_devserver(
@@ -119,6 +124,8 @@ js_run_devserver(
     args = [
         "dev",
         "--webpack",
+        "--port",
+        "3001",
     ],
     chdir = package_name(),
     data = APP_SRCS + [
