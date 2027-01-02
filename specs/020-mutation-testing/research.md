@@ -229,3 +229,8 @@ Measured in the agent container with `tools/mutants/mutants.sh`, one mutant at a
 - Two missed mutants are in code compiled only on macOS (R5), both in
   `talknavi/crates/recognize/src/whisper.rs`: line 174 (`device`) and 189 (`probe`). They are left out
   of the issues.
+- On a macOS host (run by the maintainer on 2027-01-02, after the pull request was ready):
+  `tools/mutants/mutants.sh -p talknavi-view` gave the same result as in the container, mutant for
+  mutant in the summary: 32 mutants, 31 caught, 1 missed (`state.rs:123:39`), 0 timeout, 0 unviable, in
+  30 s after a 51 s baseline. So the script works with macOS's Bash and `patch`, not only by the static
+  portability check.
