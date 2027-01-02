@@ -1,0 +1,20 @@
+# cargo-mutants' configuration. The tool is used only to list the mutants; tools/mutants/mutants.sh
+# tests each one with Bazel (specs/020-mutation-testing/research.md, R3, R4).
+# //tools/mutants:config_test fails when a workspace crate under projects/ is neither listed here
+# nor has a unit test, or when a path here does not exist.
+
+# Not mutated (research.md, R5)
+exclude_globs = [
+    # No unit tests: every mutant would be missed, which says nothing new.
+    "projects/heptapedal/crates/app/**",
+    "projects/heptapedal/crates/cli/**",
+    "projects/heptapedal/crates/frontend/**",
+    "projects/talknavi/crates/shell/**",
+    "projects/talknavi/crates/ui/**",
+    # Only tests against a running server, and no code of its own.
+    "projects/heptapedal/crates/smoke/**",
+    # Build helpers, not project code.
+    "tools/**",
+    # Compiled only on macOS: no test on Linux can catch a mutant here.
+    "projects/talknavi/crates/capture/src/macos.rs",
+]

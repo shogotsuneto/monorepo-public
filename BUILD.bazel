@@ -16,7 +16,10 @@ exports_files(
         ".specify/templates/overrides/spec-template.md",
         ".specify/templates/spec-template.md",
     ],
-    visibility = ["//tools/repo:__pkg__"],
+    visibility = [
+        "//tools/mutants:__pkg__",
+        "//tools/repo:__pkg__",
+    ],
 )
 
 # The Cargo workspace, read by crate_universe (MODULE.bazel), and the npm workspace, read by

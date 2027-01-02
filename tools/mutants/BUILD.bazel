@@ -1,0 +1,50 @@
+load("@rules_shell//shell:sh_library.bzl", "sh_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# Tests of the mutation testing script and of its configuration
+# (specs/020-mutation-testing/research.md, R7). In mutants_test, cargo and bazel are fakes from
+# tests/lib.sh: no real mutant is built or tested inside `bazel test //...`. Checks with the real
+# tools: specs/020-mutation-testing/quickstart.md
+
+sh_library(
+    name = "test_lib",
+    testonly = True,
+    srcs = ["tests/lib.sh"],
+)
+
+sh_test(
+    name = "config_test",
+    size = "small",
+    srcs = ["tests/config_test.sh"],
+    args = ["$(rootpath //:MODULE.bazel)"],
+    data = ["//:MODULE.bazel"],
+    # Its input is every crate's sources, in packages with their own BUILD files, which cannot be
+    # declared in `data`. So:
+    #   local    run outside the sandbox, where the whole checkout is visible
+    #   external never reuse a cached result
+    # Why this exception: specs/001-decision-records/research.md (R4).
+    tags = [
+        "external",
+        "local",
+    ],
+)
+
+sh_test(
+    name = "mutants_test",
+    size = "small",
+    srcs = ["tests/mutants_test.sh"],
+    data = ["mutants.sh"],
+    deps = [":test_lib"],
+)
+
+sh_test(
+    name = "portability_test",
+    size = "small",
+    srcs = ["tests/portability_test.sh"],
+    data = [
+        "mutants.sh",
+        "tests/config_test.sh",
+        "tests/mutants_test.sh",
+    ],
+    deps = [":test_lib"],
+)

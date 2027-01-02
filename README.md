@@ -73,6 +73,22 @@ bazel build --config=lint //...    # clippy + rustfmt + ESLint
 gitleaks git . --log-opts="--all"  # the secret scan CI runs
 ```
 
+Mutation testing of the Rust unit tests (a report, not a check; `AGENTS.md` says when agents run it):
+
+```sh
+tools/mutants/mutants.sh --diff origin/main...  # only the lines the branch changed (commit first)
+tools/mutants/mutants.sh -p talknavi-core       # every mutant of one crate (its package name)
+```
+
+cargo-mutants (pinned in `.mise.toml`: `mise install`) lists small changes to the code, the mutants.
+The script applies each one in turn, runs that crate's tests with `bazel test`, and puts the file back.
+Do not edit files while it runs. Each mutant is **caught** (a test failed), **missed** (every test
+passed: the tests would not notice that change), **timeout** (the tests ran too long and were stopped)
+or **unviable** (it did not build). The results are in `mutants.out/` (not committed): one list per
+outcome, `report.json`, and `report.md` for a pull request description. Crates and files that are not
+mutated are in `.cargo/mutants.toml`; tests too slow to run for every mutant have the Bazel tag
+`no-mutants`. Why it works this way: `specs/020-mutation-testing/`.
+
 ### Updating a crate
 
 Every external crate's version is in the root `Cargo.toml`, and nowhere else. After changing a
