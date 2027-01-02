@@ -23,6 +23,15 @@ A versioned prefix lets a later breaking change live beside the old one while th
 - GraphQL, gRPC or tRPC-style RPC: one read endpoint does not justify a schema toolchain; plain JSON
   over HTTP is what both sides speak without new dependencies.
 
+**The earlier direction on a public API** (heptapedal README before this change: "A public REST API,
+if ever wanted, would live separately (e.g. a subdomain) rather than share this prefix"): it does not
+apply here, and it is not dropped. `/v1` is for the frontend's server, not the public API that sentence
+meant; where such an API would live stays open (the maintainer's answer in the review of #38).
+Not hidden, though: the chart's ingress sends every path to the `hepta` process, so wherever that
+process is deployed, `/v1` answers from outside too, behind the same bearer check as `/mcp`, and a
+valid token reads only its own user's entries, as the Leptos `/browse` does. Whether a deployment keeps
+`/v1` to the frontend's server (routing, network policy) is left to the spec that deploys the frontend.
+
 ## R2. The API's credential: the Supabase access token as a bearer, verified by the existing `Verifier`
 
 **Decision**: `Authorization: Bearer <Supabase access token>`. The server verifies it with the same
