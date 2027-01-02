@@ -32,6 +32,14 @@ bazel run //projects/heptapedal/web:dev             # the same, without carrying
 What each page shows and the cookie's attributes:
 [contracts/frontend.md](../../../specs/019-heptapedal-web-browse/contracts/frontend.md).
 
+## Before it is reachable from outside
+
+Sign-in here has **no bot check**. The Leptos `/login` verifies a Cloudflare Turnstile token before it
+calls Supabase, against credential stuffing (Supabase sees only this server's address, so its own
+limits do not slow a bot). Before this frontend is deployed anywhere reachable, its sign-in needs a
+bot check or a limit of its own:
+[monorepo-public issue 42](https://github.com/shogotsuneto/monorepo-public/issues/42).
+
 ## Running it locally
 
 The development server needs the core running and four settings, read from its environment on each
@@ -55,6 +63,8 @@ bazel run //projects/heptapedal/web:dev      # in another terminal; open http://
 - `app/`: the pages (Next.js App Router), styled with Tailwind (`app/globals.css`), at the same
   Tailwind version as the Leptos side. Sign-in and sign-out are server actions (`actions.ts`).
 - `lib/`: server-only code shared by the pages: the settings, the session cookie, the core's client.
+  A file there imports `server-only` (or `next/headers`), so importing it from client code fails the
+  build.
 - `e2e/`: the browser tests (Playwright). `e2e/setup.ts` checks the browser, starts stand-ins for
   Supabase's sign-in and the core (`fake-supabase.ts`, `fake-core.ts`, with made-up accounts and
   entries in `fixture.ts`), then the production build on a free port (`e2e/server.ts`); the browser

@@ -7,11 +7,12 @@
 | Path | Without a session | With a session |
 |---|---|---|
 | `/` | Placeholder page (spec 017); navigation links to `/browse` | Same |
-| `/login` | Sign-in form: email, password, "Sign in" button. `?error=credentials` shows "That email and password were not accepted."; `?error=unavailable` shows "Sign-in is not available right now. Try again later." `?next=` is carried through the form | Same form (signing in again replaces the session) |
+| `/login` | Sign-in form: email, password, "Sign in" button. `?error=credentials` shows "That email and password were not accepted."; `?error=unavailable` shows "Sign-in is not available right now. Try again later."; any other value shows no message. `?next=` is carried through the form | Same form (signing in again replaces the session) |
 | `/browse` | Redirect to `/login?next=/browse` | Heading "Browse"; a "Sign out" button; sections "Stories" and "Prompts", each entry with its text, tags, language, date (`YYYY-MM-DD`) and its linked entries' text with the link's note. A section with no entries says "Nothing saved yet." |
 
 `/browse` when the core answers `401`: redirect to `/login?next=/browse`. When the core cannot be
-reached, answers another error, or the answer does not have the contract's shape: the page shows
+reached, does not answer within 10 seconds, answers another error, or the answer does not have the
+contract's shape: the page shows
 "Your entries could not be loaded. Try again later." and no entries.
 
 ## Sign-in
@@ -21,9 +22,9 @@ The form posts to a server action. It sends `{"email","password"}` to
 
 | Answer | Result |
 |---|---|
-| `200` with `access_token` and `expires_in` | Cookie set (below); redirect to `next` if it is a path starting with exactly one `/`, otherwise `/browse` |
+| `200` with `access_token` and `expires_in` | Cookie set (below); redirect to `next` if it starts with `/` and, read as a browser reads a URL, stays on this site (its path and query are kept), otherwise `/browse` |
 | `400` (refused grant) | Redirect to `/login?error=credentials` (and `next`); no cookie |
-| anything else, or no connection | Redirect to `/login?error=unavailable` (and `next`); no cookie |
+| anything else, no connection, or no answer within 10 seconds | Redirect to `/login?error=unavailable` (and `next`); no cookie |
 
 ## Session cookie
 

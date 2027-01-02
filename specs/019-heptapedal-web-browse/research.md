@@ -192,3 +192,42 @@ check (spec 017) now accepts `/` or `/browse`.
   a process group of its own (`set -m`), and the block stops the group. It also no longer ends early
   when an answer cannot be read.
 
+## Found after the pull request was ready
+
+In the maintainer's host check on macOS (quickstart section 4):
+
+- **The block says what it waits for.** It waited for the two servers without printing anything and
+  showed the log paths only in its results, so it looked stopped after `docker compose up`. It now
+  prints the log paths first, the address it waits for, and the end of a log when a server does not
+  answer; each request gives up after 10 seconds, so a server that never answers cannot hang it.
+- **It waits for Postgres before starting the core.** A Postgres that compose has just started takes
+  a few seconds to accept connections, and the core stops if it cannot connect.
+- **Compose runs under `direnv exec`.** A pasted block does not load `.envrc`, so a plain
+  `docker compose` published Postgres on its default port 5432 while `DATABASE_URL` named the port
+  `.envrc` sets (`HEPTA_PG_PORT`); the core's "failed to connect to Postgres" came from that.
+- **The block loads no data.** The comparison needs a few of the person's own entries; the maintainer
+  chose to load them with a script of their own, outside the repository, not in the block.
+
+In the review:
+
+- **`next` is parsed, not matched against patterns** (`app/login/actions.ts`). The check refused
+  `//…` and `/\…` but let `/<tab>/example.com` through, which a browser reads as `//example.com`,
+  because it drops tabs and newlines in a URL. The value is now parsed against a placeholder origin
+  and kept (path and query) only if the origin stays the same. Rejected: adding the tab and newline
+  to the pattern, which leaves the next such form open.
+- **`?error=` looks up own keys only** (`app/login/page.tsx`). `?error=constructor` and other names
+  of `Object.prototype` found a function in the messages object and made the page fail.
+- **Requests to Supabase and the core give up after 10 seconds** (`AbortSignal.timeout`), ending in
+  the same result as no connection: `error=unavailable` on sign-in, the error message on `/browse`.
+  The plan set no limit either way.
+- **`lib/core.ts` and `lib/settings.ts` import `server-only`**, so importing them from client code
+  fails the build instead of depending on a comment (`lib/session.ts` is held to the server by
+  `next/headers`). It is a new npm package in the catalog (`server-only` 0.0.1, no dependencies).
+- **The core's failure cases are all tested.** Besides an error answer, the browser tests now cover
+  an answer off the contract's shape (a story's tags as a string) and a dropped connection, each by a
+  fixture account. A missing required setting is still untested: the settings are set once for the
+  whole test run (`e2e/setup.ts`), and `lib/` has no unit tests.
+- **Sign-in has no bot check**, where the Leptos `/login` has Turnstile. Nothing is exposed while the
+  frontend runs only locally; before it is reachable from outside, its sign-in needs a bot check or a
+  limit of its own (issue #42, `web/README.md`).
+
