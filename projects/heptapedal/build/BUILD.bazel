@@ -66,7 +66,7 @@ config_setting(
     ],
 )
 
-_NO_COMMAND = "No Tailwind or Binaryen is pinned for this machine: add it to the root MODULE.bazel."
+_NO_COMMAND = "No Tailwind, Binaryen or Helm is pinned for this machine: add it to the root MODULE.bazel."
 
 alias(
     name = "tailwindcss",
@@ -90,4 +90,18 @@ alias(
         },
         no_match_error = _NO_COMMAND,
     ),
+)
+
+# Helm, for the chart test (specs/021-heptapedal-web-deploy/research.md, R6).
+alias(
+    name = "helm",
+    actual = select(
+        {
+            ":linux_arm64": "@helm_linux_arm64//:helm",
+            ":linux_x64": "@helm_linux_x64//:helm",
+            ":macos_arm64": "@helm_macos_arm64//:helm",
+        },
+        no_match_error = _NO_COMMAND,
+    ),
+    visibility = ["//projects/heptapedal:__pkg__"],
 )

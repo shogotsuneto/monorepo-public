@@ -176,11 +176,29 @@ sh_test(
     target_compatible_with = LINUX_ONLY,
 )
 
-# The application's chart, for the test of the script that stamps it for publishing.
+# The application's chart, for the test of the script that stamps it for publishing and for the
+# chart's own test.
 filegroup(
     name = "app_chart",
     srcs = glob(["deploy/charts/heptapedal-app/**"]),
     visibility = ["//projects/heptapedal/deploy/publish:__pkg__"],
+)
+
+# What the chart renders, with the pinned Helm (specs/021-heptapedal-web-deploy/contracts/chart.md).
+# Here rather than in a deploy/ package, which would take the chart's files out of :app_chart.
+sh_test(
+    name = "chart_test",
+    size = "small",
+    srcs = ["deploy/chart_test.sh"],
+    args = [
+        "$(rootpath //projects/heptapedal/build:helm)",
+        "$(rootpath deploy/charts/heptapedal-app/Chart.yaml)",
+    ],
+    data = [
+        "deploy/charts/heptapedal-app/Chart.yaml",
+        ":app_chart",
+        "//projects/heptapedal/build:helm",
+    ],
 )
 
 exports_files(
