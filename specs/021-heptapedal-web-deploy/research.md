@@ -205,4 +205,8 @@ cluster's own, empty until the maintainer enters data.
   A cluster created with `ROUTING=gateway` skips the diff for releases not yet installed, so the block
   now deletes the cluster and creates it with the Gateway API routing, checks that the frontend's
   HTTPRoute exists, and asks the browser questions only on the Ingress half. Fixing the switch on a
-  running cluster is not part of this spec.
+  running cluster is not part of this spec: issue 46 of shogotsuneto/monorepo-public.
+- **The host check passed on macOS**: on the Ingress, all checks and the three browser questions; on
+  the new Gateway API cluster, all checks. `/v1/browse` on the Leptos host answers 503 through
+  ingress-nginx and 500 through Envoy Gateway; on the frontend's host, 404 from the Next server.
+  Inside the cluster the frontend's pod gets 401 from the core.

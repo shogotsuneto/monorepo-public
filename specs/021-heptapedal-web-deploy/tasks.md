@@ -124,7 +124,7 @@ Paths are under `projects/heptapedal/` unless they start with `specs/`, `.github
 - [X] T019 Run the host block's parts that need no cluster in the container (quickstart section 4:
   the syntax, and the script with stand-ins for `make`, `kubectl` and `curl` to see it reach its last
   line); record what was found in research.md ("Found during implementation")
-- [ ] T020 Open the issue for the work after the merge (below) and link it under "Not verified";
+- [X] T020 Open the issue for the work after the merge (below) and link it under "Not verified";
   update the pull request's description (what changed, changed from the plan, verified, not
   verified) and mark it ready; update issue #37 (step 2) and comment on #43 (closed by the merge)
 
