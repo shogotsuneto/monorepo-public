@@ -92,8 +92,10 @@ if [[ "$start" == "--start" && ${#problems[@]} -eq 0 ]]; then
   else
     libs="$(dirname "$libc"):$(dirname "$libstdcxx")"
     node() { "$loader" --library-path "$libs" "$root/usr/local/bin/node" "$@"; }
+    # The chart runs the pod with a read-only root filesystem: so does this start.
+    chmod -R a-w "$root/app"
     port=$((20000 + RANDOM % 20000))
-    log="$root/server.log"
+    log="$(dirname "$root")/web-server.$$.log"
     # The image's settings, the address made local, and made-up values for what the deployment sets.
     (cd "$root/$server_dir" && exec env -i PORT="$port" HOSTNAME=127.0.0.1 NODE_ENV=production \
       NEXT_TELEMETRY_DISABLED=1 SUPABASE_URL=http://127.0.0.1:9 SUPABASE_PUBLISHABLE_KEY=unused \
