@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
 # Makes the copy of heptapedal's application chart that is published
-# (specs/016-heptapedal-publish/contracts/publishing.md):
+# (specs/016-heptapedal-publish/contracts/publishing.md, with the frontend's image from
+# specs/021-heptapedal-web-deploy/contracts/publishing.md):
 #
-#   stamp_chart.sh CHART_DIR OUT_DIR VERSION IMAGE_REPOSITORY IMAGE_TAG
+#   stamp_chart.sh CHART_DIR OUT_DIR VERSION IMAGE_REPOSITORY IMAGE_TAG WEB_IMAGE_REPOSITORY
 #
 # Copies CHART_DIR to OUT_DIR (which must not exist) and writes the version, the appVersion and the
-# image the chart installs. The committed chart keeps its values for the local cluster. Each line
+# images the chart installs: the core's and the frontend's, with the same tag (the frontend stays
+# off, web.enabled). The committed chart keeps its values for the local cluster. Each line
 # must be found exactly once, so a change to the chart that this script cannot follow fails here
 # (and in stamp_chart_test, which runs on the real chart) instead of publishing a chart that points
 # at the local image. Exits 1 on any problem.
 set -euo pipefail
 
 # --- Check the arguments -------------------------------------------------------------------------
-if [[ $# -ne 5 ]]; then
-  echo "usage: stamp_chart.sh CHART_DIR OUT_DIR VERSION IMAGE_REPOSITORY IMAGE_TAG" >&2
+if [[ $# -ne 6 ]]; then
+  echo "usage: stamp_chart.sh CHART_DIR OUT_DIR VERSION IMAGE_REPOSITORY IMAGE_TAG WEB_IMAGE_REPOSITORY" >&2
   exit 1
 fi
-chart=$1 out=$2 version=$3 repository=$4 tag=$5
+chart=$1 out=$2 version=$3 repository=$4 tag=$5 web_repository=$6
 
 # A version as Helm accepts it: numbers and pre-release parts of digits without a leading zero
 # (the same rule as version.sh).
@@ -26,8 +28,9 @@ if [[ ! "$version" =~ ^$number\.$number\.$number(-$identifier(\.$identifier)*)?$
   echo "'$version' is not a version" >&2
   exit 1
 fi
-if [[ ! "$repository" =~ ^[a-z0-9./_-]+$ || ! "$tag" =~ ^[0-9A-Za-z._-]+$ ]]; then
-  echo "unexpected characters in the image repository '$repository' or tag '$tag'" >&2
+if [[ ! "$repository" =~ ^[a-z0-9./_-]+$ || ! "$web_repository" =~ ^[a-z0-9./_-]+$ \
+  || ! "$tag" =~ ^[0-9A-Za-z._-]+$ ]]; then
+  echo "unexpected characters in the image repositories '$repository', '$web_repository' or tag '$tag'" >&2
   exit 1
 fi
 if [[ -e "$out" ]]; then
@@ -39,7 +42,7 @@ fi
 cp -R "$chart" "$out"
 chmod -R u+w "$out"
 
-# --- Write the five values into the copy ---------------------------------------------------------
+# --- Write the seven values into the copy --------------------------------------------------------
 
 # set_line FILE NAME PATTERN NEW_LINE [BLOCK]: replace the one line matching PATTERN; with BLOCK,
 # only inside the top-level block of that name.
@@ -72,3 +75,7 @@ set_line "$out/Chart.yaml" appVersion '^appVersion: ' "appVersion: \"$tag\""
 set_line "$out/values.yaml" image.repository '^  repository: ' "  repository: $repository" image
 set_line "$out/values.yaml" image.tag '^  tag: ' "  tag: \"$tag\"" image
 set_line "$out/values.yaml" image.pullPolicy '^  pullPolicy: ' "  pullPolicy: IfNotPresent" image
+# The frontend's, under web: (its image keys are the block's only lines indented by four).
+set_line "$out/values.yaml" web.image.repository '^    repository: ' "    repository: $web_repository" web
+set_line "$out/values.yaml" web.image.tag '^    tag: ' "    tag: \"$tag\"" web
+set_line "$out/values.yaml" web.image.pullPolicy '^    pullPolicy: ' "    pullPolicy: IfNotPresent" web
