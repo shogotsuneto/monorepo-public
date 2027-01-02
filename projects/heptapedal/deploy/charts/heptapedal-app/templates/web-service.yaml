@@ -1,5 +1,5 @@
-# The Next frontend's Service, when `web.enabled` (specs/021-heptapedal-web-deploy/contracts/chart.md).
 {{- if .Values.web.enabled }}
+# The Next frontend's Service, when `web.enabled` (specs/021-heptapedal-web-deploy/contracts/chart.md).
 apiVersion: v1
 kind: Service
 metadata:

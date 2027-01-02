@@ -1,8 +1,8 @@
+{{- if .Values.web.enabled }}
 # The Next frontend's server (specs/021-heptapedal-web-deploy/contracts/chart.md), when `web.enabled`.
 # It calls the core's Service inside the cluster, never a public route, and gets only the two
 # Supabase keys it reads from the Secret, one by one: a missing key stops the pod at
 # CreateContainerConfigError, naming it, rather than serving a sign-in that always fails.
-{{- if .Values.web.enabled }}
 {{- /* web.host is required even without a route: fail here too, naming it. */}}
 {{- $_ := include "web.host" . }}
 apiVersion: apps/v1

@@ -23,7 +23,8 @@ render() {
   local name=$1
   shift
   if ! "$helm" template app "$chart" --namespace hepta "$@" >"$tmp/$name.yaml" 2>"$tmp/$name.err"; then
-    fail "$name: the chart does not render: $(head -n 3 "$tmp/$name.err" | tr '\n' ' ')"
+    # Helm notes each followed link (Bazel's runfiles are links) at level INFO: leave those out.
+    fail "$name: the chart does not render: $(grep -v 'level=INFO' "$tmp/$name.err" | head -n 3 | tr '\n' ' ')"
     : >"$tmp/$name.yaml"
   fi
 }

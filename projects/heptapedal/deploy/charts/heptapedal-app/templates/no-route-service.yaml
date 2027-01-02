@@ -1,9 +1,9 @@
+{{- if .Values.ingress.enabled }}
 # Where the Ingress sends /v1: a Service that selects no pod, so ingress-nginx answers 503 and the
 # core's /v1, which exists only for the frontend's server inside the cluster, is never reached from
 # outside. An Ingress path needs a backend; this is the nearest to none
 # (specs/021-heptapedal-web-deploy/research.md, R5). The HTTPRoute needs no such Service: its /v1
 # rule simply has no backend.
-{{- if .Values.ingress.enabled }}
 apiVersion: v1
 kind: Service
 metadata:

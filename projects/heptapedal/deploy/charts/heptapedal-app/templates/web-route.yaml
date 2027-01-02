@@ -1,8 +1,8 @@
+{{- if .Values.web.enabled }}
 # The Next frontend's public entry, on a host of its own (`web.host`), when `web.enabled`. Follows the
 # app's switches: an Ingress when `ingress.enabled`, an HTTPRoute when `httpRoute.enabled`. The app's
 # routes match every host; a rule for this host name wins over them in ingress-nginx and, as the more
 # specific host name, in the Gateway API (specs/021-heptapedal-web-deploy/research.md, R4).
-{{- if .Values.web.enabled }}
 {{- $host := include "web.host" . }}
 {{- if .Values.ingress.enabled }}
 apiVersion: networking.k8s.io/v1
