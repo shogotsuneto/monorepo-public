@@ -72,7 +72,8 @@ dedicated front (an nginx pod, later a CDN) without touching the app.
 - **api** (`crates/server`, module) — the JSON API at `/v1`, for clients other
   than the Leptos UI: today the Next.js frontend's server (`web/`), which sends
   the user's Supabase access token as a bearer, checked by the same verifier as
-  the web cookie. One route so far, `GET /v1/browse` (what `/browse` shows);
+  the web cookie. One route so far, `GET /v1/browse` (what `/browse` shows).
+  The chart's public routes leave `/v1` out: it answers only inside the cluster;
   contract in
   [`contracts/core-api.md`](../../specs/019-heptapedal-web-browse/contracts/core-api.md).
   *(implemented)*
@@ -176,7 +177,9 @@ repository it was imported from (`ORIGIN`).
 - **Next.js frontend**: [`web/`](web/README.md) is the next web UI, built and tested (browser tests
   included) by the same `bazel test`. So far it signs users in and shows `/browse`, getting the data
   from the core's `/v1` through its own server. The Leptos UI stays the served one until the new
-  frontend covers it. To run both locally, start the core (`bazel run //projects/heptapedal:serve`,
+  frontend covers it. It has an image of its own, `//projects/heptapedal/web:image`, and an optional
+  part of the app's chart, off by default; `make cluster-up WEB=on` in `deploy/` runs it on Kind at
+  `http://web.localhost:8088`. To run both locally, start the core (`bazel run //projects/heptapedal:serve`,
   port 3000) and, in another terminal, `bazel run //projects/heptapedal/web:dev` (port 3001), both in
   this directory so that `.envrc` (with `HEPTA_CORE_URL`) is loaded; then open
   `http://localhost:3001/browse`.
@@ -186,7 +189,7 @@ repository it was imported from (`ORIGIN`).
   [its contract](../../specs/015-heptapedal-image-bazel/contracts/image.md). The local Kubernetes
   setup loads it into a Kind cluster ([`deploy/README.md`](deploy/README.md)).
 - **Publishing and releases**: each merge to `main` that changes the application publishes the
-  image and its chart as a development version; pushing a tag `heptapedal/vX.Y.Z` publishes a
+  images (the core's and the frontend's) and the chart as a development version; pushing a tag `heptapedal/vX.Y.Z` publishes a
   release ([`deploy/README.md`](deploy/README.md#how-the-app-is-published)). The published build
   uses `--config=release`.
 - **Versions**: crate versions and the lockfiles are in the repository's root; after changing one, run

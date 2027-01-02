@@ -43,6 +43,13 @@
 # AGENT_AUTH_SIGNING_KEY exported (see .envrc.example). Default `off`.
 #     e.g.  make baseline OAUTH=on
 #
+# WEB=on also runs the Next frontend (specs/021-heptapedal-web-deploy): its image
+# is built and loaded like the app's, and the app chart serves it on a host of its
+# own, http://web.localhost:8088, beside the Leptos UI on http://localhost:8088.
+# With either ROUTING. Not with APP=remote yet (its published image would need
+# side-loading like the app's).
+#     e.g.  make cluster-up WEB=on
+#
 # Any `remote` uses PRIVATE GHCR packages, so export credentials first (a GitHub
 # username + a PAT with read:packages) — same idea as the Supabase env vars:
 #   export GHCR_USERNAME=<github-username> GHCR_TOKEN=<pat-with-read:packages>
@@ -69,6 +76,8 @@ EMBEDDINGS_IMAGE ?= heptapedal/embeddings:local
 # builder is what the macOS build runs in.
 REPO := $(abspath $(ROOT)/../../..)
 APP_ARCHIVE := $(ROOT)/.out/app.tar
+# The frontend's image, heptapedal/web:local (//projects/heptapedal/web:image_load), with WEB=on.
+WEB_ARCHIVE := $(ROOT)/.out/web.tar
 BUILDER_IMAGE ?= heptapedal/builder:local
 BUILDER_CACHE ?= heptapedal-bazel-cache
 
@@ -87,6 +96,16 @@ export ROUTING
 # OAuth for /mcp + agent-auth (`on`) or not (`off`). Read by helmfile via `env "OAUTH"`.
 OAUTH ?= off
 export OAUTH
+# The Next frontend (`on`) or not (`off`). Read by helmfile via `env "WEB"`.
+WEB ?= off
+export WEB
+ifeq ($(WEB),on)
+ifeq ($(APP),remote)
+$(error WEB=on works only with APP=local for now: the published frontend image is not side-loaded)
+endif
+# The frontend's image is built in the same run as the app's.
+WEB_BUILD := //projects/heptapedal/web:image_load
+endif
 # The published charts for APP=remote / EMBEDDINGS=remote (and the image each
 # pins, read from it); helmfile.yaml.gotmpl has the same defaults. Override to
 # pin a build (…_CHART_VERSION=…) or point elsewhere (…_CHART=…).
@@ -164,11 +183,16 @@ ifneq ($(EMBEDDINGS),remote)
 endif
 ifneq ($(APP),remote)
 	kind load image-archive $(APP_ARCHIVE) --name $(CLUSTER)
+ifeq ($(WEB),on)
+	kind load image-archive $(WEB_ARCHIVE) --name $(CLUSTER)
+endif
 	-$(KUBECTL) -n hepta rollout restart deployment -l app.kubernetes.io/instance=app
 endif
 
 # The app image's archive alone, without a cluster: `docker load -i .out/app.tar` gives
 # heptapedal/app:local (used to try the image against a real database, see the README).
+# With WEB=on, also the frontend's, .out/web.tar (heptapedal/web:local); both archives
+# are in .out/, the directory the builder container writes to.
 app-archive:
 ifeq ($(shell uname -s),Darwin)
 	docker build -t $(BUILDER_IMAGE) $(ROOT)/builder
@@ -177,9 +201,10 @@ ifeq ($(shell uname -s),Darwin)
 		-v $(REPO):/src -v $(BUILDER_CACHE):/cache -v $(dir $(APP_ARCHIVE)):/out \
 		-e HEPTA_BAZEL_STARTUP=--output_user_root=/cache/bazel \
 		-e HEPTA_BAZEL_FLAGS=--symlink_prefix=/ \
-		$(BUILDER_IMAGE) projects/heptapedal/deploy/build-image.sh /out/$(notdir $(APP_ARCHIVE))
+		$(BUILDER_IMAGE) projects/heptapedal/deploy/build-image.sh /out/$(notdir $(APP_ARCHIVE)) \
+		$(if $(WEB_BUILD),$(WEB_BUILD) /out/$(notdir $(WEB_ARCHIVE)))
 else
-	$(ROOT)/build-image.sh $(APP_ARCHIVE)
+	$(ROOT)/build-image.sh $(APP_ARCHIVE) $(if $(WEB_BUILD),$(WEB_BUILD) $(WEB_ARCHIVE))
 endif
 
 # Log the host into GHCR — helm (to pull the private OCI chart) and docker (to

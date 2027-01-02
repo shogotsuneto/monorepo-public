@@ -2,7 +2,8 @@
 # Ingress): all paths route to the app, which serves SSR + /api + /mcp and the
 # static bundle itself. No host rule, so it matches http://localhost:8088 (the
 # Kind port-forward). Splitting /pkg/* off to a dedicated static front is the
-# later #11 optimization; today the app self-serves everything.
+# later #11 optimization; today the app self-serves everything. Every path but
+# /v1, which is left out (the second path below).
 #
 # The production DOKS cluster has no Ingress controller (routes with the Gateway
 # API), so it disables this and enables httpRoute.yaml instead — the two are
@@ -24,6 +25,16 @@ spec:
             backend:
               service:
                 name: {{ include "app.fullname" . }}
+                port:
+                  number: {{ .Values.service.port }}
+          # /v1 is for the frontend's server, inside the cluster only: it goes to a Service with no
+          # pods (no-route-service.yaml). Prefix matches /v1 and /v1/..., not /v1x
+          # (specs/021-heptapedal-web-deploy/research.md, R5).
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "app.fullname" . }}-no-route
                 port:
                   number: {{ .Values.service.port }}
 {{- end }}

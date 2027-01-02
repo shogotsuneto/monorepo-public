@@ -35,6 +35,9 @@ DOMAINS=(
   # Base image of heptapedal's application image (specs/015-heptapedal-image-bazel): Google's
   # distroless registry, which serves the layers itself
   gcr.io
+  # Helm's release binaries, pinned in MODULE.bazel for heptapedal's chart test
+  # (specs/021-heptapedal-web-deploy/research.md, "Found during implementation")
+  get.helm.sh
 )
 
 # Start from scratch (idempotent: runs on every start). Keep Docker's NAT rules for its internal DNS.

@@ -12,6 +12,8 @@
 # `gateway.networking.k8s.io/v1` (HTTPRoute) is the Gateway API **standard
 # channel** — DOKS manages the CRDs at v1.2.1 standard and rejects experimental
 # types, so nothing here reaches outside it.
+#
+# Every path but /v1, which is left out (the rule at the end).
 {{- if .Values.httpRoute.enabled }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -40,4 +42,11 @@ spec:
       backendRefs:
         - name: {{ include "app.fullname" . }}
           port: {{ .Values.service.port }}
+    # /v1 is for the frontend's server, inside the cluster only: a rule with no backend forwards
+    # nothing, and the Gateway answers it with an error of its own. The longer prefix wins over /;
+    # PathPrefix matches /v1 and /v1/..., not /v1x (specs/021-heptapedal-web-deploy/research.md, R5).
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /v1
 {{- end }}

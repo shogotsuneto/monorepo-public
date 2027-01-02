@@ -45,3 +45,29 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $u := urlParse (include "oauth.resource" .) -}}
 {{- printf "%s://%s/oauth/consent" $u.scheme $u.host -}}
 {{- end -}}
+
+{{- /*
+The Next frontend (specs/021-heptapedal-web-deploy), when `web.enabled`. Its own
+`app.kubernetes.io/name`, so the app's Service selector never picks up its pods.
+*/ -}}
+{{- define "web.labels" -}}
+app.kubernetes.io/name: heptapedal-web
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/part-of: heptapedal
+{{- end -}}
+
+{{- define "web.selectorLabels" -}}
+app.kubernetes.io/name: heptapedal-web
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- define "web.fullname" -}}
+{{- include "app.fullname" . }}-web
+{{- end -}}
+
+{{- /* The frontend's host, required with the frontend on. */ -}}
+{{- define "web.host" -}}
+{{- required "web.host is required with web.enabled (the frontend's host name, e.g. web.heptapedal.com; locally web.localhost)" .Values.web.host -}}
+{{- end -}}
+
