@@ -164,3 +164,36 @@ inside the frontend's pod with the image's own Node (`kubectl exec … node -e '
 browser, asked once, with the Ingress: sign in on the frontend's host, the same entries as on Leptos,
 sign-out. The cluster stays up at the end (`make cluster-down` removes it). Its database is the
 cluster's own, empty until the maintainer enters data.
+
+## Found during implementation
+
+- **Helm is pinned with `http_archive`, not `rules_helm`** (R6). `rules_helm` brings `rules_go`,
+  Gazelle and a Go SDK into the module graph to deliver one binary. Helm 4.3.3 is instead three
+  `http_archive`s in the root `MODULE.bazel` (the archives from `get.helm.sh`, by SHA-256), chosen by
+  platform in `projects/heptapedal/build/BUILD.bazel` like Tailwind and Binaryen. `MODULE.bazel.lock`
+  does not change: those repositories are not from a module extension.
+- **Next's traced npm packages are copied to one `node_modules`** (R1). Standalone output under
+  rules_js keeps the traced packages in rules_js's store, where each finds its dependencies through
+  links beside it. A layer holds no links, and resolving them in place lost the packages next to
+  `next` (`@swc/helpers` was not found when the server started). `build/web_root.bzl` copies each
+  store entry's package once to `/app/node_modules/<name>`, where Node finds it by walking up from any
+  file; the repository has one version of each package, and the rule stops if a name comes twice. The
+  image's layer is 179 MB, of which Node is 123 MB.
+- **The image check starts the server read-only**: the chart runs the pod with a read-only root
+  filesystem, so the check removes write permission from `/app` before starting it. It starts and
+  answers `/login` with 200.
+- **Helm logs followed links at level INFO** (Bazel's runfiles are links), which buried the error of
+  a render that failed; the chart test leaves those lines out of its message.
+- **A header comment before a template's condition is rendered even when the part is off**, as a
+  document of comments only. The new templates have their condition first.
+- **SC-003**: `helm template` of the chart on `origin/main` and on this branch, with the default values
+  and with `httpRoute.enabled`, differ only in `Service/app-no-route`, the Ingress's `/v1` path, the
+  HTTPRoute's `/v1` rule, and comments.
+- **The host block, tried in the container** with stand-ins for `make`, `kubectl`, `curl`, `bazel`
+  and `direnv`: its syntax passes and it reaches its last line. It also found a fault of its own: in
+  `check "... ($(code URL))" $?`, the command substitution ran first and replaced `$?`, so the two
+  `/v1` checks passed whatever the answer was. Each now keeps its result before `check`; with a
+  stand-in that answers `/v1` as the core does, they fail.
+- **The workflows must change with `stamp_chart.sh`**: the script now takes six arguments, and the
+  workflows on `main` pass five. The patch has to be on this branch before the merge, or the first
+  publishing run after it fails at the chart (it fails before pushing a chart, not after).

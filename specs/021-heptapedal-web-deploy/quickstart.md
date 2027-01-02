@@ -74,7 +74,8 @@ kc() { kubectl --context kind-hepta-local -n hepta "$@" </dev/null; }
 get() { curl -s --max-time 10 --resolve web.localhost:8088:127.0.0.1 "$@"; }
 code() { get -o /dev/null -w '%{http_code}' "$1"; }
 # The core answers /v1 without a token with 401 and WWW-Authenticate: Bearer; a route that does not
-# forward gives anything else.
+# forward gives anything else. Its result is kept before check runs: the $(code ...) in check's
+# arguments would otherwise replace $? first.
 not_core() { headers=$(get -o /dev/null -D - "$1"); ! printf '%s' "$headers" | grep -qi '^www-authenticate: *bearer'; }
 # Up to 5 minutes for an address to answer 200, with a dot every 5 seconds.
 wait_200() {
@@ -97,10 +98,10 @@ checks() {
   check "$1: the frontend answers on web.localhost:8088" $?
   get http://web.localhost:8088/login | grep -q 'Sign in · Heptapedal'
   check "$1: web.localhost:8088 is the Next frontend" $?
-  not_core http://localhost:8088/v1/browse
-  check "$1: /v1/browse on localhost:8088 does not reach the core ($(code http://localhost:8088/v1/browse))" $?
-  not_core http://web.localhost:8088/v1/browse
-  check "$1: /v1/browse on web.localhost:8088 does not reach the core ($(code http://web.localhost:8088/v1/browse))" $?
+  not_core http://localhost:8088/v1/browse; status=$?
+  check "$1: /v1/browse on localhost:8088 does not reach the core ($(code http://localhost:8088/v1/browse))" $status
+  not_core http://web.localhost:8088/v1/browse; status=$?
+  check "$1: /v1/browse on web.localhost:8088 does not reach the core ($(code http://web.localhost:8088/v1/browse))" $status
   status=$(from_pod)
   [ "$status" = 401 ]
   check "$1: the frontend's pod reaches the core's /v1 inside the cluster ($status)" $?

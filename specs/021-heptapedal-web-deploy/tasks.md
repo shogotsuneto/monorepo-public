@@ -13,15 +13,15 @@ Paths are under `projects/heptapedal/` unless they start with `specs/`, `.github
 
 ## Phase 1: Setup
 
-- [ ] T001 Open the draft pull request and ask for the go-ahead; ask the maintainer to add
+- [X] T001 Open the draft pull request and ask for the go-ahead; ask the maintainer to add
   `get.helm.sh` to `.devcontainer/init-firewall.sh` and recreate the container (plan, "Steps that need
   the maintainer")
 
 ## Phase 2: Foundational — Helm in Bazel and the chart test's harness
 
-- [ ] T002 Add `rules_helm` with a pinned Helm version to the root `MODULE.bazel` (research R6);
+- [X] T002 (done with `http_archive` pins instead of `rules_helm`: research, "Found during implementation") Add `rules_helm` with a pinned Helm version to the root `MODULE.bazel` (research R6);
   `bazel build //...` refreshes `MODULE.bazel.lock`
-- [ ] T003 Write `deploy/chart_test.sh` and its `sh_test` `:chart_test` in the project's `BUILD.bazel`,
+- [X] T003 Write `deploy/chart_test.sh` and its `sh_test` `:chart_test` in the project's `BUILD.bazel`,
   beside `:app_chart` (a `deploy/` package would cut the chart out of that glob): render
   `deploy/charts/heptapedal-app` with `helm template` for a named value set, list the objects by kind
   and name, and helpers to pull one object's YAML out; plus `helm lint` of the chart. First case:
@@ -36,11 +36,11 @@ Paths are under `projects/heptapedal/` unless they start with `specs/`, `.github
 
 **Independent Test**: the chart test's `/v1` cases; the host check's `/v1` lines.
 
-- [ ] T004 [US2] Add the `/v1` cases to `deploy/chart_test.sh` (contracts/chart.md, "Always"): the
+- [X] T004 [US2] Add the `/v1` cases to `deploy/chart_test.sh` (contracts/chart.md, "Always"): the
   app's Ingress has path `/v1` `Prefix` → `app-no-route`, and that Service selects no pod's labels;
   the app's HTTPRoute has a `PathPrefix /v1` rule without `backendRefs`; the `/` path and rule are
   unchanged; with the frontend off, the only new object is `app-no-route`. Run: they fail
-- [ ] T005 [US2] Add `deploy/charts/heptapedal-app/templates/no-route-service.yaml` and the `/v1` path
+- [X] T005 [US2] Add `deploy/charts/heptapedal-app/templates/no-route-service.yaml` and the `/v1` path
   and rule in `templates/ingress.yaml` and `templates/httproute.yaml`, with a comment naming
   `specs/021-heptapedal-web-deploy/research.md`, R5 (research R5). Run: T004's cases pass
 
@@ -54,12 +54,12 @@ Paths are under `projects/heptapedal/` unless they start with `specs/`, `.github
 
 ### Tests first
 
-- [ ] T006 [P] [US1] Write `build/check_web_image.sh` (contracts/web-image.md, every line): read the
+- [X] T006 [P] [US1] Write `build/check_web_image.sh` (contracts/web-image.md, every line): read the
   OCI layout's configuration (command, working directory, user, port, settings, label), unpack the
   layers, check the server, the static files and Node, and with `--start` start
   `/usr/local/bin/node server.js` with the image's own loader and libraries and expect `200` from
   `GET /login`; the `sh_test` `:image_test` in `web/BUILD.bazel` (Linux only). Run: fails (no image)
-- [ ] T007 [P] [US1] Add the frontend cases to `deploy/chart_test.sh` (contracts/chart.md, "With
+- [X] T007 [P] [US1] Add the frontend cases to `deploy/chart_test.sh` (contracts/chart.md, "With
   `web.enabled: true`"; data-model.md, `web.enabled`, `web.host`, `web.image.repository`,
   `web.image.tag`, `web.httpRoute.parentRefs`): nothing named `app-web` with the default values;
   with `web.enabled=true, web.host=web.example.test` and each routing, the Deployment's image, port,
@@ -71,25 +71,25 @@ Paths are under `projects/heptapedal/` unless they start with `specs/`, `.github
 
 ### Implementation
 
-- [ ] T008 [US1] Set `output: "standalone"` in `web/next.config.ts`, with a comment naming
+- [X] T008 [US1] Set `output: "standalone"` in `web/next.config.ts`, with a comment naming
   `specs/021-heptapedal-web-deploy/research.md`, R1; the frontend's browser tests still pass
-- [ ] T009 [US1] Add `:image_layer`, `:image`, `:image_load` (`heptapedal/web:local`) and
+- [X] T009 [US1] Add `:image_layer`, `:image`, `:image_load` (`heptapedal/web:local`) and
   `:image_push` to `web/BUILD.bazel` (contracts/web-image.md; research R1, R2): the standalone tree
   at `/app`, `.next/static/` beside the server, Node from `@rules_nodejs//nodejs:current_node_runtime`
   at `/usr/local/bin/node`, base `@distroless_cc`, Linux only. Run: T006 passes
-- [ ] T010 [US1] Add `web` to `deploy/charts/heptapedal-app/values.yaml` (data-model.md: `web.enabled`,
+- [X] T010 [US1] Add `web` to `deploy/charts/heptapedal-app/values.yaml` (data-model.md: `web.enabled`,
   `web.host`, `web.image.repository`, `web.image.tag`, `web.image.pullPolicy`, `web.replicas`,
   `web.resources`, `web.httpRoute.parentRefs`, `web.httpRoute.annotations`), with a comment that it
   is not to be turned on where reachable from outside before issue #42; web labels and the
   `web.host` requirement in `templates/_helpers.tpl`
-- [ ] T011 [US1] Add `templates/web-deployment.yaml`, `templates/web-service.yaml` and
+- [X] T011 [US1] Add `templates/web-deployment.yaml`, `templates/web-service.yaml` and
   `templates/web-route.yaml` (contracts/chart.md; research R2–R4). Run: T007 passes, T004 still passes
-- [ ] T012 [US1] Add `WEB=on` to `deploy/Makefile`, `deploy/build-image.sh` and
+- [X] T012 [US1] Add `WEB=on` to `deploy/Makefile`, `deploy/build-image.sh` and
   `deploy/helmfile.yaml.gotmpl` (research R7): the script takes the target and the archive's name,
   the Makefile builds and `kind load`s `heptapedal/web:local` and restarts `app-web`, the helmfile sets
   `web.enabled`, `web.host: web.localhost` and the local image with both `ROUTING` modes; `WEB=on`
   with `APP=remote` stops with a message
-- [ ] T013 [US1] Run `deploy/build-image.sh` for both images in the container (the Makefile's Linux
+- [X] T013 [US1] Run `deploy/build-image.sh` for both images in the container (the Makefile's Linux
   path) and check that each archive is written; `make -n cluster-up WEB=on` shows the build, the
   load and the restart (the container has no Kind); `helmfile template` is not run (no cluster)
 
@@ -101,11 +101,11 @@ Paths are under `projects/heptapedal/` unless they start with `specs/`, `.github
 
 **Independent Test**: `stamp_chart_test`; after the merge, the registry (issue, below).
 
-- [ ] T014 [US3] Add the frontend's case to `deploy/publish/stamp_chart_test.sh` (contracts/publishing.md,
+- [X] T014 [US3] Add the frontend's case to `deploy/publish/stamp_chart_test.sh` (contracts/publishing.md,
   `stamp_chart.sh`): the stamped chart has `web.image.repository` and `web.image.tag`, and the
   script exits 1 when the `web.image` lines are missing. Run: fails
-- [ ] T015 [US3] Extend `deploy/publish/stamp_chart.sh` with `WEB_IMAGE_REPOSITORY`. Run: T014 passes
-- [ ] T016 [US3] Write the patch for `.github/workflows/heptapedal-publish.yml` and
+- [X] T015 [US3] Extend `deploy/publish/stamp_chart.sh` with `WEB_IMAGE_REPOSITORY`. Run: T014 passes
+- [X] T016 [US3] Write the patch for `.github/workflows/heptapedal-publish.yml` and
   `heptapedal-release.yml` (research R8): check and push the frontend's image before the chart, pass
   its name to `stamp_chart.sh`, add `pnpm-lock.yaml` and `pnpm-workspace.yaml` to the development
   workflow's paths; put it in `/host-share/container-to-host/` and tell the maintainer the files and
@@ -113,15 +113,15 @@ Paths are under `projects/heptapedal/` unless they start with `specs/`, `.github
 
 ## Phase 6: Polish and records
 
-- [ ] T017 [P] Update `deploy/README.md` (`WEB=on`, the frontend's host, `/v1` not routed, the
+- [X] T017 [P] Update `deploy/README.md` (`WEB=on`, the frontend's host, `/v1` not routed, the
   published `heptapedal-web`), `web/README.md` (deploying: the chart's part, #42 before production)
   and the project's `README.md` and `CLAUDE.md` where they describe the image, the chart or `/v1`
-- [ ] T018 Run the checks: `bazel test //...`, `bazel build --config=lint //...`, `bazel build //...`
+- [X] T018 Run the checks: `bazel test //...`, `bazel build --config=lint //...`, `bazel build //...`
   (lockfile); break each case of quickstart section 2 once and see it fail, then put it back; for
   spec SC-003, diff `helm template` of the chart on `origin/main` and on this branch with the default
   values and with `httpRoute.enabled`, and record in the pull request that only the `/v1` lines and
   `app-no-route` differ (a kept copy of the old render would be a second chart to maintain)
-- [ ] T019 Run the host block's parts that need no cluster in the container (quickstart section 4:
+- [X] T019 Run the host block's parts that need no cluster in the container (quickstart section 4:
   the syntax, and the script with stand-ins for `make`, `kubectl` and `curl` to see it reach its last
   line); record what was found in research.md ("Found during implementation")
 - [ ] T020 Open the issue for the work after the merge (below) and link it under "Not verified";
