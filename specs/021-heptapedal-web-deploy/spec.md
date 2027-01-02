@@ -29,6 +29,18 @@ maintainer answered: a subdomain, #43 included, #42 separate, and to go on.
 - **Issue #42**: the frontend's sign-in has no bot check, where the Leptos `/login` has one. Needed
   before the frontend is reachable from outside; a spec of its own, not this one.
 
+## Clarifications
+
+### Session 2027-01-02
+
+- Q: Does the maintainer's macOS check run the local cluster with the Ingress only, or also with the
+  Gateway API routing production uses? → A: Both: after the Ingress check, the block switches the same
+  cluster to the Gateway routing and checks again that `/v1` is not reached and that both UIs answer;
+  the browser questions are asked once.
+- Viewpoints: who operates each step, how much is manual, which inputs are typed and where secrets
+  pass are settled in "Who Does What" (from the picture and the maintainer's answers); nothing else
+  was asked.
+
 ## Who Does What *(mandatory)*
 
 | Step | Who | By hand or automatic |
@@ -37,7 +49,7 @@ maintainer answered: a subdomain, #43 included, #42 separate, and to go on.
 | Change the publishing workflows so they also publish the frontend's image | Agent in the container writes the change; the maintainer pushes it (the agent's token cannot change `.github/workflows/`) | The maintainer applies a patch from the shared folder and pushes |
 | Build, check and test everything on each pull request | CI | Automatic |
 | Publish the frontend's image with the chart after a merge to `main` or a release tag | The publishing workflows | Automatic |
-| Check once on the local cluster on macOS: Leptos on the usual address, the frontend on its own host name, sign-in and `/browse` there, `/v1` not reachable from outside | The maintainer | One paste-in block; three yes/no answers from the browser |
+| Check once on the local cluster on macOS, with the Ingress and then with the Gateway API routing: Leptos on the usual address, the frontend on its own host name, sign-in and `/browse` there, `/v1` not reachable from outside | The maintainer | One paste-in block; three yes/no answers from the browser, asked once |
 | Turn the frontend on in production | The maintainer, outside this repository (Argo CD values), after #42 | Not in this change |
 
 **Worked example**: the maintainer runs the local cluster with the frontend switched on. Opening
@@ -94,8 +106,8 @@ core's `/v1`; the frontend's server still reaches it inside the cluster (issue #
 chart as published routes it publicly today.
 
 **Independent Test**: render the chart with each routing (Ingress and HTTPRoute) and check that no
-public rule sends `/v1` to the core; on the local cluster, a request to `/v1/browse` from outside gets
-no answer from the core.
+public rule sends `/v1` to the core; on the local cluster, with the Ingress and with the Gateway API
+routing, a request to `/v1/browse` from outside gets no answer from the core.
 
 **Acceptance Scenarios**:
 
@@ -201,7 +213,8 @@ frontend's image under the names the contract gives, and the published chart's v
   host name and sees the same stories, prompts and links as on the Leptos UI at the usual address, in
   one check run (three yes/no answers, all yes).
 - **SC-002**: From outside the cluster, a request for `/v1/browse` gets no answer from the core, with
-  or without the frontend on; from the frontend's pod, the same request gets the core's answer.
+  or without the frontend on, on the local cluster with the Ingress and with the Gateway API routing;
+  from the frontend's pod, the same request gets the core's answer.
 - **SC-003**: With the frontend off, the rendered chart differs from today's only by the `/v1`
   exclusion (checked by a test).
 - **SC-004**: Every pull request builds and checks the frontend's image; after the first merge to
