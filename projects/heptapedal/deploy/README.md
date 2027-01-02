@@ -36,7 +36,7 @@ deploy/
     heptapedal-embeddings/      # TEI, using the model-baked image (published to GHCR as charts/heptapedal-embeddings)
     app-secret/                 # local chart: the app's Secret (DATABASE_URL + Supabase), and agent-auth's with OAUTH=on
     gateway/                    # local chart: Gateway API objects for ROUTING=gateway (GatewayClass + Gateway + Envoy Gateway EnvoyProxy)
-    heptapedal-app/             # the hepta server + Ingress (local) / HTTPRoute (prod Gateway API) + migrate Job, and agent-auth with oauth.enabled (published as monorepo-public/charts/heptapedal-app)
+    heptapedal-app/             # the hepta server + Ingress (local) / HTTPRoute (prod Gateway API) + migrate Job, agent-auth with oauth.enabled, the Next frontend with web.enabled (published as monorepo-public/charts/heptapedal-app)
   builder/Dockerfile            # macOS only: the Linux container Bazel runs in to build the app image
   build-image.sh                # builds the app image with Bazel and writes its archive (called by the Makefile)
   publish/                      # what the publishing workflows decide, as tested scripts: versions from tags, the chart as published
@@ -141,8 +141,14 @@ emulation — which is why a 1–2 Gi limit can't hold it.)
 The `app` release runs the `hepta` server (Leptos SSR + `/api` + `/mcp`) in the
 `hepta` namespace, from the image Bazel builds (`//projects/heptapedal:image` —
 native arch, so no emulation). The **Ingress** routes every
-path to it (issue #11's single same-origin entry), and the app self-serves the
+path but `/v1` to it (issue #11's single same-origin entry), and the app self-serves the
 static bundle; splitting `/pkg/*` to a dedicated front is the later #11 step.
+
+- **`/v1` is not routed**: the core's JSON API is for the Next frontend's server,
+  inside the cluster. The Ingress sends `/v1` and `/v1/…` to `app-no-route`, a
+  Service with no pods (ingress-nginx answers 503); the HTTPRoute has a `/v1`
+  rule with no backend. Inside the cluster `http://app/v1/…` answers as before
+  ([spec 021, research R5](../../../specs/021-heptapedal-web-deploy/research.md)).
 
 - **Schema**: a Helm pre-install/pre-upgrade hook Job runs `sqlx migrate run`
   (the image ships sqlx-cli + the migrations) before the app rolls out. It's
@@ -225,6 +231,30 @@ never the public route. ChatGPT can't reach a local cluster, so this is for
 checking the deployment shape; the consent page is previewed as in
 docs/agent-oauth.md.
 
+### The Next frontend (`WEB=on`)
+
+The Next frontend ([`../web/`](../web/README.md)) is off by default. `WEB=on`
+builds its image (`//projects/heptapedal/web:image`, in the same Bazel run as the
+app's, on macOS in the same builder container), loads it as `heptapedal/web:local`,
+and turns on the app chart's frontend part (`web.enabled`, `web.host:
+web.localhost`). It then serves on a host of its own, beside the Leptos UI:
+
+```bash
+make cluster-up WEB=on                  # or, on a running cluster: make baseline WEB=on
+open http://web.localhost:8088/browse   # the Next frontend; http://localhost:8088 stays Leptos
+```
+
+Browsers resolve `*.localhost` to this machine; for `curl`, add
+`-H 'Host: web.localhost'` to `http://localhost:8088`. Works with either `ROUTING`;
+not with `APP=remote` yet (refused: the published frontend image would need
+side-loading). Its server calls the core over the in-cluster Service
+(`http://app:80`) and reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from the
+app's Secret; it has no bot check on sign-in yet, so it is not for a deployment
+reachable from outside
+([issue 42](https://github.com/shogotsuneto/monorepo-public/issues/42)). What the
+chart renders is checked by `bazel test //projects/heptapedal:chart_test`
+([contracts/chart.md](../../../specs/021-heptapedal-web-deploy/contracts/chart.md)).
+
 ### Trying the published artifacts (`APP=remote` / `EMBEDDINGS=remote`)
 
 The default flow above builds everything locally. To instead try what was published to GitHub's
@@ -284,18 +314,21 @@ or the registry with `GHCR_REGISTRY`.
 
 ### How the app is published
 
-Two workflows publish the app's image and chart
-([what and under which names](../../../specs/016-heptapedal-publish/contracts/publishing.md)).
+Two workflows publish the app's images and chart
+([what and under which names](../../../specs/016-heptapedal-publish/contracts/publishing.md); the
+frontend's image, [spec 021](../../../specs/021-heptapedal-web-deploy/contracts/publishing.md)).
 Nothing a pull request starts can publish.
 
-| When | Image `…/monorepo-public/heptapedal-app` | Chart `…/monorepo-public/charts/heptapedal-app` |
+| When | Images `…/monorepo-public/heptapedal-app`, `…/heptapedal-web` | Chart `…/monorepo-public/charts/heptapedal-app` |
 |---|---|---|
 | A merge to `main` that changes the app ([`heptapedal-publish.yml`](../../../.github/workflows/heptapedal-publish.yml)) | `sha-<commit>`, and `main` (moves) | `<next>-dev.g<commit>`, and `0.0.0-main` (moves) |
 | A tag `heptapedal/vX.Y.Z` ([`heptapedal-release.yml`](../../../.github/workflows/heptapedal-release.yml)) | `X.Y.Z` | `X.Y.Z` |
 
-- The image is `//projects/heptapedal:image`, built with `--config=release` (link-time optimization
-  for the server programs) and checked by `image_test` in the same run before it is pushed.
-- A chart always points at the image of its own run, by a tag that does not move.
+- The images are `//projects/heptapedal:image` and `//projects/heptapedal/web:image`, built with
+  `--config=release` (link-time optimization for the server programs) and checked by their
+  `image_test` in the same run before they are pushed.
+- A chart always points at the images of its own run, by a tag that does not move. It names the
+  frontend's image but leaves the frontend off (`web.enabled: false`).
 - `<next>` is the patch after the highest release tag: after `heptapedal/v0.3.7`, builds are
   `0.3.8-dev.g<commit>`. Before the first release it is the chart's committed `version:` (0.3.7).
   The rules are in [`publish/version.sh`](publish/version.sh), with tests.

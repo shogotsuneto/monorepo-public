@@ -2,14 +2,15 @@
 
 The next web frontend for heptapedal, meant to replace the Leptos UI (`crates/app`, `crates/frontend`)
 in time and to grow features the Leptos UI does not have: flashcards, playing stories as audio, and
-repeat-sentence speaking practice. **The served UI is still the Leptos one**; this frontend is not in
-the container image, the chart or a release.
+repeat-sentence speaking practice. **The served UI is still the Leptos one**; this frontend has an
+image of its own and an optional part of the app's chart, off by default (Deploying, below).
 
 The Rust side is the core, and this frontend's server is a backend-for-frontend in front of it: the
 browser talks only to this server, which signs the user in with Supabase and calls the core's JSON
 API (`/v1` on the `hepta` server) with the user's access token. Specs:
 [017](../../../specs/017-heptapedal-nextjs-scaffold/) (the scaffold),
-[019](../../../specs/019-heptapedal-web-browse/) (sign-in and `/browse`).
+[019](../../../specs/019-heptapedal-web-browse/) (sign-in and `/browse`),
+[021](../../../specs/021-heptapedal-web-deploy/) (the image and the chart's part).
 
 Everything goes through Bazel, from any directory; Node, pnpm, the npm packages and the test browser
 come with the build:
@@ -39,6 +40,18 @@ calls Supabase, against credential stuffing (Supabase sees only this server's ad
 limits do not slow a bot). Before this frontend is deployed anywhere reachable, its sign-in needs a
 bot check or a limit of its own:
 [monorepo-public issue 42](https://github.com/shogotsuneto/monorepo-public/issues/42).
+
+## Deploying
+
+- **Image**: `//projects/heptapedal/web:image` (Linux only): Next's standalone server
+  (`output: "standalone"` in `next.config.ts`), its static files and Node on the core image's base,
+  port 3000, user 10001. `image_test` checks its files and settings and starts it
+  ([contracts/web-image.md](../../../specs/021-heptapedal-web-deploy/contracts/web-image.md)).
+  Published as `ghcr.io/shogotsuneto/monorepo-public/heptapedal-web` with the app's image.
+- **Chart**: `web.enabled` in `heptapedal-app` runs it on the host `web.host`, beside the Leptos UI;
+  its server reaches the core through the in-cluster Service. Locally: `make cluster-up WEB=on` in
+  `deploy/`, then `http://web.localhost:8088` ([`deploy/README.md`](../deploy/README.md)).
+- Not to be turned on where it is reachable from outside before the bot check above.
 
 ## Running it locally
 
