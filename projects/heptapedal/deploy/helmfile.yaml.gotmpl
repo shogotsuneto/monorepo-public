@@ -33,6 +33,13 @@
   so both fit behind the one host port. Production gives it a host of its own.
 */ -}}
 {{- $oauth := eq (env "OAUTH" | default "off") "on" }}
+{{- /*
+  WEB=on runs the Next frontend (specs/021-heptapedal-web-deploy) from the app
+  chart, on a host of its own: http://web.localhost:8088, which browsers resolve
+  to this machine. Its image is heptapedal/web:local, built and loaded by
+  `make images WEB=on`; the chart's defaults name it. Both routing modes.
+*/ -}}
+{{- $web := eq (env "WEB" | default "off") "on" }}
 
 helmDefaults:
   wait: true
@@ -177,6 +184,11 @@ releases:
           enabled: true
           resource: http://localhost:8088/mcp
           issuer: http://localhost:8088
+{{- end }}
+{{- if $web }}
+      - web:
+          enabled: true
+          host: web.localhost
 {{- end }}
 {{- if $gateway }}
       # ROUTING=gateway: expose via the HTTPRoute (attached to the local
