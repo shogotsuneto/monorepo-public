@@ -1,6 +1,11 @@
 // The client for the core's GET /v1/browse, called from the frontend's server with the user's
-// access token (specs/019-heptapedal-web-browse/contracts/core-api.md). Server code only.
+// access token (specs/019-heptapedal-web-browse/contracts/core-api.md). Server code only: importing
+// it from client code fails the build.
+import "server-only";
 import type { Settings } from "./settings";
+
+// How long /browse waits for the core before showing its error.
+const CORE_TIMEOUT_MS = 10_000;
 
 export type Entry = {
   id: string;
@@ -26,9 +31,10 @@ export async function fetchBrowse(settings: Settings, token: string): Promise<Br
     response = await fetch(`${settings.coreUrl}/v1/browse`, {
       headers: { authorization: `Bearer ${token}`, accept: "application/json" },
       cache: "no-store",
+      signal: AbortSignal.timeout(CORE_TIMEOUT_MS),
     });
   } catch (e) {
-    console.error(`core: not reachable: ${(e as Error).message}`);
+    console.error(`core: not reachable or too slow: ${(e as Error).message}`);
     return { kind: "failed" };
   }
   if (response.status === 401) return { kind: "unauthorized" };

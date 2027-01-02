@@ -13,6 +13,10 @@ export const ACCOUNTS = {
   empty: { email: "empty@example.com", token: "token-empty" },
   // Signs in, but the core fails for its token.
   broken: { email: "broken@example.com", token: "token-broken" },
+  // Signs in, but the core answers its token with a body that is not the contract's shape.
+  malformed: { email: "malformed@example.com", token: "token-malformed" },
+  // Signs in, but the core drops the connection for its token, as a core that cannot be reached.
+  unreachable: { email: "unreachable@example.com", token: "token-unreachable" },
   // Supabase fails when this one signs in.
   down: { email: "down@example.com", token: "" },
 } as const;

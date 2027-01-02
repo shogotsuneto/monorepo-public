@@ -6,12 +6,24 @@ import { redirect } from "next/navigation";
 import { setSession } from "../../lib/session";
 import { readSettings } from "../../lib/settings";
 
-// Where to go after signing in: a path on this site only (one leading "/", not "//" or "/\"),
-// otherwise /browse.
+// Where to go after signing in: a path on this site only, otherwise /browse. The value is parsed
+// the way a browser parses it, not matched against patterns: a browser drops tabs and newlines and
+// reads "\" as "/", so "/\t/example.com" is another site to it.
+const INTERNAL = "http://internal.invalid";
 function safeNext(next: FormDataEntryValue | null): string {
-  if (typeof next !== "string" || !next.startsWith("/") || /^\/[/\\]/.test(next)) return "/browse";
-  return next;
+  if (typeof next !== "string" || !next.startsWith("/")) return "/browse";
+  let url: URL;
+  try {
+    url = new URL(next, INTERNAL);
+  } catch {
+    return "/browse";
+  }
+  if (url.origin !== INTERNAL) return "/browse";
+  return url.pathname + url.search;
 }
+
+// How long sign-in waits for Supabase before saying it is unavailable.
+const SUPABASE_TIMEOUT_MS = 10_000;
 
 function retry(error: "credentials" | "unavailable", next: FormDataEntryValue | null): string {
   const query = new URLSearchParams({ error });
@@ -38,9 +50,10 @@ export async function signIn(form: FormData): Promise<void> {
       headers: { apikey: settings.publishableKey, "content-type": "application/json" },
       body: JSON.stringify({ email, password }),
       cache: "no-store",
+      signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
     });
   } catch (e) {
-    console.error(`sign-in: Supabase not reachable: ${(e as Error).message}`);
+    console.error(`sign-in: Supabase not reachable or too slow: ${(e as Error).message}`);
     redirect(retry("unavailable", next));
   }
   if (response.status === 400) {

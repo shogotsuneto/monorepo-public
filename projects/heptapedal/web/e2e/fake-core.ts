@@ -16,6 +16,15 @@ export function startFakeCore(): Promise<Running> {
         return json(res, 200, { stories: [], prompts: [], links: [] });
       case ACCOUNTS.broken.token:
         return json(res, 500, { error: "internal" });
+      case ACCOUNTS.malformed.token:
+        // Off the contract in one field only: a story's tags as a string.
+        return json(res, 200, {
+          stories: [{ ...STORIES[0], tags: "travel" }, ...STORIES.slice(1)],
+          prompts: PROMPTS,
+          links: LINKS,
+        });
+      case ACCOUNTS.unreachable.token:
+        return req.socket.destroy();
       default:
         res.setHeader("www-authenticate", "Bearer");
         return json(res, 401, { error: "unauthorized" });

@@ -1,7 +1,9 @@
 // The frontend server's settings, read from its environment on each request, never at build time
 // and never with a NEXT_PUBLIC_ prefix, so none reaches the browser. The names are the ones the
 // hepta server reads, so heptapedal's .envrc serves both
-// (specs/019-heptapedal-web-browse/research.md, R6). Server code only.
+// (specs/019-heptapedal-web-browse/research.md, R6). Server code only: importing it from client
+// code fails the build.
+import "server-only";
 
 export type Settings = {
   supabaseUrl: string;

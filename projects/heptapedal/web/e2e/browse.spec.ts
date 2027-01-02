@@ -98,13 +98,21 @@ test("a session the core refuses sends you to sign in", async ({ page, context, 
   await expect(page).toHaveURL(/\/login\?next=%2Fbrowse$/);
 });
 
-test("when the core fails, /browse shows an error and no entries", async ({ page }) => {
-  await page.goto("/login");
-  await signIn(page, ACCOUNTS.broken.email);
-  await expect(page).toHaveURL(/\/browse$/);
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Your entries could not be loaded. Try again later.");
-  await expect(page.getByRole("region")).toHaveCount(0);
-});
+// The core answering an error, answering off the contract's shape, and not answering at all
+// (contracts/frontend.md, "Failure cases").
+for (const [account, what] of [
+  [ACCOUNTS.broken, "fails"],
+  [ACCOUNTS.malformed, "answers off the contract"],
+  [ACCOUNTS.unreachable, "cannot be reached"],
+] as const) {
+  test(`when the core ${what}, /browse shows an error and no entries`, async ({ page }) => {
+    await page.goto("/login");
+    await signIn(page, account.email);
+    await expect(page).toHaveURL(/\/browse$/);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("Your entries could not be loaded. Try again later.");
+    await expect(page.getByRole("region")).toHaveCount(0);
+  });
+}
 
 test("signing out ends the session", async ({ page, context }) => {
   await page.goto("/login");
@@ -117,8 +125,27 @@ test("signing out ends the session", async ({ page, context }) => {
   await expect(page).toHaveURL(/\/login\?next=%2Fbrowse$/);
 });
 
-test("after sign-in, only a path on this site is followed", async ({ page }) => {
-  await page.goto("/login?next=%2F%2Fexample.com");
+// Each of these reads as another site to a browser: "//", a backslash, and a tab or a newline,
+// which browsers drop when they parse a URL.
+for (const next of ["//example.com", "/\\example.com", "/\t/example.com", "/\n/example.com", "https://example.com"]) {
+  test(`after sign-in, ${JSON.stringify(next)} as next is not followed`, async ({ page }) => {
+    await page.goto(`/login?next=${encodeURIComponent(next)}`);
+    await signIn(page, ACCOUNTS.user.email);
+    await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/browse$/);
+  });
+}
+
+test("after sign-in, a path on this site as next is followed, query included", async ({ page }) => {
+  await page.goto(`/login?next=${encodeURIComponent("/?from=login")}`);
   await signIn(page, ACCOUNTS.user.email);
-  await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/browse$/);
+  await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/\?from=login$/);
 });
+
+// Names every object has (Object.prototype's) are not messages.
+for (const error of ["constructor", "__proto__", "toString"]) {
+  test(`/login?error=${error} shows the form and no message`, async ({ page }) => {
+    await page.goto(`/login?error=${error}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in");
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  });
+}

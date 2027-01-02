@@ -14,7 +14,8 @@ type Props = { searchParams: Promise<{ error?: string; next?: string }> };
 
 export default async function Login({ searchParams }: Props) {
   const { error, next } = await searchParams;
-  const message = error ? MESSAGES[error] : undefined;
+  // Own keys only: a name every object has ("constructor", "__proto__") is not a message.
+  const message = error && Object.hasOwn(MESSAGES, error) ? MESSAGES[error] : undefined;
   return (
     <main className="mx-auto max-w-sm px-6 py-12">
       <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>

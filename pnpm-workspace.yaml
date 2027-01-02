@@ -17,6 +17,8 @@ catalog:
   next: 16.5.3
   react: 19.3.1
   react-dom: 19.3.1
+  # Makes an import of server code from client code fail the build (specs/019-heptapedal-web-browse).
+  server-only: 0.0.1
   # Keep equal to the standalone Tailwind pins in MODULE.bazel (//tools/repo:tailwind_version_test).
   tailwindcss: 4.3.5
   # 6.0.x: typescript-eslint and eslint-config-next accept only < 6.1 (research R4).
