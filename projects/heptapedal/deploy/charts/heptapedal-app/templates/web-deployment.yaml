@@ -1,0 +1,76 @@
+# The Next frontend's server (specs/021-heptapedal-web-deploy/contracts/chart.md), when `web.enabled`.
+# It calls the core's Service inside the cluster, never a public route, and gets only the two
+# Supabase keys it reads from the Secret, one by one: a missing key stops the pod at
+# CreateContainerConfigError, naming it, rather than serving a sign-in that always fails.
+{{- if .Values.web.enabled }}
+{{- /* web.host is required even without a route: fail here too, naming it. */}}
+{{- $_ := include "web.host" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "web.fullname" . }}
+  labels:
+    {{- include "web.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels:
+      {{- include "web.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "web.labels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Nothing here talks to the Kubernetes API: no token to steal.
+      automountServiceAccountToken: false
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: web
+          image: "{{ .Values.web.image.repository }}:{{ .Values.web.image.tag }}"
+          imagePullPolicy: {{ .Values.web.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            # Next's standalone server listens on HOSTNAME, which Kubernetes sets to the pod's
+            # name; set here, it wins (specs/021-heptapedal-web-deploy/research.md, R2).
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: HEPTA_CORE_URL
+              value: "http://{{ include "app.fullname" . }}:{{ .Values.service.port }}"
+            - name: HEPTA_COOKIE_SECURE
+              value: {{ .Values.cookieSecure | quote }}
+            {{- range list "SUPABASE_URL" "SUPABASE_PUBLISHABLE_KEY" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretName }}
+                  key: {{ . }}
+            {{- end }}
+          # /login needs neither the core nor Supabase to render.
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+{{- end }}

@@ -1,0 +1,56 @@
+# The Next frontend's public entry, on a host of its own (`web.host`), when `web.enabled`. Follows the
+# app's switches: an Ingress when `ingress.enabled`, an HTTPRoute when `httpRoute.enabled`. The app's
+# routes match every host; a rule for this host name wins over them in ingress-nginx and, as the more
+# specific host name, in the Gateway API (specs/021-heptapedal-web-deploy/research.md, R4).
+{{- if .Values.web.enabled }}
+{{- $host := include "web.host" . }}
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "web.fullname" . }}
+  labels:
+    {{- include "web.labels" . | nindent 4 }}
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "web.fullname" . }}
+                port:
+                  number: {{ .Values.service.port }}
+{{- end }}
+{{- if .Values.httpRoute.enabled }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "web.fullname" . }}
+  labels:
+    {{- include "web.labels" . | nindent 4 }}
+  {{- with .Values.web.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with (.Values.web.httpRoute.parentRefs | default .Values.httpRoute.parentRefs) }}
+  parentRefs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  hostnames:
+    - {{ $host | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "web.fullname" . }}
+          port: {{ .Values.service.port }}
+{{- end }}
+{{- end }}

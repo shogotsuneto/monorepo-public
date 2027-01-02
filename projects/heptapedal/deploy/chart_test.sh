@@ -128,6 +128,81 @@ same_objects() {
 same_objects ingress "$want_ingress"
 same_objects gateway "$want_gateway"
 
+# --- Case: the frontend's part (contracts/chart.md, "With web.enabled: true") ----------------------
+
+# Off by default: nothing of it in either render (already covered by same_objects above, named here).
+for name in ingress gateway; do
+  objects "$name" | grep -q '/app-web$' && fail "$name: an object of the frontend with web.enabled=false"
+done
+
+web=(--set web.enabled=true --set web.host=web.example.test)
+render web-ingress "${web[@]}"
+render web-gateway "${web[@]}" --set ingress.enabled=false --set httpRoute.enabled=true \
+  --set 'httpRoute.parentRefs[0].name=heptapedal' --set 'httpRoute.parentRefs[0].namespace=gateway'
+render web-own-parent "${web[@]}" --set ingress.enabled=false --set httpRoute.enabled=true \
+  --set 'httpRoute.parentRefs[0].name=heptapedal' \
+  --set 'web.httpRoute.parentRefs[0].name=other' --set 'web.httpRoute.parentRefs[0].sectionName=https-wildcard'
+render web-secure "${web[@]}" --set cookieSecure=true
+
+# env NAME VAR: the value the frontend's container gets for VAR, as rendered ("" when not set by value).
+env_value() {
+  object "$1" Deployment app-web | awk -v want="$2" '
+    $1 == "-" && $2 == "name:" { name = $3; next }
+    name == want && $1 == "value:" { v = $2; for (i = 3; i <= NF; i++) v = v " " $i; gsub(/"/, "", v); print v; exit }
+  '
+}
+
+for name in web-ingress web-gateway; do
+  deployment=$(object "$name" Deployment app-web)
+  [[ -n "$deployment" ]] || { fail "$name: no Deployment/app-web"; continue; }
+  grep -q 'image: "heptapedal/web:local"' <<<"$deployment" || fail "$name: the frontend's image is not heptapedal/web:local"
+  grep -q 'containerPort: 3000' <<<"$deployment" || fail "$name: the frontend's port is not 3000"
+  [[ "$(env_value "$name" HOSTNAME)" == 0.0.0.0 ]] || fail "$name: HOSTNAME is not 0.0.0.0 (research R2)"
+  core=$(env_value "$name" HEPTA_CORE_URL)
+  [[ "$core" == http://app:80 ]] || fail "$name: HEPTA_CORE_URL is '$core', want the core's Service, http://app:80"
+  [[ "$core" != *web.example.test* && "$core" != *localhost* ]] || fail "$name: HEPTA_CORE_URL goes through a public address"
+  [[ "$(env_value "$name" HEPTA_COOKIE_SECURE)" == false ]] || fail "$name: HEPTA_COOKIE_SECURE does not follow cookieSecure (false)"
+  for key in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
+    grep -A4 -- "- name: $key\$" <<<"$deployment" | grep -q "key: $key" \
+      || fail "$name: $key does not come from the Secret by secretKeyRef"
+  done
+  grep -q 'envFrom' <<<"$deployment" && fail "$name: the frontend's pod gets the whole Secret (envFrom)"
+  grep -q 'DATABASE_URL' <<<"$deployment" && fail "$name: the frontend's pod gets DATABASE_URL"
+  [[ $(grep -c 'path: /login' <<<"$deployment") -ge 2 ]] || fail "$name: the probes do not ask for /login"
+  service=$(object "$name" Service app-web)
+  grep -q 'port: 80' <<<"$service" && grep -q 'targetPort: http' <<<"$service" \
+    || fail "$name: Service/app-web does not forward port 80 to the pod's http port"
+  # The Service selects the frontend's pods and not the core's: their names differ.
+  grep -q 'app.kubernetes.io/name: heptapedal-web' <<<"$service" || fail "$name: Service/app-web does not select the frontend by name"
+done
+[[ "$(env_value web-secure HEPTA_COOKIE_SECURE)" == true ]] || fail "web-secure: HEPTA_COOKIE_SECURE does not follow cookieSecure (true)"
+
+route=$(object web-ingress Ingress app-web)
+grep -q 'host: "web.example.test"' <<<"$route" && grep -q 'name: app-web' <<<"$route" \
+  || fail "web-ingress: no Ingress rule for web.example.test to app-web"
+lacks web-ingress HTTPRoute/app-web || fail "web-ingress: an HTTPRoute/app-web with httpRoute.enabled=false"
+route=$(object web-gateway HTTPRoute app-web)
+grep -A1 'hostnames:' <<<"$route" | grep -q '"web.example.test"' || fail "web-gateway: HTTPRoute/app-web is not for web.example.test"
+grep -q 'name: app-web' <<<"$route" || fail "web-gateway: HTTPRoute/app-web does not go to app-web"
+grep -A3 'parentRefs:' <<<"$route" | grep -q 'name: heptapedal' || fail "web-gateway: HTTPRoute/app-web does not use the app's parents"
+lacks web-gateway Ingress/app-web || fail "web-gateway: an Ingress/app-web with ingress.enabled=false"
+route=$(object web-own-parent HTTPRoute app-web)
+grep -A3 'parentRefs:' <<<"$route" | grep -q 'name: other' || fail "web-own-parent: web.httpRoute.parentRefs is not used"
+# The /v1 rules stay with the frontend on.
+[[ "$(path_backend web-ingress /v1)" == app-no-route ]] || fail "web-ingress: /v1 is routed again"
+[[ -n "$(route_rule web-gateway /v1)" ]] || fail "web-gateway: the /v1 rule is gone"
+
+if ! out=$("$helm" lint "$chart" "${web[@]}" 2>&1); then
+  fail "helm lint with the frontend on: $(echo "$out" | grep -i error | head -n 3 | tr '\n' ' ')"
+fi
+
+# web.enabled without web.host does not render, and says why.
+if "$helm" template app "$chart" --set web.enabled=true >/dev/null 2>"$tmp/nohost.err"; then
+  fail "web.enabled without web.host renders"
+elif ! grep -q 'web.host' "$tmp/nohost.err"; then
+  fail "web.enabled without web.host fails without naming web.host: $(head -n 1 "$tmp/nohost.err")"
+fi
+
 # --- Result -----------------------------------------------------------------------------------------
 
 if [[ ${#problems[@]} -gt 0 ]]; then

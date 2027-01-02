@@ -1,0 +1,17 @@
+# The Next frontend's Service, when `web.enabled` (specs/021-heptapedal-web-deploy/contracts/chart.md).
+{{- if .Values.web.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "web.fullname" . }}
+  labels:
+    {{- include "web.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+  selector:
+    {{- include "web.selectorLabels" . | nindent 4 }}
+{{- end }}

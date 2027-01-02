@@ -116,6 +116,39 @@ agentAuth:
       cpu: 20m
       memory: 32Mi
 
+# The Next frontend (specs/021-heptapedal-web-deploy), beside the Leptos UI on a host of its own.
+# **Off by default.** On, the chart runs its server (the heptapedal-web image) with a Deployment,
+# a Service and a route for `web.host` on each routing that is on. Its server calls the core's
+# Service inside the cluster (`HEPTA_CORE_URL`), gets SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY from
+# the Secret named by `secretName`, and follows `cookieSecure` like the core.
+# **Not to be turned on where it is reachable from outside before issue #42 of
+# shogotsuneto/monorepo-public is done**: its sign-in has no bot check yet (the Leptos one has
+# Turnstile). Example values:
+#   web:
+#     enabled: true
+#     host: web.heptapedal.com
+web:
+  enabled: false
+  # The frontend's host name, required when enabled (the Leptos UI keeps every path of its own host).
+  # Locally web.localhost (the helmfile sets it with WEB=on).
+  host: ""
+  image:
+    repository: heptapedal/web
+    tag: local
+    # Built locally and loaded into the cluster (`make images WEB=on`), never pulled. Publishing
+    # sets the repository and tag to the published image.
+    pullPolicy: IfNotPresent
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+  # Its HTTPRoute (when `httpRoute.enabled`). Empty parentRefs reuse the app's; set them when the
+  # frontend's host is on another listener.
+  httpRoute:
+    parentRefs: []
+    annotations: {}
+
 service:
   port: 80
 
